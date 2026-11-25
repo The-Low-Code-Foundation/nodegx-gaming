@@ -132,7 +132,8 @@ building it into `carrier.html`. The designer is a tool for us, not part of the 
 
 `design/ROADMAP.md` is what comes next, in phases: play-test fixes, the code's structure, announcements, living
 weightless, suits and uniforms, collisions, cockpit weapons, and talking to the crew, with where `OPENING.md` fits.
-Read it before starting carrier work. `design/OPENING.md` is the opening, as tasks: the game opening on a station dock, the carrier
+Read it before starting carrier work. `design/WHO-YOU-ARE.md` is the next piece, as tasks: choosing your trade, body
+and skin on a fresh career, and a berth of your own with a locker you stow in and take from. `design/OPENING.md` is the opening, as tasks: the game opening on a station dock, the carrier
 hiring you, and the ship's consoles (navigation, sensors, comms, tactical, operations, engineering, flight control)
 that you learn aboard and use later on your own ship.
 

@@ -988,10 +988,16 @@ bridge crew murmuring and her mess nook a full mess hall, on a ship of three, an
 Checked in the browser with the sound muted (gains read through `__carrier.ambience.info()`). **Not yet listened to**:
 the levels of the new layers want the player's ears.
 
-Next in this series (agreed 25 November 2026): deeper interior surfaces (lit, relief and wear, true stencils), the
-player's own body and arms (a "who you are" card, hands on holds and controls), then rooms brought to life a few at a
-time (each with a job for the ship, someone with a reason to be there, a use for you and a reaction to events; first
-batch the cutter's eight rooms and the five boat rooms over the berths).
+Next in this series (agreed 25 November 2026):
+
+1. **Who you are** ([`WHO-YOU-ARE.md`](WHO-YOU-ARE.md), the next session): choose a trade (a low-level rating's job
+   aboard the carrier, each tied to real rooms), woman or man and skin tone, then wake at a rack that is yours, with
+   your own things in a locker you stow in and take from.
+2. Your own arms in first person, from the body chosen there: hands on holds, the helm and the turret's grips.
+3. Deeper interior surfaces: lit materials, relief and wear where people go, stencils that say true things.
+4. Rooms brought to life a few at a time: each with a job for the ship, someone with a reason to be there, a use for
+   you, and a reaction to events. Your trade's rooms first; then the cutter's eight and the five boat rooms over the
+   berths.
 
 ### What comes over from the first ThreadSpace (for phases 15 and 16)
 
