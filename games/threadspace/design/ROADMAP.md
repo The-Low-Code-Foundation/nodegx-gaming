@@ -971,6 +971,28 @@ Left over:
   - the strobe as the way home when the plot is down;
   - a fault far out with no tug in range.
 
+### The lived-in ship: sound first (25 November 2026)
+
+The player: the room tone is good but repetitive, and aboard the cutter you still hear the carrier, even as the cradle
+pushes you out into space. The cause: the cutter used the carrier's room profiles, so her flight deck played a whole
+bridge crew murmuring and her mess nook a full mess hall, on a ship of three, and nothing knew she was berthed. Done
+(`ambience.mjs`):
+
+1. **Her own bed by size.** A small ship has no crowd beyond the bulkheads; her machinery, frames and creaks are closer.
+2. **The host through the cradle only.** Berthed, the airless hangar reaches her through the cradle's arms: the
+   carrier's plant hum, the door and ram motors, the welders while the hangar crew mend her, the fuel pump, the hoist,
+   knocks. Clunks at the latch, as the rams start and at the hand-over; after that, silence from the carrier.
+3. **Less repetitive.** Three machines that come and go on their own timers, the air handling changing speed, the
+   machinery chord wandering, the murmur not reusing its last ten clips.
+
+Checked in the browser with the sound muted (gains read through `__carrier.ambience.info()`). **Not yet listened to**:
+the levels of the new layers want the player's ears.
+
+Next in this series (agreed 25 November 2026): deeper interior surfaces (lit, relief and wear, true stencils), the
+player's own body and arms (a "who you are" card, hands on holds and controls), then rooms brought to life a few at a
+time (each with a job for the ship, someone with a reason to be there, a use for you and a reaction to events; first
+batch the cutter's eight rooms and the five boat rooms over the berths).
+
 ### What comes over from the first ThreadSpace (for phases 15 and 16)
 
 Read from the first game's code on 21 November 2026. "Lift" means the logic can move nearly as it is; "rewrite" means

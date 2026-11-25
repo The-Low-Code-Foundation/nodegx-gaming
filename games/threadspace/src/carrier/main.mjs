@@ -500,6 +500,18 @@ function frame() {
  *  the ship's systems step, the doors, the guns, then what is drawn, the seat's camera, the sound, the routine, the
  *  lights and the render. */
 const ambLast = {}; // where you were last frame: your boots in the suit's room tone (ambience.mjs)
+/** What the host's hangar is doing to her, for the sound through the cradle (ambience.mjs `hostFrame`). Reads only. */
+function hostSound() {
+  const onCradle = berth.phase === 'berthed';
+  return {
+    phase: berth.phase,
+    door: berth.hostDoors?.kOf(berth.spec.door) ?? 0,
+    push: berth.phase === 'launch' ? berth.v : 0,
+    work: onCradle && !!upkeep?.job,
+    fuel: onCradle && !!upkeep && upkeep.prop() < 1,
+    rearm: onCradle && !!upkeep && (L.weapons?.turrets ?? []).some((_, i) => upkeep.stock(i) < upkeep.full)
+  };
+}
 const _lurch = new THREE.Vector3();
 function tick(dt) {
   time += dt;
@@ -638,6 +650,7 @@ function tick(dt) {
   ambience.frame(dt, {
     room: hearRoom ? C.rooms.get(hearRoom) : null, air: hearRoom ? ship.airOf(hearRoom) / L.integrity.air.nominal : 1, power: ship.power,
     drive: Math.min(1, push / 15), inside: mode !== 'fighter' && mode !== 'cutaway', engine: drive, ship,
+    host: berth ? hostSound() : null, // the ship carrying her, heard through the cradle until the arms let go
     suit: mode === 'walk' && ship.helmet, moved: mode === 'walk' ? Math.min(0.5, Math.hypot(walker.pos.x - (ambLast.x ?? walker.pos.x), walker.pos.z - (ambLast.z ?? walker.pos.z))) : 0 // the suit's room tone (ambience.mjs); a jump is not a step
   });
   status.frame(dt, f, mode); // the ship's voice on the drive, power, leaks and jets, as they change (status-calls.mjs)

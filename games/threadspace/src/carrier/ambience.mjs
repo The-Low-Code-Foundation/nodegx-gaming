@@ -23,6 +23,17 @@
 // the ship's own life (aboard.mjs) play a few sounds through here too: grit striking the hull (`ping`), the plating
 // ticking as the sun's heat moves over it (`tick`), the frames groaning as the drive takes up the load (`groan`), and
 // flight control's voice coming through static at long range (`radioStatic`).
+//
+// Her size (`SIZE`, by her mass against `BIG`): a big ship has a crowd beyond the bulkheads; a small one (the cutter)
+// has none, since her crew are the three people you can see, and her machinery and frames are closer and louder. So the
+// bed never stays the same minute to minute, machines come and go (`CYCLES`: a coolant pump, a circulator, a
+// compressor, each spinning up, running and winding down), the air handling changes speed (`FAN`), the machinery's
+// chord wanders (`DRIFT`), and the murmur does not reuse its last `RECENT` clips.
+//
+// Carried in a berth (`host`, main.mjs `hostSound()`), the host is heard through the cradle only: her hangar is airless.
+// Her plant's hum, the bay door's and the rams' motors, the hangar crew welding on you, the fuel pump, the hoist, and
+// knocks from the hangar's work (`HOST`). A clunk as the arms take her (`capture`), as the rams start (`launch`), and at
+// the hand-over (`out`), after which the host is gone and you hear only your own ship.
 
 import { lookKey } from './sets.mjs';
 import { Spool, SPOOL, SHIP_BURN, loadDsp } from './spool.mjs';
@@ -61,10 +72,50 @@ const CHATTER_OUT = /^(you |apprentice)|adrift|on report|battle station|casualty
 const BEEPS = { gap: [4, 14], alertGap: [2, 5] };
 /** A ship heavier than this (kg) is big: her drive is far from most of her rooms, and heard fainter. */
 const BIG = 5e6;
+/** What her size does to the bed, big ship or small. A big ship has hundreds aboard, talking beyond the bulkheads; a
+ *  small one's crew are the few people you can see, so there is no crowd. A small hull puts you close to everything:
+ *  her machinery and frames louder, her plating working more often. */
+const SIZE = {
+  big: { crowd: 1, mach: 1, rumble: 1, creak: 1 },
+  small: { crowd: 0, mach: 1.35, rumble: 1.2, creak: 1.5 }
+};
+/** The machinery that comes and goes, so the bed is never the same minute twice: each starts, runs `run` seconds,
+ *  stops, and rests `off` seconds, spinning up and down over `spin` seconds (its pitch gliding with it). `f` a pump's
+ *  tone (with its second harmonic at `h2`); `noise` a band of noise (Hz) throbbing at `pulse` Hz, for a compressor.
+ *  `level` within the bed, times the room's `mach`. The air handling changes speed now and then too (`FAN`). */
+const CYCLES = [
+  { id: 'coolant pump', f: 58.3, h2: 0.3, run: [40, 140], off: [25, 90], level: 0.03, spin: 3 },
+  { id: 'circulator', f: 73.6, h2: 0.15, run: [90, 240], off: [60, 200], level: 0.018, spin: 5 },
+  { id: 'compressor', noise: 210, pulse: 12.5, run: [8, 25], off: [45, 160], level: 0.045, spin: 0.6 }
+];
+const FAN = { every: [60, 180], speed: [0.75, 1.25], ramp: 4 };
+/** The machinery chord's slow wander (Hz either way), so its beating changes over the minutes. */
+const DRIFT = { hz: 0.35, every: [3, 9], tau: 6 };
+/** The host ship, heard through the cradle while you are carried in her berth (berth.mjs). Her hangar is airless, so
+ *  nothing of her comes through the air: only what runs through the cradle's arms into your hull. Her plant's hum
+ *  (`hum`, Hz, lower and further than your own), the hangar's work knocking through the cradle (`clank`: seconds
+ *  between knocks), her crew's welders on you (`weld`), the fuel line's pump (`fuel`), the ammunition hoist (`hoist`:
+ *  seconds between rounds going in), and the bay door's and the cradle rams' motors (`motor`). At the hand-over the
+ *  arms let go with a clunk and it is gone: from then on there is only your own ship. */
+const HOST = { level: 1, hum: [[31.2, 0.5], [31.55, 0.4], [62.6, 0.22], [93.9, 0.06]], humGain: 0.05, clank: [2.5, 9], weld: 0.02, fuel: 0.022, hoist: [1.4, 4.5], motor: 0.06 };
+/** The phases of a berth (berth.mjs) in which she is in the cradle's arms. */
+const HELD = new Set(['berthed', 'closing', 'opening', 'launch', 'capture']);
+/** How many of the last clips the murmur will not use again. */
+const RECENT = 10;
 
 const VOICE = new URL('../../assets/voice/', import.meta.url);
 const R = Math.random;
 const between = ([a, b]) => a + R() * (b - a);
+// The new layers roll their own dice: the scripted runs (tools/carrier-check.mjs) seed the page's Math.random.
+let seedA = (Date.now() ^ 0x9e3779b9) >>> 0;
+const D = () => {
+  seedA = (seedA + 0x6d2b79f5) >>> 0;
+  let t = seedA;
+  t = Math.imul(t ^ (t >>> 15), t | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+};
+const roll = ([a, b]) => a + D() * (b - a);
 
 export class Ambience {
   constructor(sfx) {
@@ -80,6 +131,16 @@ export class Ambience {
     this.loading = false;
     this.levels = {};
     this.deep = 0;
+    this.recent = []; // the murmur's last clips, not used again for a while
+    this.size = SIZE.big;
+    this.hostWas = null; // the berth's phase last frame
+    this.hostDoor = null; // the host's bay door last frame (moving: its motors)
+    this.clankT = 2;
+    this.hoistT = 1;
+    this.weldT = 0;
+    this.welding = false;
+    this.fanT = roll(FAN.every);
+    this.driftT = 2;
   }
 
   /** Builds the bed once the page's AudioContext is running (after the first click). */
@@ -119,7 +180,9 @@ export class Ambience {
     };
     // Air: the ventilation as a soft breath, low down (it was a hiss): noise under 600 Hz.
     this.air = gain();
-    noise().connect(filt('lowpass', 600, 0.5)).connect(filt('highpass', 90)).connect(this.air).connect(this.out);
+    this.airLp = filt('lowpass', 600, 0.5);
+    noise().connect(this.airLp).connect(filt('highpass', 90)).connect(this.air).connect(this.out);
+    this.fan = 1; // the air handling's speed (`FAN`)
     // Rumble: noise down where you feel it, slowly swelling.
     this.rumble = gain();
     noise().connect(filt('lowpass', 90, 0.9)).connect(filt('lowpass', 140)).connect(this.rumble).connect(this.out);
@@ -132,8 +195,48 @@ export class Ambience {
     this.machOsc = [[43.6, 0.5, 'triangle'], [44.05, 0.35, 'sine'], [87.3, 0.28, 'triangle'], [131.2, 0.12, 'sine'], [174.5, 0.05, 'sine']].map(([f, a, type]) => {
       const o = osc(f, type);
       o.connect(gain(a)).connect(this.machLp);
-      return { o, f };
+      return { o, f, d: 0 };
     });
+    // The machinery that comes and goes (`CYCLES`), under one gain that follows the room's machinery.
+    this.cyc = gain();
+    this.cyc.connect(filt('lowpass', 900)).connect(this.out);
+    this.cycles = CYCLES.map((c) => {
+      const g = gain();
+      g.connect(this.cyc);
+      const m = { ...c, g, on: false, t: roll(c.off) * 0.5 }; // some start soon
+      if (c.f) {
+        m.o = osc(c.f * 0.6, 'triangle');
+        m.o.connect(g);
+        m.o2 = osc(c.f * 1.2);
+        m.o2.connect(gain(c.h2)).connect(g);
+      } else {
+        // A compressor: a band of noise, throbbing at its stroke.
+        const am = gain(0.5);
+        noise().connect(filt('bandpass', c.noise, 1.8)).connect(am).connect(g);
+        const lfo = osc(c.pulse);
+        lfo.connect(gain(0.5)).connect(am.gain);
+      }
+      return m;
+    });
+    // The host, through the cradle (`HOST`): her plant's hum, the motors, the welders, the fuel pump, and knocks.
+    this.host = gain();
+    this.host.connect(this.out);
+    this.hostHum = gain();
+    const hostLp = filt('lowpass', 120, 0.8);
+    hostLp.connect(this.hostHum).connect(this.host);
+    for (const [f, a] of HOST.hum) osc(f, 'triangle').connect(gain(a)).connect(hostLp);
+    osc(0.05).connect(gain(0.2)).connect(this.hostHum.gain); // a slow swell
+    this.motor = gain();
+    noise().connect(filt('bandpass', 140, 1.5)).connect(this.motor);
+    this.motorOsc = osc(47, 'sawtooth');
+    this.motorOsc.connect(filt('lowpass', 200)).connect(gain(0.6)).connect(this.motor);
+    this.motor.connect(this.host);
+    this.weld = gain();
+    osc(100, 'sawtooth').connect(filt('bandpass', 900, 3)).connect(filt('lowpass', 1500)).connect(this.weld).connect(this.host);
+    this.fuel = gain();
+    osc(37, 'triangle').connect(this.fuel);
+    noise().connect(filt('bandpass', 300, 2)).connect(gain(0.4)).connect(this.fuel);
+    this.fuel.connect(filt('lowpass', 400)).connect(this.host);
     const sway = osc(0.11);
     sway.connect(gain(0.15)).connect(this.mach.gain);
     // Hum: the mains and its harmonics, beating a little.
@@ -211,26 +314,43 @@ export class Ambience {
   /** Each frame. `room` is a compartment (or null), `air` its pressure (0 to 1 of normal), `power` the lighting bus,
    *  `drive` the main drive's push (0 to 1), `inside` whether you are aboard at all (not in a fighter), `suit` your
    *  helmet closed, `moved` metres walked this frame, `engine` drive.mjs's `Drive` (its turbopumps, and how hard it
-   *  burns), `ship` integrity.mjs (general quarters and the systems, for the consoles' tone). */
-  frame(dt, { room, air = 1, power = true, drive = 0, inside = true, suit = false, moved = 0, engine = null, ship = null }) {
+   *  burns), `ship` integrity.mjs (general quarters and the systems, for the consoles' tone), `host` the ship carrying
+   *  you, while you are in a berth: `{ phase, door, push, work, fuel, rearm }` (main.mjs, from berth.mjs and upkeep.mjs). */
+  frame(dt, { room, air = 1, power = true, drive = 0, inside = true, suit = false, moved = 0, engine = null, ship = null, host = null }) {
     if (!this.on) return;
     const C = this.C, t = C.currentTime;
     this.suitFrame(dt, suit && inside, moved);
     const p = (room && (ROOMS[room.id] ?? PROFILE[lookKey(room)])) ?? PROFILE.corridor;
+    const sz = (this.size = (engine?.body?.mass ?? Infinity) > BIG ? SIZE.big : SIZE.small);
     const k = inside ? Math.max(0, Math.min(1, air)) ** 1.5 : 0;
     const on = power ? 1 : 0;
     const burn = engine ? (engine.push > 0.05 ? 0.4 + 0.6 * engine.frac : 0) : drive;
     const set = (g, v, tau = 0.6) => g.gain.setTargetAtTime(v, t, tau);
     set(this.out, LEVEL * (inside ? 1 : 0));
-    set(this.air, p.air * MIX.air * k * on);
+    // The air handling changes speed now and then: louder and a little brighter, or softer and duller.
+    if ((this.fanT -= dt) <= 0) {
+      this.fanT = roll(FAN.every);
+      this.fan = roll(FAN.speed);
+      this.airLp.frequency.setTargetAtTime(600 * (0.8 + 0.2 * this.fan), t, FAN.ramp);
+    }
+    this.air.gain.setTargetAtTime(p.air * MIX.air * k * on * this.fan, t, this.fan === this.fanWas ? 0.6 : FAN.ramp);
+    this.fanWas = this.fan;
     set(this.hum, p.hum * MIX.hum * k * (power ? 1 : 0.15));
     if (R() < dt * 0.6) this.buzzK = 0.4 + R() * 0.9; // the buzz comes and goes as loads switch
     set(this.buzz, p.hum * MIX.buzz * this.buzzK * k * on, 1.2);
     // The machinery and the rumble come through the deck, so a little of them is left even in vacuum.
     const deck = (0.25 + 0.75 * k) * (inside ? 1 : 0);
-    set(this.mach, p.mach * (MIX.mach * (power ? 1 : 0.4) + MIX.machDrive * burn) * deck);
-    for (const m of this.machOsc) m.o.frequency.setTargetAtTime(m.f * (1 + 0.06 * burn), t, 1.5);
-    set(this.rumble, p.rumble * (0.9 + drive * 1.6) * deck);
+    set(this.mach, p.mach * sz.mach * (MIX.mach * (power ? 1 : 0.4) + MIX.machDrive * burn) * deck);
+    // The chord wanders a little over the minutes, so its beating is never one loop.
+    if ((this.driftT -= dt) <= 0) {
+      this.driftT = roll(DRIFT.every);
+      const m = this.machOsc[Math.floor(D() * this.machOsc.length)];
+      m.d = (D() * 2 - 1) * DRIFT.hz * (m.f / 44);
+    }
+    for (const m of this.machOsc) m.o.frequency.setTargetAtTime(m.f * (1 + 0.06 * burn) + m.d, t, DRIFT.tau);
+    set(this.rumble, p.rumble * sz.rumble * (0.9 + drive * 1.6) * deck);
+    this.cyclesFrame(dt, t, p.mach * sz.mach * deck * (power ? 1 : 0.15));
+    this.hostFrame(dt, t, host, deck);
     // The turbopumps: as loud as the room is near the machinery, fainter on a big ship, less without air.
     if (engine) {
       const sp = engine.spool();
@@ -252,7 +372,7 @@ export class Ambience {
       this.alert = !!ship && (!!ship.stations || !ship.power || sys < 0.6) || air < 0.8;
     }
     // The crew talking, beyond the bulkheads: none without air or with your helmet closed.
-    const talk = inside && !suit ? p.crew * k * (1 - 0.7 * this.deep) : 0;
+    const talk = inside && !suit ? p.crew * sz.crowd * k * (1 - 0.7 * this.deep) : 0;
     set(this.chat, talk * MIX.chatter, 0.4);
     if (talk > 0.03 && (this.chatT -= dt) <= 0) this.chatter(p.crew);
     // The consoles: soft chirps, or harder lower tones when something is wrong.
@@ -262,26 +382,147 @@ export class Ambience {
       this.alert ? this.warn(bk) : this.chirp(bk);
     }
     if (inside && (this.next -= dt) <= 0) {
-      this.next = 7 + Math.random() * 18;
+      this.next = (7 + Math.random() * 18) / sz.creak;
       this.creak(p.rumble * (0.3 + 0.7 * k));
     }
-    this.levels = { room: room?.id ?? null, k: +k.toFixed(2), talk: +talk.toFixed(2), beeps: +bk.toFixed(2), alert: this.alert, burn: +burn.toFixed(2) };
+    this.levels = { room: room?.id ?? null, size: sz === SIZE.big ? 'big' : 'small', k: +k.toFixed(2), talk: +talk.toFixed(2), beeps: +bk.toFixed(2), alert: this.alert, burn: +burn.toFixed(2), held: this.held ?? false };
+  }
+
+  /** The machinery that comes and goes (`CYCLES`): each spins up, runs, spins down and rests. `level`: the room's. */
+  cyclesFrame(dt, t, level) {
+    this.cyc.gain.setTargetAtTime(level, t, 0.6);
+    for (const m of this.cycles) {
+      if ((m.t -= dt) > 0) continue;
+      m.on = !m.on;
+      m.t = roll(m.on ? m.run : m.off);
+      const tau = m.spin / 3;
+      m.g.gain.setTargetAtTime(m.on ? m.level * (0.7 + 0.6 * D()) : 0, t, tau);
+      if (m.o) {
+        const f = m.on ? m.f * (0.97 + 0.06 * D()) : m.f * 0.55; // winding down, the tone sinks as it fades
+        m.o.frequency.setTargetAtTime(f, t, tau);
+        m.o2.frequency.setTargetAtTime(f * 2, t, tau);
+      }
+    }
+  }
+
+  /** The host through the cradle, while she holds you (`HOST`). Nothing at all once the arms let go. */
+  hostFrame(dt, t, host, deck) {
+    const held = !!host && HELD.has(host.phase);
+    const was = this.hostWas;
+    this.hostWas = host?.phase ?? null;
+    this.held = held;
+    // The arms: the latch as the cradle takes her, a clunk as the rams start, the release at the hand-over.
+    if (host && was && was !== host.phase) {
+      if (host.phase === 'capture') this.clunk(1, 0.9);
+      else if (host.phase === 'launch') this.clunk(0.7, 0.5);
+      else if (host.phase === 'out' && HELD.has(was)) this.clunk(1.2, 1.2);
+    }
+    // Contact is all or nothing: the release cuts the host off at once, the latch brings her in fast.
+    this.host.gain.setTargetAtTime(held ? HOST.level * deck : 0, t, held ? 0.25 : 0.06);
+    if (!held) {
+      this.hostDoor = null;
+      return;
+    }
+    const set = (g, v, tau = 0.5) => g.gain.setTargetAtTime(v, t, tau);
+    set(this.hostHum, HOST.humGain);
+    // The motors: her bay door moving, or the cradle's rams pushing you out.
+    const doorMoving = this.hostDoor != null && Math.abs(host.door - this.hostDoor) > 1e-4;
+    this.hostDoor = host.door;
+    const push = Math.min(1, (host.push ?? 0) / 2.2);
+    set(this.motor, HOST.motor * Math.max(doorMoving ? 1 : 0, push), 0.3);
+    this.motorOsc.frequency.setTargetAtTime(40 + 14 * Math.max(push, doorMoving ? 0.6 : 0), t, 0.8);
+    // The welders on you, in bursts, while the hangar crew mend her.
+    if (host.work) {
+      if ((this.weldT -= dt) <= 0) {
+        this.welding = !this.welding;
+        this.weldT = this.welding ? roll([0.5, 3]) : roll([0.3, 2.2]);
+      }
+    } else this.welding = false;
+    set(this.weld, this.welding ? HOST.weld * (0.7 + 0.3 * D()) : 0, 0.05);
+    set(this.fuel, host.fuel ? HOST.fuel : 0, 1.5);
+    // The hangar's work knocking through the cradle; rounds going into her hoist while she is rearmed.
+    if ((this.clankT -= dt) <= 0) {
+      this.clankT = roll(HOST.clank);
+      this.knock(0.35 + 0.5 * D(), 260 + 260 * D());
+    }
+    if (host.rearm && (this.hoistT -= dt) <= 0) {
+      this.hoistT = roll(HOST.hoist);
+      this.knock(0.5, 650);
+      this.knock(0.35, 520, 0.16);
+    }
+  }
+
+  /** Something set down or struck somewhere in the hangar, heard through the cradle: dull and short, no ring. */
+  knock(level, lp = 380, at = 0) {
+    const C = this.C, t = C.currentTime + at, pan = C.createStereoPanner();
+    pan.pan.value = D() * 1.4 - 0.7;
+    pan.connect(this.host);
+    const s = C.createBufferSource(), f = C.createBiquadFilter(), g = C.createGain();
+    s.buffer = this.sfx.noise;
+    f.type = 'lowpass';
+    f.frequency.value = lp;
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(0.25 * level, t + 0.004);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.09);
+    s.connect(f).connect(g).connect(pan);
+    s.start(t, D(), 0.12);
+    const o = C.createOscillator(), og = C.createGain();
+    o.frequency.setValueAtTime(75 + 25 * D(), t);
+    o.frequency.exponentialRampToValueAtTime(42, t + 0.15);
+    og.gain.setValueAtTime(0, t);
+    og.gain.linearRampToValueAtTime(0.3 * level, t + 0.006);
+    og.gain.exponentialRampToValueAtTime(0.0001, t + 0.22);
+    o.connect(og).connect(pan);
+    o.start(t);
+    o.stop(t + 0.25);
+  }
+
+  /** The cradle's arms taking her or letting her go: a heavy clunk through her own frames (straight into the bed, not
+   *  the host's layer, so the release is heard as the host goes silent). */
+  clunk(level, len = 1) {
+    const C = this.C, t = C.currentTime;
+    const o = C.createOscillator(), g = C.createGain();
+    o.frequency.setValueAtTime(58, t);
+    o.frequency.exponentialRampToValueAtTime(30, t + 0.5 * len);
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(0.7 * level, t + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.6 * len);
+    o.connect(g).connect(this.out);
+    o.start(t);
+    o.stop(t + 0.65 * len);
+    const s = C.createBufferSource(), f = C.createBiquadFilter(), sg = C.createGain();
+    s.buffer = this.sfx.noise;
+    f.type = 'lowpass';
+    f.frequency.value = 260;
+    sg.gain.setValueAtTime(0, t);
+    sg.gain.linearRampToValueAtTime(0.5 * level, t + 0.005);
+    sg.gain.exponentialRampToValueAtTime(0.0001, t + 0.25);
+    s.connect(f).connect(sg).connect(this.out);
+    s.start(t, D(), 0.3);
+    // The hull settling after it.
+    this.groan(0.5 * level, { f: 45 + 20 * D(), len: 1.1, bend: 0.75 + 0.2 * D() });
   }
 
   /** A fragment of someone talking, somewhere: a clip from the pool, from a point in it, for a second or four, a little
    *  faster or slower than it was said (so the same few voices are many), off to one side. Often answered. */
   chatter(crew) {
     this.chatT = between(CHATTER.gap) / (0.3 + crew);
-    const c = this.pool[Math.floor(R() * this.pool.length)];
+    // A clip not heard lately (a few tries; the pool is hundreds of lines).
+    let c = null;
+    for (let i = 0; i < 4 && (!c || this.recent.includes(c.file)); i++) c = this.pool[Math.floor(D() * this.pool.length)];
     if (!c) return;
     let buf = this.buffers.get(c.file);
     if (!buf) {
       // Not decoded yet: fetch it for later, and talk with one that is (the first few seconds are quiet).
       this.fetchClip(c.file);
-      const have = [...this.buffers.values()];
-      buf = have[Math.floor(R() * have.length)];
-      if (!buf) return;
+      const have = [...this.buffers.entries()].filter(([f]) => !this.recent.includes(f));
+      const pick = have[Math.floor(D() * have.length)] ?? [...this.buffers.entries()][0];
+      if (!pick) return;
+      buf = pick[1];
+      c = { file: pick[0] };
     }
+    this.recent.push(c.file);
+    if (this.recent.length > RECENT) this.recent.shift();
     const C = this.C, t = C.currentTime, len = between(CHATTER.len), rate = 0.9 + R() * 0.16;
     const from = Math.max(0, R() * (buf.duration - len * rate));
     const s = C.createBufferSource(), g = C.createGain(), pan = C.createStereoPanner();
@@ -384,14 +625,14 @@ export class Ambience {
   }
 
   /** The frames taking up a load: a low groan that bends in pitch, about a second and a half. */
-  groan(level, { f = 40 + Math.random() * 50, len = 1.4 } = {}) {
+  groan(level, { f = 40 + Math.random() * 50, len = 1.4, bend = 0.7 + Math.random() * 0.6 } = {}) {
     if (!this.on) return;
     const C = this.C, t = C.currentTime, g = C.createGain();
     g.connect(this.out);
     const o = C.createOscillator();
     o.type = 'sawtooth';
     o.frequency.setValueAtTime(f, t);
-    o.frequency.linearRampToValueAtTime(f * (0.7 + Math.random() * 0.6), t + len);
+    o.frequency.linearRampToValueAtTime(f * bend, t + len);
     const lp = C.createBiquadFilter();
     lp.type = 'lowpass';
     lp.frequency.value = 260;
@@ -479,6 +720,11 @@ export class Ambience {
   info() {
     if (!this.on) return { on: false };
     const g = (n) => +n.gain.value.toFixed(4);
-    return { ...this.levels, out: g(this.out), air: g(this.air), hum: g(this.hum), buzz: g(this.buzz), mach: g(this.mach), rumble: g(this.rumble), chat: g(this.chat), pool: this.pool.length, cached: this.buffers.size, spool: this.spool.info() };
+    return {
+      ...this.levels, out: g(this.out), air: g(this.air), fan: +this.fan.toFixed(2), hum: g(this.hum), buzz: g(this.buzz), mach: g(this.mach), rumble: g(this.rumble), chat: g(this.chat),
+      cycles: Object.fromEntries(this.cycles.map((m) => [m.id, m.on ? g(m.g) : 0])),
+      host: { out: g(this.host), hum: g(this.hostHum), motor: g(this.motor), weld: g(this.weld), fuel: g(this.fuel) },
+      pool: this.pool.length, cached: this.buffers.size, spool: this.spool.info()
+    };
   }
 }
