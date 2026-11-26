@@ -129,16 +129,33 @@ export class HullRepair {
     const n = this.ship.droneCount ?? this.D.count; // none while the drone bay is wrecked
     for (const d of this.drones) {
       if (d.task || d.i >= n) continue;
-      const t = wait.find((x) => x.by === 'drone' && x.phase === 'wait');
+      const t = wait.find((x) => x.by === 'drone' && x.phase === 'wait' && this.paid(x));
       if (!t) break;
       this.send(d, t);
     }
     for (const q of this.parties) {
       if (q.task) continue;
-      const t = wait.find((x) => x.by === 'party' && x.phase === 'wait');
+      const t = wait.find((x) => x.by === 'party' && x.phase === 'wait' && this.paid(x));
       if (!t) break;
       this.sendParty(q, t);
     }
+  }
+
+  /** Whether job `t`'s stores are paid for: always, unless the missions set `stores` (design/COMMAND.md phase 7: the
+   *  stores come out of the ship's resources), which pays for it once or says no (it waits, `unpaid`). */
+  paid(t) {
+    if (!this.stores || t.paid) return true;
+    if (this.stores(t)) return (t.paid = true), (t.unpaid = false), true;
+    t.unpaid = true;
+    return false;
+  }
+
+  /** Days go by (the long burn between missions): every job the stores will pay for is done, by whoever it was for. */
+  finishAll() {
+    this.scan();
+    for (const t of this.tasks) if (t.phase !== 'done' && this.paid(t)) this.finish(t, t.by);
+    this.tasks = this.tasks.filter((t) => t.phase !== 'done');
+    return this.tasks.length;
   }
 
   /** Every frame (main.mjs, after the guns): new jobs, the drones and the parties, the work, you helping, the looks. */
@@ -157,7 +174,8 @@ export class HullRepair {
         continue;
       }
       if (t.phase === 'going' && t.by === 'party' && (t.go -= dt) <= 0) (t.go = 0), (t.phase = 'work'), this.arrived(t);
-      const rate = (t.phase === 'work' ? 1 : 0) + (working === t ? this.P.help : 0);
+      // `crewK`: damage control's training (crew-life.mjs, phase 7) on a party's pace, ×1 as she began.
+      const rate = (t.phase === 'work' ? (t.by === 'party' ? this.crewK ?? 1 : 1) : 0) + (working === t ? this.P.help : 0);
       if (working === t) t.helped += dt;
       if (rate > 0) this.work(t, dt * rate);
     }
@@ -367,7 +385,7 @@ export class HullRepair {
     q.task = t;
     t.worker = q;
     t.phase = 'going';
-    t.go = P.setup + this.way(t) / P.speed;
+    t.go = (P.setup + this.way(t) / P.speed) / (this.crewK ?? 1);
   }
 
   /** The party is at the work: you see them there, suited, in foot restraints either side of it. */
@@ -444,7 +462,7 @@ export class HullRepair {
   /** The jobs in hand, most urgent first: for the status board and the console. */
   board() {
     return [...this.tasks].sort((a, b) => this.rank(a) - this.rank(b)).map((t) => ({
-      what: t.part?.name ?? t.name, by: t.by, phase: t.phase, left: Math.max(0, Math.round(t.left)), eta: mmss(Math.max(0, t.left + (t.go ?? 0)))
+      what: t.part?.name ?? t.name, by: t.by, phase: t.phase, unpaid: !!t.unpaid, left: Math.max(0, Math.round(t.left)), eta: mmss(Math.max(0, t.left + (t.go ?? 0)))
     }));
   }
 
@@ -452,7 +470,7 @@ export class HullRepair {
     const out = this.drones.filter((d) => d.state !== 'docked').length, busy = this.parties.filter((q) => q.task).length;
     const b = this.board();
     const rows = [['Repairs', b.length ? 0.5 : 1, b.length ? `${b.length} job${b.length > 1 ? 's' : ''} · drones ${out}/${this.drones.length} out · parties ${busy}/${this.parties.length}` : 'nothing to mend']];
-    for (const j of b.slice(0, 3)) rows.push([`  ${j.what}`, 0.6, `${j.by === 'drone' ? 'drone' : 'party'} · ${j.phase === 'wait' ? 'waiting' : j.phase === 'going' ? 'on the way' : 'at work'} · ${j.eta}`]);
+    for (const j of b.slice(0, 3)) rows.push([`  ${j.what}`, 0.6, `${j.by === 'drone' ? 'drone' : 'party'} · ${j.phase === 'wait' ? (j.unpaid ? 'waiting for stores' : 'waiting') : j.phase === 'going' ? 'on the way' : 'at work'} · ${j.eta}`]);
     return rows;
   }
 

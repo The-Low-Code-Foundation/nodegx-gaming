@@ -508,7 +508,8 @@ Object.assign(G, {
   say: (t) => routine.note(t, 5),
   // The crew at her helm (pilot.mjs), made the first time the space map gives her an order (fleet.mjs): the carrier's
   // helmsman flies quietly (the pilot's calls are the cutter commander's). A small ship's own pilot is made below.
-  crewPilot: () => (pilot ??= G.pilot = window.__carrier.pilot = new Pilot(G, { who: 'Helmsman', calls: false, seed: seed ?? 1, minMain: 0.2, replan: true }))
+  // Her hands are the command department's training (crew-life.mjs `helmSkill`; 0.8, the pilot's default, as she began).
+  crewPilot: () => (pilot ??= G.pilot = window.__carrier.pilot = new Pilot(G, { who: 'Helmsman', calls: false, seed: seed ?? 1, minMain: 0.2, replan: true, skill: G.crew?.helmSkill() }))
 });
 // The ship's command (design/COMMAND.md phase 3): the ship view's crew (roster.mjs, ship-view.mjs) and going into any of
 // them (possess.mjs). Someone aboard another ship is reached through the crossing (`cross`, below).

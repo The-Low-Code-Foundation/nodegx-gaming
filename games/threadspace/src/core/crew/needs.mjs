@@ -71,6 +71,7 @@ export const MOODLETS = {
   peace: { emotion: 'happy', weight: 1, icon: '🕯️', text: 'At peace', minutes: 300 },
   greens: { emotion: 'happy', weight: 1, icon: '🥬', text: 'Fresh greens on the menu', minutes: 720 },
   mended: { emotion: 'happy', weight: 1, icon: '🩹', text: 'Patched up', minutes: 240 },
+  hurt: { emotion: 'uncomfortable', weight: 2, icon: '🤕', text: 'Hurt in the fighting', minutes: 1440 },
   chatted: { emotion: 'happy', weight: 1, icon: '💬', text: 'A good chat', minutes: 180 },
   // From the ship (sim.mjs `event`).
   underFire: { emotion: 'tense', weight: 2, icon: '💥', text: 'Under fire', minutes: 120 },

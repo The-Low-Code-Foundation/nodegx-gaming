@@ -105,7 +105,9 @@ export const turretParts = {
     if (tt == null || r.length() > G.range) return;
     const aim = r.addScaledVector(v, tt).normalize().transformDirection(this.inv);
     const k = this.time * 0.6 + t.phase;
-    const errT = G.crewSpread * (Math.sin(k) + 0.5 * Math.sin(k * 2.3)), errE = G.crewSpread * (Math.sin(k * 1.3 + 2) + 0.5 * Math.sin(k * 3.1));
+    // `crewK`: the weapons department's training (crew-life.mjs, design/COMMAND.md phase 7), ×1 as she began.
+    const sp = G.crewSpread * (this.crewK ?? 1);
+    const errT = sp * (Math.sin(k) + 0.5 * Math.sin(k * 2.3)), errE = sp * (Math.sin(k * 1.3 + 2) + 0.5 * Math.sin(k * 3.1));
     const train = Math.atan2(-aim.x, -aim.z) + errT;
     const elev = Math.asin(clamp(t.s * aim.y, -1, 1)) + errE;
     if (elev < G.elevation[0] * DEG || elev > G.elevation[1] * DEG) return;

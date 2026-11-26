@@ -31,6 +31,23 @@ const DAY = 86400;
 const STEP = 600; // ship seconds a step
 const CATCH_UP = 3 * DAY; // the most it catches up at once (a page left for days starts there)
 const SECTIONS = ['red', 'white', 'blue'];
+/** Training is read in steps this many points apart (`trainingOf`), so a drift of a point or two changes nothing the
+ *  guns, the helm or damage control do (the scripted checks' runs keep their hashes). */
+export const TRAIN_STEP = 10;
+/** How much a step of training does: errors and times ×(1 − this) a step better, ×(1 + this) a step worse. */
+const TRAIN_K = 0.12;
+/** Ship hours a place in the sick bay takes to send one of the hurt back to duty (× the medical department's `k`). */
+const TREAT_H = 8;
+/** Which department works in a room, by its system (compartments) or use (drum rooms); the rest (berths, passages, the
+ *  gym) hold whoever is off watch there. */
+const DEPT_OF = {
+  magazine: 'weapons', armoury: 'weapons', pdc: 'weapons', turret: 'weapons',
+  sensors: 'command', bridge: 'command', ops: 'command', wardroom: 'command', officers: 'command',
+  damage: 'engineering', 'life-support': 'engineering', aux: 'engineering', power: 'engineering', engineering: 'engineering', heat: 'engineering',
+  reactor: 'engineering', cooling: 'engineering', drive: 'engineering', water: 'engineering', repair: 'engineering', tanks: 'engineering', workshop: 'engineering',
+  stores: 'supply', welfare: 'supply', mess: 'supply', hydro: 'supply',
+  hangar: 'flight', flight: 'flight', marines: 'marines', medical: 'medical'
+};
 
 /** Dice of its own (mulberry32), kept in the state so a reload goes on where it left off. */
 function rng(s) {
@@ -64,9 +81,13 @@ export class CrewSim {
     Object.assign(this, { D, W, L, kinds, ship });
     this.s = state?.v === 1 ? state : this.fresh(seed);
     this.rand = rng(this.s);
-    this.rooms = [...(L.drum?.rooms ?? []), ...(L.compartments ?? [])].map((r) => ({ id: r.id, use: r.use, bunks: r.bunks, name: r.name }));
+    this.rooms = [...(L.drum?.rooms ?? []), ...(L.compartments ?? [])].map((r) => ({ id: r.id, use: r.use, system: r.system, bunks: r.bunks, name: r.name }));
     this.byRoom = new Map(this.rooms.map((r) => [r.id, r]));
     this.supply();
+    // Where each department's training began (`trainingOf` reads it against this): a fresh crew's, or, for a voyage
+    // saved before it was kept, where it is now.
+    this.s.base ??= Object.fromEntries(Object.keys(D.departments).map((d) => [d, this.dept(d).trained]));
+    for (const g of Object.values(this.s.groups)) g.hurt ??= 0;
   }
 
   // --- the crew ---
@@ -201,6 +222,9 @@ export class CrewSim {
       plans.push({ g, dept, on, shares });
       if (shares) for (const [o, w] of shares) demand.set(o, (demand.get(o) ?? 0) + w * g.n);
     }
+    // The counted hurt want the sick bay (they are seen to below, as its places allow).
+    const hurt = Object.values(s.groups).reduce((a, g) => a + (g.hurt ?? 0), 0);
+    if (hurt) demand.set('treat', (demand.get('treat') ?? 0) + hurt);
     // The named off duty: what they are doing, or about to.
     const named = this.named;
     for (const p of named) {
@@ -224,6 +248,7 @@ export class CrewSim {
       sh.got = sh.got * keep + Math.min(want, cap) * hrs;
     }
     for (const P of plans) this.tickGroup(P, hrs, h, t, served);
+    if (hurt) this.treat(hrs, served.get('treat') ?? 1);
     for (const p of named) this.tickPerson(p, s.people[p.id], t0, dt, h, ctx, served);
     // The hydroponics bay's greens: at every meal, everyone's food goes further (and a moodlet for the named).
     if (s.bought.some((b) => b.kind === 'hydroponics') && [7, 12.5, 18].some((m) => h >= m && h - hrs / 2 < m + 0.25)) {
@@ -372,6 +397,7 @@ export class CrewSim {
     const t = this.s.t ?? 0;
     if (kind === 'hit') {
       for (const g of Object.values(this.s.groups)) g.needs.stress = clamp(g.needs.stress - 6);
+      if (data.room) this.injure(data.room, data.holed?.length ?? 1, t);
       for (const p of this.named) {
         const st = this.s.people[p.id];
         if (!st || (p.ship && p.ship !== this.ship)) continue;
@@ -384,6 +410,76 @@ export class CrewSim {
       const p = this.named.find((x) => x.craft === data.craft);
       if (p) this.add(this.s.people[p.id], 'cameHome', t);
     }
+  }
+
+  // --- the hurt and the sick bay ---
+
+  /** A hit in room `id` through `holed` compartments: some of the people who work there hurt (the counted, by the
+   *  section on watch for a workplace, else one off watch), and any of the named who were in it. */
+  injure(id, holed = 1, t = this.s.t ?? 0) {
+    const r = this.byRoom.get(id);
+    if (!r) return 0;
+    const dept = DEPT_OF[r.system] ?? DEPT_OF[r.use] ?? null;
+    const watch = sectionAt(this.W, t);
+    const depts = dept ? [dept] : Object.keys(this.D.departments);
+    const pickDept = depts[Math.floor(this.rand() * depts.length)];
+    const secs = Object.keys(this.D.departments[pickDept].aboard);
+    const sec = dept ? (secs.includes(watch) ? watch : secs[0]) : secs.filter((x) => x !== watch)[Math.floor(this.rand() * Math.max(1, secs.length - 1))] ?? secs[0];
+    const g = this.s.groups[`${pickDept}|${sec}`];
+    let n = 0;
+    if (g && g.n > g.hurt) {
+      n = Math.min(g.n - g.hurt, Math.round(this.rand() * (1 + 1.5 * holed)));
+      g.hurt += n;
+      g.needs.health = clamp(g.needs.health - (n / Math.max(1, g.n)) * 60);
+    }
+    for (const p of this.named) {
+      const st = this.s.people[p.id];
+      if (!st || (p.ship && p.ship !== this.ship)) continue;
+      const here = st.doing?.room === id || (st.duty && p.post != null && this.L.stations?.[p.post]?.room === id);
+      if (!here) continue;
+      st.needs.health = clamp(st.needs.health - 25 - this.rand() * 25);
+      this.add(st, 'hurt', t);
+      n++;
+    }
+    (this.s.hurtLog ??= []).push({ t, room: id, n });
+    if (this.s.hurtLog.length > 20) this.s.hurtLog.shift();
+    return n;
+  }
+
+  /** The sick bay sees to the counted hurt: each of its places sends one back to duty every `TREAT_H` ship hours (the
+   *  medical department's training makes it quicker or slower), the worst-off group first; `got` is the share of its
+   *  places the hurt get (sim `served`). */
+  treat(hrs, got = 1) {
+    const cap = this.cap.get('treat')?.cap ?? 0;
+    let mend = (cap * got * hrs) / (TREAT_H * this.trainingOf('medical').k);
+    for (const g of Object.values(this.s.groups).filter((x) => x.hurt > 0).sort((a, b) => b.hurt / b.n - a.hurt / a.n)) {
+      g.mend = (g.mend ?? 0) + Math.min(mend, g.hurt);
+      mend -= Math.min(mend, g.hurt);
+      while (g.mend >= 1 && g.hurt > 0) {
+        g.mend -= 1;
+        g.hurt -= 1;
+        g.needs.health = clamp(g.needs.health + 60 / Math.max(1, g.n));
+        this.s.mended = (this.s.mended ?? 0) + 1;
+      }
+      if (!g.hurt) g.mend = 0;
+      if (mend <= 0) break;
+    }
+  }
+
+  /** The counted hurt, all told (in the sick bay's care or waiting for it). */
+  get hurt() {
+    return Object.values(this.s.groups).reduce((a, g) => a + (g.hurt ?? 0), 0);
+  }
+
+  // --- training, as the ship's systems feel it ---
+
+  /** Department `id`'s training now against where it began: `now` and `base` (0–100), `q` the difference in steps of
+   *  `TRAIN_STEP`, and `k`, what it does to errors and times (×1 as it began, under 1 better trained). */
+  trainingOf(id) {
+    if (!this.D.departments[id]) return { now: 0, base: 0, q: 0, k: 1 };
+    const now = this.dept(id).trained, base = this.s.base?.[id] ?? now;
+    const q = Math.round((now - base) / TRAIN_STEP);
+    return { now, base, q, k: Math.max(0.5, Math.min(1.6, 1 - q * TRAIN_K)) };
   }
 
   /** You, in named person `id`, did something that met their needs: `gives` points, `moodlet`, `train` skill. */
@@ -402,14 +498,14 @@ export class CrewSim {
 
   /** `n` recruits come aboard (phase 7 ties them to missions): each named, with traits, a history, and the department
    *  their aptitude suits, waiting on the jobs board to be given a job. */
-  recruit(n = this.D.recruits?.per ?? 3) {
+  recruit(n = this.D.recruits?.per ?? 3, { from = null } = {}) {
     const R = this.D.recruits, depts = Object.keys(this.D.departments), out = [];
     const pick = (a) => a[Math.floor(this.rand() * a.length)];
     for (let i = 0; i < n; i++) {
       const id = `recruit-${++this.s.made}`, suits = pick(depts);
       const rec = {
         id, name: `${pick(R.ranks)} ${pick(R.names.first)} ${pick(R.names.last)}`, suits, traits: rollTraits(this.rand),
-        history: `From ${pick(R.from)}. ${pick(R.pasts)}`, skill: Math.round(15 + this.rand() * 25), age: 18 + Math.floor(this.rand() * 16), t: this.s.t ?? 0
+        history: from ? `${from[0].toUpperCase()}${from.slice(1)}. ${pick(R.pasts)}` : `From ${pick(R.from)}. ${pick(R.pasts)}`, skill: Math.round(15 + this.rand() * 25), age: 18 + Math.floor(this.rand() * 16), t: this.s.t ?? 0
       };
       this.s.recruits.push(rec);
       out.push(rec);
@@ -516,7 +612,7 @@ export class CrewSim {
       const named = ppl.map((p) => this.s.people[p.id]).filter(Boolean);
       const cnt = g.n + named.length;
       const avg = (f) => (g.n * f(g.needs, g) + named.reduce((a, st) => a + f(st.needs, st), 0)) / Math.max(1, cnt);
-      const S = { n: cnt, counted: g.n, named: ppl.length, tired: avg((nd) => 100 - nd.sleep), happy: avg((nd, x) => happinessOf(nd, x.active ?? [])), trained: avg((nd, x) => x.training ?? x.skill), needs: Object.fromEntries(NEED_IDS.map((k) => [k, avg((nd) => nd[k])])) };
+      const S = { n: cnt, counted: g.n, named: ppl.length, hurt: g.hurt ?? 0, tired: avg((nd) => 100 - nd.sleep), happy: avg((nd, x) => happinessOf(nd, x.active ?? [])), trained: avg((nd, x) => x.training ?? x.skill), needs: Object.fromEntries(NEED_IDS.map((k) => [k, avg((nd) => nd[k])])) };
       secs[sec] = S;
       n += cnt;
       tired += S.tired * cnt;
@@ -526,7 +622,8 @@ export class CrewSim {
     const noSec = this.named.filter((p) => p.dept === id && !D.aboard[p.section] && (!p.ship || p.ship === this.ship)).length;
     const away = this.named.filter((p) => p.dept === id && p.ship && p.ship !== this.ship).length;
     n += noSec;
-    return { id, name: D.name, collar: D.collar, n, away, complement: D.complement, short: Math.max(0, D.complement - n - away), sections: secs, tired: tired / Math.max(1, n), happy: happy / Math.max(1, n), trained: trained / Math.max(1, n) };
+    const hurt = Object.values(secs).reduce((a, x) => a + x.hurt, 0);
+    return { id, name: D.name, collar: D.collar, n, away, hurt, complement: D.complement, short: Math.max(0, D.complement - n - away), sections: secs, tired: tired / Math.max(1, n), happy: happy / Math.max(1, n), trained: trained / Math.max(1, n) };
   }
 
   /** Everyone aboard this ship, counted and named. */

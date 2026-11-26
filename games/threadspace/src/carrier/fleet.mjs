@@ -663,7 +663,7 @@ export class Fleet {
     w.quaternion.copy(c.home.quat);
     c.state = 'parked';
     c.ready = false;
-    c.rearmT = REARM;
+    c.rearmT = REARM * (this.rearmK ?? 1); // the flight department's training (crew-life.mjs, phase 7)
     c.hull = Math.max(c.hull, c.hullMax * 0.5); // the deck crew patch her up enough to fly
     if (c.kind === 'fighter') this.G.C.bus?.emit('landed', { pad: c.pad, cheap: true });
   }
@@ -692,7 +692,8 @@ export class Fleet {
           if (F) {
             const rounds = Math.min(c.ammo, Math.max(1, Math.round(gun.rate * gun.every)));
             c.ammo -= rounds;
-            const chance = Math.min(0.9, (gun.base * (1 - fd / gun.range) + 0.08) * (F.kind === 'raider' ? 1.6 : 1));
+            // The pilot's (or the cutter's gunner's) training: `pilotK` (crew-life.mjs, phase 7), ×1 by default.
+            const chance = Math.min(0.9, (gun.base * (1 - fd / gun.range) + 0.08) * (F.kind === 'raider' ? 1.6 : 1) * (this.pilotK?.(c) ?? 1));
             let hits = 0;
             for (let i = 0; i < rounds; i++) if (this.rand() < chance) hits++;
             if (hits) g.foeHit(F.ref, F.p.clone(), hits * gun.dmg, false, true);

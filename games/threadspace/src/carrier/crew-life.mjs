@@ -9,6 +9,11 @@
 //   comes to life in life.mjs with its keeper, its day and its tasks;
 // - names the people on the roster (roster.mjs `list` calls `decorate`): the pilots, the posts' named holders in the
 //   section on watch, and the named crew with no body drawn; anyone nameless you go into is named from then on;
+// - feeds each department's training into what the ship does (`feel`, design/COMMAND.md phase 7): the gunners' laying
+//   error (weapons/turrets.mjs `crewK`), damage control's pace (carrier-repair.mjs `crewK`), the helmsman's hands
+//   (pilot.mjs `skill`), the pilots' and the cutters' gunners' aim on the map and the deck crew's turn-round
+//   (fleet.mjs `pilotK`, `rearmK`). Training is read in steps (sim.mjs `TRAIN_STEP`), so a fresh crew's is ×1
+//   everywhere, as the scripted checks have it;
 // - in someone named, puts their needs up (`#c-needs`) and gives each drum room you walk into a use for the best
 //   thing it offers them now (eat in a mess, sleep in a berth, work out in a gym…), held for a few seconds, that meets
 //   their needs as an hour of it would (`sim.credit`). A bought room's own tasks (life.mjs) do the same with their
@@ -46,7 +51,7 @@ export class CrewLife {
     this.act = null; // a use in hand: { r, offer, t, u }
     this.given = new Set(); // segment keys whose rooms have their uses
     this.hud = document.getElementById('c-needs');
-    C.bus?.on('hit', () => this.sim.event('hit'));
+    C.bus?.on('hit', (e) => this.sim.event('hit', e ?? {})); // its room: who was hurt (sim.mjs `injure`)
     C.bus?.on('landed', ({ pad }) => {
       const c = G.fleet?.groups.flatMap((g) => g.crafts).find((x) => x.pad === pad);
       if (c) this.sim.event('landed', { craft: c.id });
@@ -112,8 +117,43 @@ export class CrewLife {
     this.youId = this.who()?.id ?? null;
     this.sim.step(G.routine?.t ?? 0, { gq, flying, you: this.youId });
     this.giveUses();
+    this.feel();
     this.drawHud();
     if ((this.saveT -= 0.5) <= 0) this.save();
+  }
+
+  // --- training, felt ---
+
+  /** Each department's training (sim.mjs `trainingOf`) into the systems it works: ×1 for a fresh crew. */
+  feel() {
+    const { G, sim } = this, k = (d) => sim.trainingOf(d).k;
+    this.k = { weapons: k('weapons'), engineering: k('engineering'), command: k('command'), flight: k('flight'), medical: k('medical') };
+    if (G.guns) G.guns.crewK = this.k.weapons; // the turret crews lay closer, or wider
+    if (G.repair) G.repair.crewK = 1 / this.k.engineering; // damage control's parties get there and work faster, or slower
+    if (G.fleet) {
+      G.fleet.rearmK = this.k.flight; // the deck crew turn a fighter round
+      G.fleet.pilotK = (c) => this.aimOf(c);
+    }
+    // The carrier's helmsman (main.mjs `crewPilot`): the cutter's crew pilot's default hands (0.8), better or worse by
+    // the command department's training.
+    const P = G.pilot;
+    if (P && P.who === 'Helmsman') {
+      const want = this.helmSkill();
+      if (Math.abs(P.skill - want) > 1e-6) P.skill = want;
+    }
+  }
+
+  /** The helmsman's skill (pilot.mjs, 0 to 1): 0.8 as she began, a twentieth a step of command's training. */
+  helmSkill() {
+    return Math.max(0.3, Math.min(0.98, 0.8 + 0.05 * this.sim.trainingOf('command').q));
+  }
+
+  /** How well craft `c` (fleet.mjs) shoots: her named pilot's skill (fighters), or the weapons department's training
+   *  (a cutter's gunner), ×1 at 50. */
+  aimOf(c) {
+    const p = c.kind === 'fighter' ? this.sim.named.find((x) => x.craft === c.id) : null;
+    const skill = p ? this.sim.s.people[p.id]?.skill ?? 50 : 50 / this.k.weapons;
+    return Math.max(0.5, Math.min(1.5, 0.6 + (0.8 * skill) / 100));
   }
 
   save() {
