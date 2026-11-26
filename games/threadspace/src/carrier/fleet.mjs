@@ -11,8 +11,8 @@
 //   `goto` for the crew pilot at her helm (pilot.mjs, made the first time it is wanted, flying without the cutter
 //   commander's calls), a hold is its `hold … until told`. Her weapons state is fire control's (firecontrol.mjs:
 //   HOLD, TIGHT, FREE, or back to its own logic, AUTO).
-// - **Flights** (`kind: 'flight'`): her six fighters as two flights of three, Red from the port bay and Blue from the
-//   starboard. A flight's lead flies the plan, her wingmen hold their slots off her (a cheap formation: their place
+// - **Flights** (`kind: 'flight'`): her fighters in flights of three, Red and Gold from the port bay and Blue and Green
+//   from the starboard (the 314 m carrier's six were Red and Blue only). A flight's lead flies the plan, her wingmen hold their slots off her (a cheap formation: their place
 //   and velocity are hers, offset). Launch runs each one up off her pad and out down the lane as the real launch does
 //   (lift, then the run at `fighter.launch.accel` to `clear`); recover flies each to her side's landing gate and in
 //   along a path to her pad, where she is refuelled and rearmed.
@@ -49,10 +49,16 @@ export const WEAPONS_WHY = {
   auto: 'fire control follows the raid by itself'
 };
 export const MOVES = { move: 'Move', attack: 'Attack', escort: 'Escort', launch: 'Launch', recover: 'Recover', hold: 'Hold' };
+/** The flights, in the order a side's pads are dealt to them: three pads each, forward first (a side's first three to
+ *  its first flight). Six fighters made Red and Blue; the twelve of the bigger carrier (COMMAND.md phase 5) add Gold
+ *  (port) and Green (starboard), aft of them. */
 const FLIGHTS = [
   { id: 'red', name: 'Red', side: 'port', colour: '#ff8a7a' },
-  { id: 'blue', name: 'Blue', side: 'starboard', colour: '#8ac4ff' }
+  { id: 'blue', name: 'Blue', side: 'starboard', colour: '#8ac4ff' },
+  { id: 'gold', name: 'Gold', side: 'port', colour: '#ffd36a' },
+  { id: 'green', name: 'Green', side: 'starboard', colour: '#8ee08a' }
 ];
+const FLIGHT_SIZE = 3;
 /** Wingmen's slots off the lead, in her frame (x to starboard, z aft), metres. */
 const SLOTS = [[0, 0, 0], [-90, 10, 70], [90, -10, 70], [-180, 20, 140], [180, -20, 140]];
 /** Cheap guns: reach (m), rounds a second while firing, damage a hit, how often a burst is rolled (s). */
@@ -147,8 +153,10 @@ export class Fleet {
     if (!C.fighters?.length || !L.fighter) return;
     const F = L.fighter, aMain = F.thrusters.main[0].force / F.mass;
     const spec = { aMain, thr: 1, alpha: 1.2, slack: 0.5, aJets: 6, vMax: 450, vJets: 30, hop: 200, tol: 25, short: 60, tauP: 2 };
+    const dealt = {};
     for (const f of FLIGHTS) {
-      const pads = L.fighters.map((p, i) => (p.side === f.side ? i : -1)).filter((i) => i >= 0 && C.fighters[i]);
+      const k0 = (dealt[f.side] = (dealt[f.side] ?? -FLIGHT_SIZE) + FLIGHT_SIZE);
+      const pads = L.fighters.map((p, i) => (p.side === f.side ? i : -1)).filter((i) => i >= 0 && C.fighters[i]).slice(k0, k0 + FLIGHT_SIZE);
       if (!pads.length) continue;
       const g = new Group({ id: f.id, kind: 'flight', name: `${f.name} flight`, short: f.name, side: f.side, colour: f.colour, mover: new Mover(spec), spec, crafts: [] });
       pads.forEach((pad, k) => {

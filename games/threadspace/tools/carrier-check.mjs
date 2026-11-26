@@ -837,8 +837,8 @@ const scenarios = {
     const at = () => ({ you: v3(w.pos), vel: v3(w.vel), held: F.held?.h.kind ?? null, strapped: !!F.strapped, hurt: r3(F.hurt) });
     // In the spine. A fixed place, not `spots(c).spine`: a kick's sideways jitter is hashed from where it lands
     // (weightless.mjs `jolt`), and whether the near hit blacks you out, and the loose one does not, hangs on it.
-    const spineZ = -50, sp = c.C.rooms.get('spine');
-    if (!(spineZ > sp.z[0] + 5 && spineZ < sp.z[1] - 5)) throw new Error('brace: z -50 is no longer in the spine; pick a place where the near hit blacks you out and the loose one does not');
+    const sp = c.C.rooms.get('spine'), spineZ = Math.round(sp.z[0] + 34.8); // 34.8 m aft of the spine's forward end: z -50 on the 314 m carrier
+    if (!(spineZ > sp.z[0] + 5 && spineZ < sp.z[1] - 5)) throw new Error('brace: that is no longer in the spine; pick a place where the near hit blacks you out and the loose one does not');
     c.place(4, 0, spineZ, -Math.PI / 2); // the spine
     run_(c, 0.5);
     out.quiet = { shown: shown(), brace: !!c.guns.brace };

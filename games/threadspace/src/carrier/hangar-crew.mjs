@@ -27,7 +27,9 @@ import { berthSpurs } from './sets/hangar.mjs';
 /** The numbers: who does what (`own`: [kind, side] for this module's own people), how high a crate rides, the line's
  *  length, how long each job's work takes (s, [least, most]). */
 export const WORK = {
-  own: [['tow', -1], ['tow', 1], ['check', 1], ['check', -1], ['hose', 1], ['drift', -1], ['drift', 1], ['drift', -1]],
+  // The last three came with the twelve-fighter hangar (COMMAND.md phase 5): appended, so the first eight keep their
+  // people and their roster keys (`hangar:<k>`).
+  own: [['tow', -1], ['tow', 1], ['check', 1], ['check', -1], ['hose', 1], ['drift', -1], ['drift', 1], ['drift', -1], ['check', 1], ['check', -1], ['hose', -1]],
   line: 1.7, crate: [0.75, 0.55, 0.6],
   secs: { hitch: [6, 9], unload: [9, 14], look: [4, 7], nose: [8, 14], tail: [7, 11], connect: [18, 32], stow: [6, 9], anchor: [6, 14] },
   drift: { y: [1.4, 4.2], hurry: 0.75 }

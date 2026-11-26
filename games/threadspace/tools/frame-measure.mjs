@@ -16,7 +16,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 export const PLACES = {
   'hangar-gangway': { go: 'hangar', time: '10:00', look: { yaw: 0, pitch: -0.08 } },
   'hangar-aft': { go: 'hangar', time: '10:00', look: { yaw: Math.PI, pitch: -0.08 } },
-  'drum-ring': { place: ['drum-a-o', 0, -74, Math.PI / 2, 8], time: '12:15' },
+  'drum-ring': { place: ['drum-a-o', 0, -103.5, Math.PI / 2, 8], time: '12:15' }, // the forward drum's ring corridor (z -74 on the 314 m carrier)
   'mess-noon': { go: 'mess', time: '12:15' },
   tunnel: { go: 'tunnel', time: '10:00', look: { yaw: 0, pitch: -0.05 } },
   bridge: { go: 'bridge', time: '10:00' },

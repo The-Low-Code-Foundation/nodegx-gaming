@@ -28,7 +28,7 @@ const CHECK_ONLY = process.argv.includes('--check');
 // ---- the design, and the designer's own sums ----
 const html = readFileSync(here('design/ship-designer.html'), 'utf8');
 const logic = html.slice(html.indexOf('// ==LOGIC=='), html.indexOf('// ==/LOGIC=='));
-const D = await import('data:text/javascript,' + encodeURIComponent(logic + '\nexport { analyze, drumLayout, USE, capOf };'));
+const D = await import('data:text/javascript,' + encodeURIComponent(logic + '\nexport { analyze, drumLayout, USE, capOf, PLACE };'));
 const design = JSON.parse(readFileSync(here('design/carrier-v2.design.json')));
 const A = D.analyze(design);
 const v1 = JSON.parse(readFileSync(here('archive/carrier-v1/carrier-v1.layout.json'))); // archived, but still the source of these numbers
@@ -154,21 +154,26 @@ W('spine', 'Spine', 4, 'corridor', [-1.5, 1.5], [dA.z[0] + 0.2, dB.z[1] - 0.2], 
 
 // Hangar: airless and weightless. The crew tunnel along its roof, the keel passage under its floor, both pressurised.
 const hz0 = hgr.z[0], hz1 = hgr.z[1];
-// The hangar holds six fighters and two berthed medium ships (ROADMAP phase 11). One long launch door a side: forward,
-// `PADS` metres of it for that side's three fighter pads; aft of them, `BERTH` metres in front of that side's berth,
-// where a cutter lies fore and aft on her cradle and goes out sideways. The berthed ship is read from her own folder
+// The hangar holds twelve fighters and four berthed medium ships (ROADMAP phase 11; grown from six and two in
+// design/COMMAND.md phase 5). One long launch door a side: forward, `PADS` metres of it for that side's six fighter
+// pads; aft of them, `BERTH` metres in front of each of that side's two berths, where a cutter lies fore and aft on her
+// cradle and goes out sideways. The berthed ship is read from her own folder
 // (`BERTH_SHIP`), so her envelope and docking port are hers, not numbers copied here.
 const BERTH_SHIP = 'cutter';
 const cutter = await loadLayout(fileURLToPath(here(`ships/${BERTH_SHIP}`)), async (f) => JSON.parse(readFileSync(f)));
 need(cutter.envelope && cutter.dock, `ships/${BERTH_SHIP} has no envelope or dock`);
 const HANGAR_X = 19;  // the hangar's half-width inside
 const CLEAR = 3;      // metres clear all round a berthed ship
-const PADS = 19;      // the door's length in front of a side's fighter pads
-const BERTH = Math.max(44, Math.ceil(cutter.envelope.size[2] + 2 * CLEAR + 1)); // and in front of its berth
-const doorZ = [hz0 + 42, hz0 + 42 + PADS + BERTH]; // the launch doors, both sides
+const PAD = 19 / 3;   // the door's length in front of one fighter's pad (a gap of 2.7 m between fighters, radiators folded)
+const PADS_SIDE = Math.ceil(hgr.s.fighters / 2), BERTHS_SIDE = Math.ceil((hgr.s.berths ?? 0) / 2);
+const PADS = PAD * PADS_SIDE; // the door's length in front of a side's fighter pads
+const BERTH = Math.max(44, Math.ceil(cutter.envelope.size[2] + 2 * CLEAR + 1)); // and in front of each berth
+const doorZ = [hz0 + 42, hz0 + 42 + PADS + BERTHS_SIDE * BERTH]; // the launch doors, both sides
 const DOOR_H = 18;
 const hgrZ = [hz0 + 4, doorZ[1] + 16]; // the hangar itself: 38 m forward of the doors (the airlock end), 16 m aft of them
-const hTurrets = [hz0 + 20, hz0 + 72, hz0 + 124];
+// Three turrets top and three under, spread along her: 20 m in from the hangar section's forward end and 21 m from
+// its after end, the third half way between (52 m apart in the 145 m hangar, 81.5 m in the 204 m one).
+const hTurrets = [0, 1, 2].map((k) => hz0 + 20 + (k * (hgr.s.L - 41)) / 2);
 const hx = hgr.s.w / 2; // the hangar section's skin
 need(hz1 - hgrZ[1] >= 20 && hz1 - doorZ[1] >= 36, 'The hangar section is too short for its doors, berths and after magazines.');
 {
@@ -200,10 +205,16 @@ need(hz1 - hgrZ[1] >= 20 && hz1 - doorZ[1] >= 36, 'The hangar section is too sho
   W('fan-mid', 'Midships fan room', 2, 'life-support', [1.9, 12], [hz0 + 76, hz0 + 87.6], { fit: 'machines' });
   // Port of the tunnel, between the dorsal barbettes: the aircrew's rooms forward, the boat crews' (the berthed
   // cutters') aft, over their berths.
-  W('aircrew', 'Aircrew office', 2, 'flight', [-14, -1.9], [hTurrets[0] + 4.4, hTurrets[0] + 25.6], { fit: 'office' });
-  W('flight-equip', 'Flight equipment', 2, 'flight', [-14, -1.9], [hTurrets[0] + 26, hTurrets[1] - 4.4], { fit: 'shelves' });
-  W('boat-crews', 'Boat crews’ ready room', 2, 'flight', [-14, -1.9], [hTurrets[1] + 4.4, hTurrets[1] + 25.6], { fit: 'briefing' });
-  W('boat-stores', 'Boat stores', 2, 'stores', [-14, -1.9], [hTurrets[1] + 26, hTurrets[2] - 4.4], { fit: 'shelves' });
+  // Between barbettes 81.5 m apart there is room for three rooms each (COMMAND.md phase 5: the second air group's ready
+  // room forward, the boat crews' rest room aft); the last of each three runs to the next barbette.
+  const span = (k, i, n) => { const a = hTurrets[k] + 4.4, b = hTurrets[k + 1] - 4.4, len = (b - a + 0.4) / n; return [r1(a + i * len), r1(i === n - 1 ? b : a + (i + 1) * len - 0.4)]; };
+  const per = hTurrets[1] - hTurrets[0] > 70 ? 3 : 2;
+  W('aircrew', 'Aircrew office', 2, 'flight', [-14, -1.9], span(0, 0, per), { fit: 'office' });
+  W('flight-equip', 'Flight equipment', 2, 'flight', [-14, -1.9], span(0, 1, per), { fit: 'shelves' });
+  if (per > 2) W('pilots-ready-2', 'Second pilots’ ready room', 2, 'flight', [-14, -1.9], span(0, 2, per), { fit: 'briefing' });
+  W('boat-crews', 'Boat crews’ ready room', 2, 'flight', [-14, -1.9], span(1, 0, per), { fit: 'briefing' });
+  W('boat-stores', 'Boat stores', 2, 'stores', [-14, -1.9], span(1, 1, per), { fit: 'shelves' });
+  if (per > 2) W('boat-rest', 'Boat crews’ rest room', 2, 'welfare', [-14, -1.9], span(1, 2, per), { fit: 'tables' });
   // The keel passage under the hangar floor, between the tanks (deck 7)
   W('keel', 'Keel passage', 7, 'corridor', [-1.5, 1.5], [hz0 + 0.4, hz1 - 0.2], { h: 3.2, float: true });
   // Turrets: three on the roof (port of the tunnel) and three under the floor (starboard of the keel)
@@ -286,7 +297,24 @@ const sz0 = stn.z[0], sz1 = stn.z[1];
   W('boat-ops', 'Boat operations', 2, 'flight', [1.9, 12], [hz0 + 100, hz0 + 111.6], { fit: 'office' });
   W('boat-gear', 'Boat crews’ gear', 2, 'flight', [1.9, 12], [hz0 + 112, hz0 + 123.6], { fit: 'lockers' });
   W('heads-mid', 'Midships washroom', 2, 'water', [1.9, 12], [hz0 + 124, hz0 + 133.6], { fit: 'washroom' });
-  W('boat-shop', 'Boat workshop', 2, 'repair', [1.9, 12], [hz0 + 134, hz1 - 2.6], { fit: 'workshop' });
+  // In the 204 m hangar (COMMAND.md phase 5) the rooms go on aft over the second pair of berths: the boat workshop, an
+  // after repair locker and fan room (the after half of the hangar was a long float from the midships ones), stores,
+  // a washroom and the after suit room by the aft ladder's end of the tunnel.
+  const aft = [
+    ['boat-shop', 'Boat workshop', 'repair', 'workshop', 12],
+    ['repair-aft', 'After repair locker', 'damage', 'lockers', 12],
+    ['fan-aft', 'After fan room', 'life-support', 'machines', 12],
+    ['aft-stores', 'Tunnel deck after stores', 'stores', 'shelves', 12],
+    ['heads-aft', 'After washroom', 'water', 'washroom', 10],
+    ['gear-aft', 'After suit room', 'flight', 'lockers', 12],
+  ];
+  let za = hz0 + 134;
+  for (const [id, name, system, fit, len] of aft) {
+    const last = za + len + 8 > hz1 - 2.6;
+    W(id, name, 2, system, [1.9, 12], [r1(za), r1(last ? hz1 - 2.6 : za + len - 0.4)], { fit });
+    if (last) break;
+    za += len;
+  }
   W('aircrew-rest', 'Aircrew rest room', 2, 'welfare', [-14, -1.9], [hTurrets[2] + 4.4, hz1 - 2.6], { fit: 'tables' });
   // Stern
   both('stern-fwd-tanks', 'Forward stern tanks', 'tanks', [1.9, 18], [-15, 12.6], [sz0 + 0.4, sz0 + 4.6]);
@@ -372,15 +400,42 @@ const FIT = { flight: 'briefing', ops: 'office', mess: 'tables', wardroom: 'tabl
   gym: 'gym', stores: 'shelves', workshop: 'workshop', hydro: 'shelves', spare: null, medical: null };
 const LABEL = { berths: 'Berths', marines: 'Marines', officers: 'Officers', hydro: 'Garden', spare: 'Spare', stores: 'Stores', workshop: 'Workshop',
   mess: 'Mess', gym: 'Gym', ops: 'Office', flight: 'Aircrew', medical: 'Sick bay', wardroom: 'Wardroom' };
-const count = {};
+const count = {}, extra = {};
 const drumRooms = [];
 // Name the rooms in a stable order: the forward drum first, outer deck first, round from segment 0, fore row first.
 const slots = [...A.plan.slots].sort((a, b) => a.sec - b.sec || a.deck - b.deck || a.side - b.side || a.ring - b.ring);
+// The drums are as they were when the carrier was 314 m (COMMAND.md phase 5): the designer's plan for a bigger crew
+// would move nearly every room (its greedy placement starts again from the counts), and the career, the routine and
+// the rooms brought to life stand people in them. So the rooms are planned for the ship as she was (`PLAN_BASE`, her
+// hangar then), kept where they are with the ids they had, and the rooms the bigger crew needs more of (`A.plan`'s
+// counts over the base's) go into spare rooms, best first by the designer's own placement rules (`PLACE`, and next to
+// a room of the same use). Those take ids by their place (`ao-17a`), never a named id, so no named room moves.
+const PLAN_BASE = { hangar: { L: 145, fighters: 6, berths: 2 } };
+{
+  const baseDesign = structuredClone(design);
+  for (const x of baseDesign.sections) Object.assign(x, PLAN_BASE[x.type] ?? {});
+  const B = D.analyze(baseDesign).plan, k = (s) => `${s.sec}|${s.ring}|${s.side}|${s.deck}`;
+  const baseUse = new Map(B.slots.map((s) => [k(s), s.use]));
+  for (const s of slots) { s.use = baseUse.get(k(s)) ?? 'spare'; s.base = s.use !== 'spare'; }
+  const spare = new Set(slots.filter((s) => s.use === 'spare'));
+  const near = (s, u) => slots.filter((o) => o.sec === s.sec && o.deck === s.deck && o.use === u && (Math.abs(o.ring - s.ring) + Math.min((o.side - s.side + s.S) % s.S, (s.side - o.side + s.S) % s.S)) === 1).length;
+  for (const u of Object.keys(D.PLACE)) {
+    for (let n = (A.plan.placed[u] ?? 0) - (B.placed[u] ?? 0); n > 0 && spare.size; n--) {
+      let best = null, bs = -Infinity;
+      for (const s of spare) { const sc = D.PLACE[u](s) + 2 * near(s, u); if (sc > bs) (bs = sc), (best = s); }
+      best.use = u;
+      spare.delete(best);
+    }
+  }
+}
+const baseCount = slots.reduce((a, s) => (s.base !== false && (a[s.use] = (a[s.use] ?? 0) + 1), a), {});
 for (const s of slots) {
   const half = halves.find((h) => h.section === s.sec), dk = drumDecks[s.deck];
   const row = s.ring % 2 ? 'aft' : 'fore';
-  const n = (count[s.use] = (count[s.use] ?? 0) + 1);
-  const named = NAMED[s.use]?.[n - 1];
+  // Base rooms are counted first and on their own, so a room the grown crew added never shifts a base room's name; it
+  // takes an id by its place and the next number after them.
+  const n = s.base === false ? (extra[s.use] = (extra[s.use] ?? baseCount[s.use] ?? 0) + 1) : (count[s.use] = (count[s.use] ?? 0) + 1);
+  const named = s.base === false ? null : NAMED[s.use]?.[n - 1];
   const seg = String(s.side).padStart(2, '0');
   const id = named ?? `${half.id}${dk.id}-${seg}${row[0]}`;
   const ceilR = dk.floorR - dk.h;
@@ -643,13 +698,13 @@ weapons.broadside = {
   for (const z of zs) { weapons.broadside.port.at.push([-hgr.s.w / 2, -2, z]); weapons.broadside.starboard.at.push([hgr.s.w / 2, -2, z]); }
 }
 
-// ---- fighters: six pads on the hangar floor, three a side, facing their side's door ----
+// ---- fighters: twelve pads on the hangar floor, six a side, facing their side's door ----
 // Every pad stands in front of its door, so each fighter runs straight out through it and comes straight back in: a pad
 // beside the door would launch her through the hangar wall. Three a side across the forward `PADS` metres of the door
 // is a pad every 6.3 m, a gap of 2.7 m between fighters with their radiators folded. Aft of them the door is the berth's.
 const fighters = [];
 {
-  const per = Math.ceil(hgr.s.fighters / 2), dz = PADS / per, z0 = doorZ[0] + dz / 2;
+  const per = PADS_SIDE, dz = PAD, z0 = doorZ[0] + dz / 2;
   for (let i = 0; i < hgr.s.fighters; i++) {
     const port = i < per, k = port ? i : i - per;
     fighters.push({ at: [port ? -9 : 9, z0 + k * dz], yaw: port ? 1.5708 : -1.5708, side: port ? 'port' : 'starboard' });
@@ -665,17 +720,19 @@ const berths = [];
 {
   const E = cutter.envelope, K = cutter.dock, floor = floorOf[6];
   need(K.side === 'e', `The berths expect the ${BERTH_SHIP}'s docking port in her starboard side.`);
-  const bz = doorZ[0] + PADS + BERTH / 2; // the middle of the berth's stretch of door
   const mid = (E.min[2] + E.max[2]) / 2, halfBeam = Math.max(-E.min[0], E.max[0]);
   const bx = HANGAR_X - CLEAR - 0.4 - halfBeam; // her centre line: her outboard side `CLEAR` and a bit off the wall
   // The hull's half-width abreast of the berth (the lofts there, as the fighters' launch numbers below)
   const hw = Math.max(...hull.main.filter((q) => q.z >= hgr.z[0] + step && q.z <= hgr.z[1]).map((q) => q.w)) / 2;
-  for (const [side, o, yaw] of [['port', -1, 0], ['starboard', 1, 3.14159]]) {
+  // The forward pair keep the ids the first two berths had (`berth-port`, `berth-starboard`: the career and the scripted
+  // checks name them); the pair aft of them are `-aft`.
+  for (let j = 0; j < BERTHS_SIDE; j++) for (const [side, o, yaw] of [['port', -1, 0], ['starboard', 1, 3.14159]]) {
+    const bz = doorZ[0] + PADS + BERTH * (j + 0.5); // the middle of this berth's stretch of door
     const f = yaw ? -1 : 1; // her +x and +z in the carrier's frame
     const at = [r3(o * bx), r3(floor + CLEAR - E.min[1]), r3(bz - f * mid)];
     const xs = [at[0] + f * E.min[0], at[0] + f * E.max[0]].sort((a, b) => a - b), zs = [at[2] + f * E.min[2], at[2] + f * E.max[2]].sort((a, b) => a - b);
     berths.push({
-      id: `berth-${side}`, ship: BERTH_SHIP, side, door: o < 0 ? 'w' : 'e', at: at.map(r3), yaw, out: o,
+      id: `berth-${side}${j ? '-aft' : ''}`, ship: BERTH_SHIP, side, door: o < 0 ? 'w' : 'e', at: at.map(r3), yaw, out: o,
       port: [r3(at[0] + f * K.at[0]), r3(at[1] + K.at[1]), r3(at[2] + f * K.at[2])],
       sill: r3(at[1] + K.at[1] - K.h / 2), skin: r3(at[0] + f * K.skin),
       clear: r1(hw + halfBeam + 2 * CLEAR),
@@ -683,6 +740,30 @@ const berths = [];
     });
   }
 }
+// ---- a frigate alongside (COMMAND.md phase 5) ----
+// No frigate is built yet. Her place is ready: lying to starboard of the drum section, where the hull has no guns, no
+// tubes and no bay door along that stretch (the bow's point defence and jets forward of her, the hangar's broadside
+// tubes aft), held off by two tow points on the skin: the bow's after shoulder and the hangar's forward one. A frigate
+// up to `FRIGATE.L` m long and `FRIGATE.beam` m in the beam fits the box, `FRIGATE.gap` m off the hull. The space map
+// draws the box (space-map.mjs); a frigate's own folder, envelope and crossing are for when she is built.
+const FRIGATE = { L: 80, beam: 16, h: 14, gap: 15 };
+const moorings = [];
+{
+  const zs = [bow.z[0] + 32, hz0 - 2]; // aft of the bow's jets and point defence gun; forward of the broadside tubes
+  const zm = (zs[0] + zs[1]) / 2, skin = Math.max(bow.s.w, 2 * sleeveR, hgr.s.w) / 2;
+  const x0 = skin + FRIGATE.gap;
+  need(zs[1] - zs[0] >= FRIGATE.L, `The frigate's mooring is ${r1(zs[1] - zs[0])} m long, under her ${FRIGATE.L} m.`);
+  const skinAt = (z) => { let lo = 0, hi = 60; for (let i = 0; i < 30; i++) { const m = (lo + hi) / 2; if (inLoft(hull.main, m, 0, z, 0)) lo = m; else hi = m; } return r3(lo); };
+  const towZ = [bow.z[1] - 6, hz0 + 2];
+  moorings.push({
+    id: 'frigate-stbd', for: 'frigate', side: 'e', out: 1,
+    box: { x: [r1(x0), r1(x0 + FRIGATE.beam)], y: [-FRIGATE.h / 2, FRIGATE.h / 2], z: [r1(zm - FRIGATE.L / 2), r1(zm + FRIGATE.L / 2)] },
+    at: [r1(x0 + FRIGATE.beam / 2), 0, r1(zm)], yaw: 0,
+    tow: towZ.map((z) => [skinAt(z), 0, r1(z)]),
+  });
+}
+const mooringsAbout = 'Where another ship lies alongside her (tools/carrier-v2.mjs; design/COMMAND.md phase 5). Each: `for` (the kind of ship), `side` (\'w\' port, \'e\' starboard) and `out` (-1, +1), `box` the space she may fill (x, y, z ranges, the carrier\'s frame), `at` and `yaw` where her middle lies, and `tow` the tow points on the carrier\'s skin her lines make fast to. Nothing flies to it yet: the frigate is not built.';
+
 const berthsAbout = 'The hangar\'s berths for medium ships (tools/carrier-v2.mjs; ROADMAP phase 11). Each: `ship` (her folder under ships/), `side` and the bay `door` she leaves by (\'w\' port, \'e\' starboard), `at` [x, y, z] where her own layout origin sits and `yaw` (0: bow forward; π: bow aft), in the carrier\'s frame, `out` (-1 port, +1 starboard: the way her cradle pushes her), `port` (her docking port\'s door centre, carrier\'s frame: the gangway\'s spur ends there), `sill` (that door\'s sill, y) and `skin` (the x of her skin at it), `clear` (metres out from the centreline where her origin is when she is clear of the hull), and `box` (her envelope in the berth, radiators folded: x, y, z ranges).';
 
 // ---- crew posts (the drum's own come with the walking drum) ----
@@ -695,7 +776,7 @@ const stations = [
   // The airless hangar's deck crews, suited (crew.mjs puts anyone in a vacuum room in a vac suit) and weightless: the
   // sentry pulling himself up and down the gangway, two at work in the gaps between fighters, one by the port bay door,
   // clear of its lanes.
-  st('hangar', [0, hz0 + 40], 0, 'walk', 'flight', 'Hangar sentry', 'on', { route: [[0, hz0 + 8], [0, doorZ[0] + PADS + BERTH / 2 - 8]] }),
+  st('hangar', [0, hz0 + 40], 0, 'walk', 'flight', 'Hangar sentry', 'on', { route: [[0, hz0 + 8], [0, doorZ[1] - BERTH / 2 - 8]] }),
   st('hangar', [-5.6, doorZ[0] + 6.33], 3.14159, 'workTable', 'flight', 'Deck crew', 'on'),
   st('hangar', [5.6, doorZ[0] + 12.67], 0, 'workTable', 'flight', 'Deck crew', 'on'),
   st('hangar', [-15, doorZ[0] - 3], 0, 'lookAround', 'flight', 'Deck crew, launch lanes', 'on'),
@@ -764,7 +845,11 @@ plant.propellant.tanks = ['tanks-aft', 'tanks-aft-s', 'hangar-bottom', 'hangar-b
 const M = A.M * 1000;
 const comZ = A.secs.reduce((a, x, i) => a + sec[Object.keys(sec)[i]].mass * ((sec[Object.keys(sec)[i]].z[0] + sec[Object.keys(sec)[i]].z[1]) / 2), 0) / A.M;
 // The broadside railguns' muzzles: just outside the hangar wall, on her centre of mass.
-for (const k of ['port', 'starboard']) { const G = weapons.railgun[k]; G.muzzle = [G.dir[0] * (hgr.s.w / 2 + 0.6), 0, r1(comZ)]; }
+// Since the hangar grew (COMMAND.md phase 5) her centre of mass is abreast the fighters' stretch of the bay doors, so
+// the guns stand at the after end of the forward ordnance rooms, as near it as the doors allow: a shot turns her a
+// little (yaw, which the long ship resists best) where on her centre of mass it would not.
+const railZ = Math.min(comZ, doorZ[0] - 4);
+for (const k of ['port', 'starboard']) { const G = weapons.railgun[k]; G.muzzle = [G.dir[0] * (hgr.s.w / 2 + 0.6), 0, r1(railZ)]; }
 const thrust = design.ship.thrust * 1e6;
 const engines = stn.s.engines;
 const thrusters = {
@@ -820,7 +905,7 @@ fighter.rescue = {
   dock: { dist: 2.5, speed: 1.5 },
   grab: { spin: 0.04, hold: 34, range: 4, despin: 0.35, steady: 0.012 }, // a tumbling fighter: hold off her centre, a line on her, her spin taken off (rad/s, m, rad/s²)
   tow: { accel: 16, cruise: 320, beyond: 40 },
-  bay: r3(PADS / 3), bayMid: r3(doorZ[0] + PADS / 2), home: 12, stow: 14, inT: 6,
+  bay: r3(PAD), bayMid: r3(doorZ[0] + PADS / 2), home: 12, stow: 14, inT: 6,
   kinds: {
     tanker: { station: [0, 8, 0.5], hoseAt: [0, -3.6, 2.2], port: [0, 1.4, 1], flow: [300, 120], hose: 9 },
     tug: { station: [0, 0.6, -42], hoseAt: [0, 0.1, 5.2], port: [0, 0.2, -5.6], cable: 30, swing: 0.8, damp: 1.5 }
@@ -884,7 +969,7 @@ const L = {
   decks, hull, compartments: comps, doors, ladders, drum,
   helm: { at: [0, sz0 + 16], eye: [0, floorOf[1] + 1.75, sz0 + 16.2] },
   spawn: { deck: 2, at: [0, sz0 + 2], yaw: 0 },
-  thrusters, mounts, fighters, berthsAbout, berths, fighter,
+  thrusters, mounts, mooringsAbout, moorings, fighters, berthsAbout, berths, fighter,
   stations, routes, damage, weapons, integrity, plant,
 };
 
@@ -932,6 +1017,15 @@ const refs = [
 ];
 for (const [what, id] of refs) if (!ids.has(id)) problems.push(`${what} names ${id}, which is not a room`);
 for (const t of weapons.turrets) if (!mounts.some((m) => m.id === t.mount)) problems.push(`turret ${t.mount} has no mount`);
+// A mooring's box is clear of the hull, every mount and gun muzzle on that side, and the bay doors.
+for (const m of moorings) {
+  const B = m.box, inBox = (p, pad = 0) => p[0] > B.x[0] - pad && p[0] < B.x[1] + pad && p[1] > B.y[0] - pad && p[1] < B.y[1] + pad && p[2] > B.z[0] - pad && p[2] < B.z[1] + pad;
+  for (let z = B.z[0]; z <= B.z[1]; z += 2) for (const x of B.x) for (const y of B.y) if (inHull(x, y, z, 0)) { problems.push(`${m.id}: her box is in the hull at (${x}, ${y}, ${r1(z)})`); z = Infinity; break; }
+  const near = [...mounts.filter((q) => q.at && Math.sign(q.at[0]) === m.out).map((q) => [q.id, q.at]), ...thrusters.rcs.filter((q) => Math.sign(q.at[0]) === m.out).map((q, i) => [`jets ${i}`, q.at]),
+    ...weapons.broadside[m.out < 0 ? 'port' : 'starboard'].at.map((q, i) => [`broadside tube ${i}`, q]), [`railgun ${m.out < 0 ? 'port' : 'starboard'}`, weapons.railgun[m.out < 0 ? 'port' : 'starboard'].muzzle ?? [0, 0, -1e9]]];
+  for (const [id, q] of near) if (Math.abs(q[2] - (B.z[0] + B.z[1]) / 2) < (B.z[1] - B.z[0]) / 2 + 6) problems.push(`${m.id}: ${id} is abreast her (z ${q[2]})`);
+  if (B.z[1] > doorZ[0] - 6) problems.push(`${m.id}: she lies abreast the bay doors`);
+}
 for (const m of mounts.filter((m) => m.at)) if (!inHull(m.at[0] * 0.98, m.at[1] * 0.98, m.at[2], -0.5)) problems.push(`mount ${m.id} is off the hull`);
 
 // What the career and the watch bill name that this layout does not have.

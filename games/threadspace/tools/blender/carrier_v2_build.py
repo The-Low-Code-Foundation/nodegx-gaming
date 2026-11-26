@@ -266,6 +266,18 @@ for z in (hz[0] + 6, hz[0] + 82):
 bz = SEC['bow']['z']
 parts.append(K.lathe('dome', [(0, 2.2), (0.4, 2.0), (0.75, 1.4), (1, 0.1)], (-6, 10, bz[0] + 26), (-6, 12.2, bz[0] + 26), M['hullC'], 16))
 
+# Tow points for a ship lying alongside (the layout's `moorings`: design/COMMAND.md phase 5): a base plate with hazard
+# bands, a bollard standing out of the skin, and a white lamp on its end, so a frigate's crew can find them.
+for mo in L.get('moorings', []):
+    o = mo['out']
+    for x, y, z in mo['tow']:
+        parts.append(K.box('tow-plate', (x + o * 0.15, y, z), (0.4, 4.2, 4.2), M['trim'], bevel=0.1))
+        for dy in (-1.6, 1.6):
+            parts.append(K.box('tow-band', (x + o * 0.36, y + dy, z), (0.06, 0.5, 4.0), M['hazard']))
+        parts.append(K.cyl('tow-bollard', (x + o * 0.3, y, z), (x + o * 2.6, y, z), 0.7, 0.55, M['armour'], 12))
+        parts.append(K.box('tow-cap', (x + o * 2.75, y, z), (0.3, 1.8, 1.8), M['trim'], bevel=0.08))
+        parts.append(K.box('tow-lamp', (x + o * 2.95, y, z), (0.2, 0.35, 0.35), M['white']))
+
 # Greebles: equipment boxes on the tops and bellies of the bow, hangar and stern (not the sleeve), and vents on the
 # flanks, seeded so the ship is the same every build.
 mount_z = [m['at'][2] for m in L['mounts'] if m.get('at')]

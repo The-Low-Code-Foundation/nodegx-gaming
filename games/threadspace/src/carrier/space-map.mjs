@@ -16,7 +16,7 @@
 //
 // The mouse: left click picks a ship (or, with an order chosen, its target); right click gives the ship picked the
 // obvious order (a foe: attack it; one of ours: escort her; the plane: move there); Shift with either adds it after
-// the rest of her plan. Drag to turn the view round, right-drag to pan, wheel to zoom. Keys: 1 to 5 pick the carrier,
+// the rest of her plan. Drag to turn the view round, right-drag to pan, wheel to zoom. Keys: 1 to 9 pick the carrier,
 // the flights and the cutters; M move, K attack, J escort, L launch, R recover, H hold; F keeps the picked one in the
 // middle, C the carrier; Esc drops the order; W A S D pan. Tab goes on to the person you are in (main.mjs).
 //
@@ -111,7 +111,7 @@ export class SpaceMap {
 
   /** A key from main.mjs's `onAction` (true if it was the map's). The rest come through `hooks`' own listener. */
   key(code) {
-    const digit = /^Digit([1-8])$/.exec(code);
+    const digit = /^Digit([1-9])$/.exec(code);
     if (digit) {
       const u = this.fleet.units()[+digit[1] - 1];
       if (u) this.select({ kind: 'unit', id: u.id }, true);
@@ -270,7 +270,7 @@ export class SpaceMap {
   /** An order that wants a target: wait for the click, paused. */
   armVerb(verb) {
     const u = this.sel?.kind === 'unit' ? this.fleet.unit(this.sel.id) : null;
-    if (!u) return this.say('Pick one of ours first: click her, or 1 to 5.');
+    if (!u) return this.say('Pick one of ours first: click her, or 1 to 9.');
     if (u.kind === 'carrier' && verb !== 'move') return this.say('The carrier moves and holds: her fighters and cutters attack and escort.');
     this.arm = { verb, id: u.id };
     if (this.pace > 0) (this.armPace = this.pace), (this.pace = 0);
@@ -305,7 +305,7 @@ export class SpaceMap {
   /** An order with no target, now (launch, recover, hold), for the one picked. */
   now(move) {
     const u = this.sel?.kind === 'unit' ? this.fleet.unit(this.sel.id) : null;
-    if (!u) return this.say('Pick one of ours first: click her, or 1 to 5.');
+    if (!u) return this.say('Pick one of ours first: click her, or 1 to 9.');
     if (u.kind === 'carrier' && move !== 'hold') return this.say('Launch and recover are her fighters’ and cutters’ orders: pick a flight or a cutter.');
     this.send(u, { move });
   }
@@ -456,6 +456,8 @@ export class SpaceMap {
     }
     // An order waiting for its target: the plan under the cursor.
     if (this.arm && this.mouse.in) this.armPreview();
+    // Where a frigate would lie alongside her (the layout's `moorings`), when near enough to read.
+    this.moorings();
     // Ours.
     const cs = F.carrierState();
     this.blip(cs.p, planeY, { kind: 'carrier', id: 'carrier', col: COL.carrier, size: 9, shape: 'carrier', label: F.carrier.name.toUpperCase(), sub: `${Math.round(cs.v.length())} m/s`, nose: cs.nose });
@@ -483,6 +485,27 @@ export class SpaceMap {
     this.selection();
     this.drawBar();
     if ((this.cardT -= real || 0.016) <= 0) (this.cardT = 0.25), this.drawCard();
+  }
+
+  /** The layout's `moorings` (design/COMMAND.md phase 5): each box a ship may lie in alongside her, dashed on her own
+   *  plane and named, drawn only while the view is close enough for it to read (nothing flies to it yet). */
+  moorings() {
+    const { G } = this, g = this.g, M = G.L.moorings;
+    if (!M?.length || this.dist > 4000) return;
+    const m = G.C.obj.matrixWorld;
+    for (const mo of M) {
+      const B = mo.box, pts = [[B.x[0], B.z[0]], [B.x[1], B.z[0]], [B.x[1], B.z[1]], [B.x[0], B.z[1]]].map(([x, z]) => this.scr(_p.set(x, 0, z).applyMatrix4(m), {}));
+      if (pts.some((q) => !q.ok)) continue;
+      g.strokeStyle = 'rgba(159, 224, 176, 0.55)';
+      g.setLineDash([4, 4]);
+      g.beginPath();
+      pts.forEach((q, i) => (i ? g.lineTo(q.x, q.y) : g.moveTo(q.x, q.y)));
+      g.closePath();
+      g.stroke();
+      g.setLineDash([]);
+      g.fillStyle = 'rgba(159, 224, 176, 0.7)';
+      g.fillText(`${(mo.for ?? 'ship').toUpperCase()} BERTH`, (pts[0].x + pts[2].x) / 2 + 4, (pts[0].y + pts[2].y) / 2);
+    }
   }
 
   /** Range rings round the carrier, bearing lines, her bow, and her weapons range. */

@@ -4,7 +4,7 @@
     "ship": ["about", "name", "version", "length", "mass", "com", "sections", "hull", "helm", "spawn", "thrusters"],
     "decks": ["decks", "compartments", "doors", "ladders"],
     "drum": ["drum"],
-    "mounts": ["mounts"],
+    "mounts": ["mounts", "mooringsAbout", "moorings"],
     "fighter": ["fighters", "berthsAbout", "berths", "fighter"],
     "stations": ["stations", "routes"],
     "damage": ["damage"],

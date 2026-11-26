@@ -142,7 +142,7 @@
     "room": "quarters-c",
     "at": [
       1.2,
-      -82.2
+      -111.7
     ],
     "yaw": 0,
     "say": "{start} You are also assigned to a cutter as her fourth hand. First stow your gear in your locker, beside your rack."
@@ -152,7 +152,7 @@
       "room": "quarters-c",
       "at": [
         1.2,
-        -82.2
+        -111.7
       ],
       "yaw": 0,
       "say": "You wake in your rack in {bunk}. Your orders stand."
@@ -170,7 +170,7 @@
       "room": "ship-office",
       "at": [
         1.3,
-        -55.1
+        -84.6
       ],
       "yaw": 3.1416,
       "pose": "idle"
@@ -181,7 +181,7 @@
       "room": "damage-control",
       "at": [
         -4.5,
-        127.5
+        157
       ],
       "yaw": 3.1416,
       "pose": "lookAround"
@@ -192,7 +192,7 @@
       "room": "dorsal-access",
       "at": [
         6,
-        -107
+        -136.5
       ],
       "yaw": 1.5708,
       "pose": "idle"
@@ -203,7 +203,7 @@
       "room": "pilots-ready",
       "at": [
         8.5,
-        -31
+        -60.5
       ],
       "yaw": 1.5708,
       "pose": "idle"
@@ -214,7 +214,7 @@
       "room": "bridge",
       "at": [
         2.6,
-        127.5
+        157
       ],
       "yaw": 0,
       "pose": "lookAround"

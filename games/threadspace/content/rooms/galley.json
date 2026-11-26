@@ -10,9 +10,9 @@
     "body": 1,
     "dept": "crew",
     "spots": {
-      "pass": { "at": [-1.0, -66.2], "yaw": 3.1416, "pose": "lookAround" },
-      "island": { "at": [1.6, -66.75], "yaw": 0, "pose": "workTable" },
-      "sinks": { "at": [-3.0, -68.4], "yaw": 1.5708, "pose": "workTable" }
+      "pass": { "at": [-1.0, -95.7], "yaw": 3.1416, "pose": "lookAround" },
+      "island": { "at": [1.6, -96.25], "yaw": 0, "pose": "workTable" },
+      "sinks": { "at": [-3.0, -97.9], "yaw": 1.5708, "pose": "workTable" }
     }
   },
   "day": [
@@ -152,7 +152,7 @@
   ],
   "tasks": {
     "veg": {
-      "label": "Prep the veg", "doing": "Prepping the veg", "at": [0.7, -68.3], "r": 1.3, "secs": 20,
+      "label": "Prep the veg", "doing": "Prepping the veg", "at": [0.7, -97.8], "r": 1.3, "secs": 20,
       "trade": "galley", "needs": "knife-roll",
       "lacks": "Your knife roll's in {where}, hand. Go and get it. Nobody preps veg with the galley's blunt ones.",
       "ask": "Veg for {menu}, hand. The island, and use your own knives.",
@@ -160,34 +160,34 @@
       "says": "That's a tidy dice. Into the tubs and onto the line."
     },
     "stock": {
-      "label": "Mind the stock pot", "doing": "Minding the stock pot", "at": [-1.4, -64.95], "r": 1.3, "secs": 12,
+      "label": "Mind the stock pot", "doing": "Minding the stock pot", "at": [-1.4, -94.45], "r": 1.3, "secs": 12,
       "trade": "galley",
       "ask": "Skim the stock pot and give it a stir. Gently.",
       "done": "You skim the stock, stir it and turn it down a notch.",
       "says": "Good. That pot's been going since we left the yard."
     },
     "scrub": {
-      "label": "Scrub the line", "doing": "Scrubbing the line", "at": [2.3, -64.95], "r": 1.3, "secs": 18,
+      "label": "Scrub the line", "doing": "Scrubbing the line", "at": [2.3, -94.45], "r": 1.3, "secs": 18,
       "trade": "galley",
       "ask": "The line wants scrubbing. Hobs, fronts, the hood's filters.",
       "done": "You scrub the hobs, the fronts and the hood's filters until they shine.",
       "says": "I can see my face in it. Shame about the face."
     },
     "dishes": {
-      "label": "Load the dishwasher", "doing": "Loading the dishwasher", "at": [-3.45, -66.5], "r": 1.2, "secs": 15,
+      "label": "Load the dishwasher", "doing": "Loading the dishwasher", "at": [-3.45, -96], "r": 1.2, "secs": 15,
       "trade": "galley",
       "ask": "Pans and trays to the sinks, and keep that dishwasher fed.",
       "done": "You rack the trays and the pans and start the dishwasher.",
       "says": "Lovely. Next load in twenty."
     },
     "soup": {
-      "label": "Make the night watch's soup", "doing": "Making the soup", "at": [2.3, -64.95], "r": 1.3, "secs": 25,
+      "label": "Make the night watch's soup", "doing": "Making the soup", "at": [2.3, -94.45], "r": 1.3, "secs": 25,
       "trade": "galley", "needs": "recipe-card",
       "lacks": "You'll want the leading cook's recipe card for the soup. It's in {where}.",
       "done": "You make the night watch's soup from the leading cook's card: {menu}. It goes round to the messes at a quarter to midnight."
     },
     "sandwiches": {
-      "label": "Cut sandwiches", "doing": "Cutting sandwiches", "at": [0.7, -68.3], "r": 1.3, "secs": 15,
+      "label": "Cut sandwiches", "doing": "Cutting sandwiches", "at": [0.7, -97.8], "r": 1.3, "secs": 15,
       "trade": "galley", "needs": "knife-roll",
       "lacks": "Knife roll, hand. It's in {where}. Quick as you like.",
       "ask": "Sandwiches, hand. Your knives, the island, as many as you can.",

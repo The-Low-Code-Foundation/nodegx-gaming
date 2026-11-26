@@ -87,23 +87,23 @@
   ],
   "tasks": {
     "serve": {
-      "label": "Serve on the servery", "doing": "Serving", "at": [0.1, -64.8], "r": 1.2, "secs": 20, "trade": "galley",
+      "label": "Serve on the servery", "doing": "Serving", "at": [0.1, -94.3], "r": 1.2, "secs": 20, "trade": "galley",
       "done": "You serve the line: {menu}, a ladle at a time, until the queue is gone."
     },
     "clear": {
-      "label": "Clear the tables", "doing": "Clearing the tables", "at": [0, -67.7], "r": 2.2, "secs": 15, "trade": "galley",
+      "label": "Clear the tables", "doing": "Clearing the tables", "at": [0, -97.2], "r": 2.2, "secs": 15, "trade": "galley",
       "done": "You clear the trays and the mugs, wipe the tables down and straighten the stools."
     },
     "meal": {
-      "label": "Get a tray", "doing": "In the queue", "at": [2.6, -64.8], "r": 1.4, "secs": 4, "trade": "all",
+      "label": "Get a tray", "doing": "In the queue", "at": [2.6, -94.3], "r": 1.4, "secs": 4, "trade": "all",
       "done": "You take a tray: {menu}. You eat it standing, the way the old hands do."
     },
     "soup": {
-      "label": "Get a mug of soup", "doing": "Ladling", "at": [-2.4, -64.8], "r": 1.4, "secs": 3, "trade": "all",
+      "label": "Get a mug of soup", "doing": "Ladling", "at": [-2.4, -94.3], "r": 1.4, "secs": 3, "trade": "all",
       "done": "A mug of the night watch's soup: {menu}. It is very hot and very good."
     },
     "sandwich": {
-      "label": "Take a sandwich", "doing": "Taking a sandwich", "at": [-2.4, -64.8], "r": 1.4, "secs": 2, "trade": "all",
+      "label": "Take a sandwich", "doing": "Taking a sandwich", "at": [-2.4, -94.3], "r": 1.4, "secs": 2, "trade": "all",
       "done": "You take a sandwich and a mug of soup. Nobody has ever been so hungry."
     }
   },

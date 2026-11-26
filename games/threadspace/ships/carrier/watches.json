@@ -87,13 +87,13 @@
     "muster": "repair-mid",
     "at": [
       9.3,
-      22.2
+      -7.3
     ],
     "bunk": {
       "room": "quarters-c",
       "at": [
         2.2,
-        -83.2
+        -112.7
       ]
     },
     "shake": 30
