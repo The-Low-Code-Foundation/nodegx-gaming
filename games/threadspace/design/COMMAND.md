@@ -228,13 +228,83 @@ What is left:
   cheap hull is not mended.
 - The map has no missions, waypoints for the raid, or patches of space (phase 7).
 
-### 5. A bigger carrier (after 4: the map says what the fleet needs)
+### 5. A bigger carrier (after 4: the map says what the fleet needs) **Done, 26 November 2026**
 
 Grow her in `design/ship-designer.html` and regenerate (`tools/carrier-v2.mjs`, the Blender script). This is a step
 up, not a jump: today she is 314 m long and 336 kt, with six fighters and two cutters. A hangar for twelve fighters and
 four cutters; a dock or tow points for a frigate alongside; a second drum ring if the crew grows. Every system reads
 the layout, so most of the code follows by itself. The scripted checks' baselines will all change, so measure them
 again in the same session.
+
+Built: `design/carrier-v2.design.json` (and the designer's preset) has the hangar section at 204 m (was 145) with
+twelve fighters and four berths, and each engine at 160 MN (was 140). She is now 373 m and 381,706 t, still 0.13 g.
+The hangar is 38 × 23 × 180 m inside, the bay doors 126 × 18 m; six pads a side (pads 0 to 5 port, 6 to 11 starboard)
+and two berths a side behind them. Seven more rooms on the tunnel deck over the hangar. A frigate's mooring to
+starboard, with two tow points on the hull (the Blender script builds them). The hull is rebuilt. What works, checked
+in the browser on the new ship:
+
+- The ship view shows twelve fighters and four cutters on their cradles; the outside view is the same ship, longer in
+  the hangar section, with the longer doors.
+- The space map lists nine ships (the carrier, Red, Blue, Gold and Green flights, four cutters) on keys 1 to 9, and
+  draws the frigate's berth beside her when zoomed in.
+- Gold, Green and both aft cutters launched on the map's orders through their side's door and were recovered onto
+  their own pads and cradles within 40 s; the bays shut behind them.
+- The real fighter on pad 11 (the last, starboard) launched, flew out 600 m and was brought home by flight control's
+  path, round to the starboard gate and onto her pad, in 35 s.
+- The cutter at `berth-port-aft` flew the recovery lane from 260 m: a clean capture, a wave-off at 2.5 m/s, then flight
+  control's tug, through carrier-check.mjs's own `recover` scenario run on that berth's page.
+- Possession works on hangar hands, deck crew and the rounds; the roster has 80 people. `node tools/check.mjs` passes:
+  the career's, the watch bill's, the trades' and the rooms' spots are all inside their rooms.
+
+What I decided, and why:
+
+- **Six pads a side, then two berths a side behind them**, the same order as before (fighters forward, boats aft), so
+  one long door a side serves all of them, and the gangway still runs down the middle. Pads 6⅓ m apart, as before.
+  The aft berths are `berth-port-aft` and `berth-starboard-aft`, so every old id still means what it did.
+- **The hangar grew, nothing else did.** The bow, drum sleeve, drums and stern keep their sizes, so she keeps her look
+  and the drums' rooms keep their places. She grows from 314 to 373 m, not to the ~430 m a third cradle row would
+  have needed.
+- **No second drum ring.** The designer's crew for this ship is about 840, and the two rings already held a third
+  spare: the extra berths, aircrew, officers, mess, gym, medical, ops, workshops and stores went into spare rooms
+  (94 spares became 62). Before this the plan was rebuilt from scratch on every change, which moved the galley, the
+  garden and the workshops and left the rooms brought to life pointing at the wrong rooms. Now the generator plans
+  the old ship first (`PLAN_BASE`), keeps each of its rooms in its slot, and only places the new ones, in spare slots
+  by the designer's own `PLACE` score (plus next to rooms of the same use). Named rooms keep their names; the new ones
+  are numbered after them.
+- **Hand-written spots moved by hand, once.** The ship's origin is her middle, so lengthening her moved everything
+  forward of the hangar by −29.5 m and everything aft by +29.5 m. The career, the watch bill, the trades' muster and
+  bunks and the rooms' tasks were shifted by their room's own move, as number edits in place. The scripts that had
+  numbers in them (`brace` in carrier-check.mjs, the drum ring in frame-measure.mjs) now find them from the layout or
+  were moved with it.
+- **Flights of three by side**: Red and Gold port, Blue and Green starboard. A flight still launches and lands through
+  one door, and three is what the old flights were.
+- **More engine rather than a slower ship**: 160 MN an engine keeps her at 0.13 g, so her flight plans and the space
+  map's timings feel the same.
+- **The railgun's muzzle is forward of the bay doors** (`railZ`), as the longer doors would have put it abreast them.
+  Firing it now turns her a little more (more lever arm); her jets hold it.
+- **The hangar's three turret stations spread along it** evenly from its ends (they were 52 m apart, now 81.5 m), and
+  the tunnel deck's rooms between them are cut three to a gap where a gap is over 70 m.
+- **The frigate's mooring is to starboard abreast the drum sleeve**: the only stretch of the hull with nothing on its
+  side (no mounts, jets, tubes or railgun), not abreast the bay doors, so the lanes stay clear. It is a box 80 × 16 ×
+  14 m at 15 m off the sleeve, with tow points on the hull at each end. The generator refuses it if any of that stops
+  being true. Port stays free for a second one later.
+- **The hangar crews got three more jobs** (a check and a hose on each side's aft pads), so the longer deck is worked
+  along its length.
+
+What is left:
+
+- **Nothing flies to the frigate's mooring.** There is no frigate yet; the map draws the berth and the hull has the
+  tow points. A frigate is a new ship (designer, generator, page) and its approach and tow are new code.
+- **The voice lines for the seven new rooms are not recorded.** No recorded line names a room that is gone (no room id
+  was removed); 290 of 466 lines are recorded (was 290 of 459). To record, in the `ai`'s voice: "Second pilots' ready
+  room.", "Boat crews' rest room.", "After repair locker.", "After fan room.", "Tunnel deck after stores.", "After
+  washroom.", "After suit room." (`node tools/voices.mjs --list` shows them). The spare rooms were renumbered, but
+  spares have no lines.
+- Every scripted check's baseline is measured again on the new ship (`../CLAUDE.md`). They play the forward berths and
+  the first pads; the aft berths and pads 3 to 5 and 9 to 11 were
+  checked by hand (above), not by a hashed scenario.
+- Older paragraphs in `../CLAUDE.md` and `SHIP-DESIGN.md` still give the 314 m ship's numbers in places ("The carrier
+  now" in `../CLAUDE.md` is current).
 
 ### 6. The crew as Sims (after 3 and 5) [1.3, 7]
 

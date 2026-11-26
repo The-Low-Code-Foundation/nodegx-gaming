@@ -116,9 +116,11 @@ A 1 m solid steel belt instead would weigh about 360,000 t, nearly doubling the 
 |---|---|
 | Bow, 72 m | Weightless. 6 forward torpedo tubes, a turret top and bottom, 6 point defence guns, 0.5 m armour. |
 | Drum, 2 × 22 m | Fixed 0.5 m armoured sleeve round two counter-rotating halves, inner radius 57.5 m, 8 m ring (2 m water/stores belt, two 3 m decks), 40 rooms round, ring corridor, 6 spokes, 3.7 rpm: 0.97 g outer deck, 0.93 g inner. |
-| Hangar, 145 m | Airless, weightless, 38 m wide and 23 m high inside. 6 fighters (three a side) and berths for 2 medium ships (the cutters: each lies fore and aft on a cradle beside the gangway and is pushed out sideways). One launch door a side, 63 m long and 18 m high: its forward 19 m in front of the fighters' pads, the rest in front of the berth. 8 broadside tubes a side, 3 turrets top and 3 bottom, 6 point defence guns, a crew tunnel over it; you reach it through its airlock. |
-| Stern, 53 m | Weightless. 3 engines (140 MN each), folding radiators, bridge tower, a turret top and bottom, 6 point defence guns. |
+| Hangar, 204 m | Airless, weightless, 38 m wide and 23 m high inside. 12 fighters (six a side) and berths for 4 medium ships (the cutters, two a side: each lies fore and aft on a cradle beside the gangway and is pushed out sideways). One launch door a side, 126 m long and 18 m high: its forward 38 m in front of the fighters' pads, the rest in front of the two berths. 8 broadside tubes a side, 3 turrets top and 3 bottom, 6 point defence guns, a crew tunnel over it; you reach it through its airlock. |
+| Stern, 53 m | Weightless. 3 engines (160 MN each), folding radiators, bridge tower, a turret top and bottom, 6 point defence guns. |
 
-314 m long, about 336,000 t, 0.13 g on the main drive; about 612 crew plus 120 marines; 320 rooms, 94 spare.
-(Until November 2026 she was 288 m, with a 119 m hangar for twelve fighters: `design/ROADMAP.md`, phase 11.)
+373 m long, about 382,000 t, 0.13 g on the main drive; about 720 crew plus 120 marines; 320 rooms, 62 spare. A
+frigate's mooring to starboard abreast the drum sleeve, with two tow points on the hull (`L.moorings`).
+(She was 314 m with six fighters and two berths until 26 November 2026, `design/COMMAND.md` phase 5; until earlier in
+November 2026 she was 288 m, with a 119 m hangar for twelve fighters: `design/ROADMAP.md`, phase 11.)
 Guns fire 1,000 kg shells at 5,300 m/s.
