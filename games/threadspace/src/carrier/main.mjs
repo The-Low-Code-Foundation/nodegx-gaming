@@ -94,8 +94,10 @@ import { Deep } from './deep.mjs';
 import { Contacts } from './contacts.mjs';
 import { Aboard } from './aboard.mjs';
 import { Roster } from './roster.mjs';
-import { Possession } from './possess.mjs';
+import { Possession, overview } from './possess.mjs';
 import { ShipView } from './ship-view.mjs';
+import { Fleet } from './fleet.mjs';
+import { SpaceMap } from './space-map.mjs';
 import { glass as GLASS } from '../interiors.mjs';
 
 // The spin-drum carrier (design/CARRIER-REBUILD.md). The first carrier (400 m, three decks, gravity only while her
@@ -477,8 +479,17 @@ const helmSeat = new HelmSeat(G);
 const fighterSeat = fighter && new FighterSeat(G);
 const gunSeat = new GunSeat(G);
 const cutSeat = new CutawaySeat(G);
-const seats = { walk, helm: helmSeat, ...(fighterSeat ? { fighter: fighterSeat } : {}), gun: gunSeat, cutaway: cutSeat };
+// The space map's "seat" (space-map.mjs): no camera of its own to place (the map draws itself), its keys are the map's.
+const spaceSeat = { frame() {}, key: (code) => G.space?.key(code) };
+const seats = { walk, helm: helmSeat, ...(fighterSeat ? { fighter: fighterSeat } : {}), gun: gunSeat, cutaway: cutSeat, space: spaceSeat };
 G.cockpit = cockpit;
+Object.assign(G, {
+  scene, seats,
+  say: (t) => routine.note(t, 5),
+  // The crew at her helm (pilot.mjs), made the first time the space map gives her an order (fleet.mjs): the carrier's
+  // helmsman flies quietly (the pilot's calls are the cutter commander's). A small ship's own pilot is made below.
+  crewPilot: () => (pilot ??= G.pilot = window.__carrier.pilot = new Pilot(G, { who: 'Helmsman', calls: false, seed: seed ?? 1, minMain: 0.2, replan: true }))
+});
 // The ship's command (design/COMMAND.md phase 3): the ship view's crew (roster.mjs, ship-view.mjs) and going into any of
 // them (possess.mjs). Someone aboard another ship is reached through the crossing (`cross`, below).
 const roster = (G.roster = new Roster(G, { here: SHIP_ID, people: PEOPLE, helmRoom: HELM_ROOM }));
@@ -503,16 +514,20 @@ const arms = (G.arms = new Arms(scene, () => {
 input.onAction = (code) => {
   if (fading) return;
   if (code === 'Tab') {
-    // The ship view and back to the person you are in (possess.mjs); with nobody, the last person you were in; with
-    // nobody ever, in the command's view, there is no one to go back to yet.
-    if (mode !== 'cutaway') return setMode('cutaway');
-    if (possession.cur) return setMode(possession.cur.mode);
+    // The three views in turn (design/COMMAND.md): the person you are in, the ship view, the space map (space-map.mjs),
+    // and back to the person (possess.mjs); with nobody, the last person you were in; with nobody ever, in the
+    // command's views, there is no one to go back to yet, so Tab goes between the two views.
+    if (!overview(mode)) return setMode('cutaway');
+    if (mode === 'cutaway' && G.space) return setMode('space');
+    if (possession.cur) return possession.resume();
     if (possession.last && G.command) return possession.back();
-    if (G.command) return routine.note('Pick someone to go into: click them, or choose them from the list.', 4);
-    return setMode(modeBefore);
+    if (G.command) return setMode('cutaway'), routine.note('Pick someone to go into: click them, or choose them from the list.', 4);
+    return backTo(modeBefore);
   }
   if (code === 'Backspace') return possession.back(); // back to the last person you were in
+  if (mode === 'space' && G.space.key(code)) return; // the map's keys (space-map.mjs)
   if (code === 'Period' || code === 'Comma' || code === 'KeyY') return contacts.key(code); // time compression, general quarters
+  if (mode === 'space') return;
   if (mode === 'cutaway') return cutSeat.key(code);
   if (orders?.key(code, mode)) return; // a small ship's crew: O, and with the card up its keys (crew-orders.mjs)
   if (rack?.open) return; // your locker is open: its card has the keys (rack.mjs)
@@ -533,15 +548,29 @@ function seesOut() {
 function setMode(m) {
   if (m === mode) return;
   if (mode === 'cutaway') cut.exit(), G.shipView?.exit();
-  if (m === 'cutaway') {
-    modeBefore = mode;
+  if (mode === 'space') G.space?.exit();
+  // Out of a fighter in flight to a view: she flies on with her flight (fleet.mjs; Tab takes her back, possess.mjs).
+  if (mode === 'fighter' && overview(m) && fighter?.flying) G.fleet?.swapOut();
+  if (overview(m)) {
+    if (!overview(mode)) modeBefore = mode;
     input.unlock();
     input.lockAllowed = false;
-    cut.enter();
+    if (m === 'cutaway') cut.enter();
   } else input.lockAllowed = true;
   mode = m;
   hud.mode(m);
   if (m === 'cutaway') G.shipView?.enter(); // the crew on it (ship-view.mjs)
+  if (m === 'space') G.space?.enter(); // the patch of space round her (space-map.mjs)
+}
+
+/** Back to seat `m` from a view: a fighter that flew on without you (fleet.mjs `swapOut`) is taken back first. */
+function backTo(m) {
+  if (m === 'fighter' && !fighter?.obj && G.fleet?.yours) {
+    const why = G.fleet.board(G.fleet.yours);
+    if (why) routine.note(why, 4);
+    return;
+  }
+  setMode(m);
 }
 
 function fadeThen(fn) {
@@ -571,8 +600,10 @@ function frame() {
   const now = performance.now();
   budget.frame((now - last) / 1000);
   // Time compression (contacts.mjs): the extra time as more steps of the simulation, and only the last one drawn.
-  const real = Math.min(0.1, (now - last) / 1000), steps = contacts.steps(real);
+  // On the space map, paused or slowed while you plan (space-map.mjs `steps`), and drawn whether time runs or not.
+  const real = Math.min(0.1, (now - last) / 1000), steps = G.space ? G.space.steps(real) : contacts.steps(real);
   for (let i = 0; i < steps.length; i++) tick(steps[i], i === steps.length - 1, real);
+  G.space?.draw(real);
   last = now;
   requestAnimationFrame(frame);
 }
@@ -651,6 +682,7 @@ function tick(dt, draw = true, real = dt) {
   if (fighter) guns.fly(fighter, mode === 'fighter' && !fading && f.trigger); // her cannon: the mouse button, out in space
   guns.frame(dt, mode === 'gun' ? f : IDLE, mode, camera);
   contacts.frame(dt); // the CIC's picture of a raid seen coming, general quarters and time compression
+  G.fleet?.frame(dt); // the space map's ships, cheaply: her flights and cutters flying their orders (fleet.mjs)
   guns.fdmg?.frame(dt, { cockpit: mode === 'fighter' && !fading }); // her damage seen and heard: looks only
   repairs?.frame(dt, f, walker, mode); // the repair crews on the damaged fighters' pads; holds the one you are in
   hullRepair?.frame(dt, f, walker, mode); // the drones and damage control parties mending her, by priority
@@ -768,6 +800,7 @@ function tick(dt, draw = true, real = dt) {
   }
 
   if (!draw) return; // a step of time compression: the frame's last step draws
+  if (mode === 'space') return; // the space map covers the view (space-map.mjs): nothing of the 3D view to draw
   // The lighting for where you are (render.mjs), the lamps round you, night in the passages, and the render.
   const inside = mode === 'walk' || mode === 'gun' || bridgeView;
   view.light({ mode, dark: mode === 'walk' && !ship.power, inside, look: mode === 'walk' && roomNow ? lookOf(C.rooms.get(roomNow)) : null });
@@ -1011,6 +1044,13 @@ if (HOST_ID) {
     });
     helm.ref = berth.hostVel; // speeds at the helm are against her mothership
     carriedRads('berthed', true);
+    // Out in space already: the space map crossed you to her where she flew (fleet.mjs `crossTo`): place, velocity
+    // and attitude against the host, ten numbers.
+    const out = (q.get('out') ?? '').split(',').map(Number);
+    if (out.length === 10 && out.every(Number.isFinite)) {
+      berth.startOut(new THREE.Vector3(...out.slice(0, 3)), new THREE.Vector3(...out.slice(3, 6)), new THREE.Quaternion(...out.slice(6, 10)).normalize());
+      carriedRads('out');
+    }
     // Flying her home yourself: the lane off her berth, flight control's calls and the docking display (recovery.mjs).
     berth.lane = helmSight.dock = new Recovery({ C, body, helm, berth });
     // The crew at her helm (pilot.mjs): flies a plan of legs through the same helm. `?skill=` 0 to 1 (or 1 to 10).
@@ -1077,6 +1117,9 @@ if (!HAS.fighters) {
 function cross(e) {
   const P = HOST_ID && e.ship === HOST_ID && berth ? { at: `berth:${berth.spec.id}` } : career.K?.ships?.[e.ship]?.page;
   if (!P) return routine.note(`There is no way across to the ${e.ship} from here.`, 4);
+  // A carried ship of this one: the space map's fleet knows where she is, on her cradle or out (fleet.mjs `crossTo`).
+  const carried = P.berth && G.fleet?.unit(`cutter-${P.berth}`);
+  if (carried) return G.fleet.crossTo(carried, e.key);
   if (berth && berth.phase !== 'berthed') return routine.note('She is not on her cradle: no way across until she is.', 4);
   goAboard(e.ship, { ...P, possess: e.key }, { line: `Across to the ${e.ship}: ${e.name ?? e.job}.` });
 }
@@ -1098,6 +1141,11 @@ if (q.has('possess')) {
 window.__carrier.possession = possession;
 window.__carrier.shipView = shipView;
 window.__carrier.roster = roster;
+
+// The space map (design/COMMAND.md phase 4): her fleet, cheaply (fleet.mjs), and the map that orders it
+// (space-map.mjs), the third view in the Tab cycle. Nothing in either runs until an order is given.
+const fleet = (G.fleet = window.__carrier.fleet = new Fleet(G, { people: PEOPLE }));
+G.space = window.__carrier.space = new SpaceMap(G, { fleet, contacts, possession, roster, input });
 
 // ?hold=1: no frames until a script steps them with `__carrier.tick()` (tools/carrier-check.mjs).
 arrived(); // came through a docking port: she is built, the airlock's card comes down (voyage.mjs)

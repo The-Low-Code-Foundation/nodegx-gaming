@@ -14,6 +14,10 @@
 // another ship is reached through the crossing (main.mjs `cross`, the airlock card): her page loads with
 // `?possess=<key>`, and `arrive()` there goes into them once they are aboard.
 //
+// A fighter pilot of the space map's flights (fleet.mjs, `e.craft`) has no body to stand in: going into them is into
+// her cockpit, on her pad or out where she flies (the real fighter takes her over from the cheap model). Out of her
+// while she flies (Tab to a view, or let go) hands her back to her flight's orders; Tab comes back into her.
+//
 // It draws no random numbers and does nothing until you go into someone, so the scripted checks do not move.
 
 import * as THREE from 'three';
@@ -23,6 +27,8 @@ const SEEN = 28; // metres: as the routine's (watch.mjs), someone this close on 
 const WALK_BACK = 14; // metres: within this, in the same room, they walk back to their spot
 const _to = new THREE.Vector3();
 const UP = new THREE.Vector3(0, 1, 0); // a body's middle, over its feet (world up: near enough for a marker)
+/** The views over everyone (the ship view, the space map): not a seat of anyone's. */
+export const overview = (mode) => mode === 'cutaway' || mode === 'space';
 
 export class Possession {
   /** `G` the game in hand (main.mjs). `ctx`: `roster` (roster.mjs), `seats` ({ walk, helm, gun, fighter }),
@@ -45,17 +51,35 @@ export class Possession {
     if (!e) return false;
     if (e.ship) return this.cross(e), true;
     if (this.cur?.key === e.key) {
-      if (G.mode() === 'cutaway') G.setMode(this.cur.mode);
+      if (overview(G.mode())) this.resume();
       return true;
     }
-    if (!e.m?.root.parent) return this.say(`${e.name ?? e.job} is not aboard yet.`), false;
-    if (G.fighter?.flying && this.cur?.mode === 'fighter') return this.say('She is flying: bring her in before you go into someone else.'), false;
+    if (e.craft) {
+      const why = G.fleet?.canBoard(G.fleet.craft(e.craft));
+      if (why !== null) return this.say(why ?? 'No such craft.'), false;
+    } else if (!e.m?.root.parent) return this.say(`${e.name ?? e.job} is not aboard yet.`), false;
+    if (G.fighter?.flying && this.cur?.mode === 'fighter' && !G.fleet) return this.say('She is flying: bring her in before you go into someone else.'), false;
     const go = () => {
       if (this.cur) this.release();
       this.take(e);
     };
     if (now || G.fading) go();
     else G.fadeThen(go);
+    return true;
+  }
+
+  /** Back into the one you are in, from a view (Tab): their seat as it was. A fighter that flew on without you while
+   *  you looked (fleet.mjs `swapOut`) is taken back. */
+  resume() {
+    const { G } = this, c = this.cur;
+    if (!c) return false;
+    if (c.mode === 'fighter' && !G.fighter?.obj) {
+      const craft = c.e.craft ? G.fleet?.craft(c.e.craft) : G.fleet?.yours;
+      const why = craft ? G.fleet.board(craft) : 'Her fighter is not there.';
+      if (why) return this.say(why), false;
+      return true;
+    }
+    G.setMode(c.mode);
     return true;
   }
 
@@ -71,7 +95,7 @@ export class Possession {
   /** Lets go of whoever you are in: they carry on by themselves. Returns false if you can't let go here. */
   letGo() {
     if (!this.cur) return false;
-    if (this.G.fighter?.flying && this.cur.mode === 'fighter') return this.say('She is flying: bring her in (E near the bay) before you let go.'), false;
+    if (this.G.fighter?.flying && this.cur.mode === 'fighter' && !this.G.fleet) return this.say('She is flying: bring her in (E near the bay) before you let go.'), false;
     const name = this.cur.e.name ?? this.cur.e.job;
     this.release();
     this.say(`You let go of ${name}: they carry on by themselves.`);
@@ -82,6 +106,14 @@ export class Possession {
 
   take(e) {
     const { G } = this, m = e.m;
+    if (e.craft) {
+      // A fighter's pilot: into her cockpit (fleet.mjs `board`), on her pad or out where she flies.
+      this.cur = { key: e.key, e, m: null, home: null, mode: 'fighter' };
+      const why = G.fleet.board(G.fleet.craft(e.craft));
+      if (why) return (this.cur = null), this.say(why);
+      this.say(`You are ${e.name}, ${e.job.toLowerCase()}. Tab: the ship view, then the space map · Backspace: the last person you were in.`);
+      return;
+    }
     // Their own spot: `g` the group they stand in (a deck's, a drum segment's), and how they stood there. (Let go and
     // not back there yet: the spot they were on their way to.)
     const home = this.away.find((a) => a.m === m)?.home ?? {
@@ -119,7 +151,7 @@ export class Possession {
 
   /** Out of the seat you are in, without changing the view (you may be looking at the ship view). */
   outOfSeat() {
-    const { G } = this, mode = G.mode() === 'cutaway' ? this.cur.mode : G.mode();
+    const { G } = this, mode = overview(G.mode()) ? this.cur.mode : G.mode();
     if (mode === 'gun') {
       const gs = this.seats.gun;
       gs.cancelExit?.();
@@ -128,7 +160,9 @@ export class Possession {
       if (s) G.walk.goDeck(s.deck, s.at[0], s.at[1], s.yaw ?? G.walker.yaw, s.seg);
     } else if (mode === 'helm') {
       G.walk.goDeck(G.helmDeck, G.L.helm.at[0], G.L.helm.at[1] + 1.4, 0);
-    } else if (mode === 'fighter' && G.fighter && !G.fighter.flying) {
+    } else if (mode === 'fighter' && G.fighter?.flying && G.fleet) {
+      G.fleet.swapOut(); // she flies on, her flight's orders (fleet.mjs)
+    } else if (mode === 'fighter' && G.fighter?.obj && !G.fighter.flying) {
       G.cockpit?.detach();
       const s = G.fighter.leave();
       G.walk.goDeck(G.deckOf('hangar'), s.x, s.z, s.yaw);
@@ -145,9 +179,14 @@ export class Possession {
     const m = c.m, h = c.home;
     this.cur = null;
     this.last = c.key; // Backspace (and Tab from the ship view) comes back to them
+    if (!m) {
+      // A pilot: nobody to stand anywhere. Out of the cockpit to the space map (or the view you are in).
+      if (!overview(G.mode())) G.setMode(G.fleet ? 'space' : 'cutaway');
+      return;
+    }
     m.possessed = false;
     m.root.visible = true;
-    if (G.mode() !== 'cutaway') G.setMode('walk');
+    if (!overview(G.mode())) G.setMode('walk');
     else G.setBefore('walk');
     if (!m.root.parent) return; // taken off by their own system while you were in them
     const { walk, walker } = G;
@@ -189,7 +228,7 @@ export class Possession {
   /** Every frame: the seat you are in (so Tab comes back to it), and the people let go going back to their spots. */
   frame(dt) {
     const { G } = this, mode = G.mode();
-    if (this.cur && mode !== 'cutaway') this.cur.mode = mode;
+    if (this.cur && !overview(mode)) this.cur.mode = mode;
     if (!this.away.length) return;
     const you = { deck: mode === 'walk' ? G.walk.placeNow() : null, p: G.walker.pos };
     for (const a of [...this.away]) {
@@ -242,6 +281,7 @@ export class Possession {
   /** Where entry `e` is in the world: their body, or for the one you are in, where you are (in her fighter, she). */
   worldOf(e, out = new THREE.Vector3()) {
     const { G } = this;
+    if (e.craft) return G.fleet?.craft(e.craft)?.pos(out) ?? null;
     if (this.cur?.key === e.key) {
       if (this.cur.mode === 'fighter' && G.fighter?.obj) return G.fighter.obj.getWorldPosition(out);
       const I = G.walk.drumNow?.I ?? G.walker.interior;

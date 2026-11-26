@@ -31,6 +31,8 @@
 // the time): { manual: false } from flight control (`tug: true` when the tug brought her), or the grade
 // of your own approach (recovery.mjs `grade`: closing speed, offset, alignment, seconds from the holding point).
 //
+// `startOut` puts her out in space at once (the space map's crossing to a cutter that is out: `?out=`).
+//
 // Not here yet (ROADMAP phase 12's second half): the cutter against the carrier's hull as solids, the host under way
 // (she stands still in the world), and the cradle drawn moving.
 
@@ -298,6 +300,19 @@ export class Berth {
     this.hostDoors.setBay(0);
     this.set('out');
     this.say('Clear of the bay. She is yours.', 4);
+  }
+
+  /** She starts out in space, not on her cradle: the space map crossed you to her there (`?out=`, fleet.mjs `crossTo`,
+   *  main.mjs). `p` her centre of mass, `v` her velocity against the host, `q` her attitude, all in the host's frame. */
+  startOut(p, v, q) {
+    const { H } = this;
+    this.place(p, q);
+    H.obj.updateMatrixWorld(true);
+    this.body.vel.copy(v).applyQuaternion(H.obj.getWorldQuaternion(_h)).add(this.hostVel);
+    this.s = this.run;
+    this.v = 0;
+    this.hostDoors.setBay(0);
+    this.set('out');
   }
 
   /** A line for the HUD: where she is in all this. */

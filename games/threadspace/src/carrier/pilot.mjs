@@ -165,8 +165,11 @@ export function route(K, a, b, m) {
 export class Pilot {
   /** `G`: the game in hand (main.mjs), with `berth` made (a carried ship's page). `skill` 0 to 1 (or 1 to 10), `seed`
    *  for the pilot's own random numbers, `who` has the helm when it flies (the HUD's word: "Commander has the helm"). */
-  constructor(G, { skill = 0.8, seed = 1, who = 'Commander' } = {}) {
+  constructor(G, { skill = 0.8, seed = 1, who = 'Commander', calls = true, minMain = 1, replan = false } = {}) {
     this.G = G;
+    this.calls = calls; // false: flies without the cutter commander's calls (the carrier's helmsman, fleet.mjs)
+    this.minMain = minMain; // m/s²: a drive weaker than this, and she goes on the jets alone (the carrier's is 1.25 whole)
+    this.replan = replan; // true: on the jets far from the point (the drive was weak, or she overshot), plan the stretch again
     this.C = G.C;
     this.body = G.body;
     this.helm = G.helm;
@@ -200,6 +203,11 @@ export class Pilot {
     // The key that hands her to the pilot for a circuit, at the helm (seats/helm.mjs).
     if (this.berth && !KEYS.helm.includes('circuit')) KEYS.helm = KEYS.helm.replace(' · <b>view</b> V', ` · <b>${who.toLowerCase()} flies a circuit</b> J (again: you have her) · <b>view</b> V`);
     if (G.mode() === 'helm') G.hud.keysEl.innerHTML = KEYS.helm;
+  }
+
+  /** One of the pilot's calls (content/announcements/pilot-*.json), unless it flies quietly. */
+  call(e) {
+    if (this.calls) this.C.bus?.emit('call', e);
   }
 
   get hasHelm() {
@@ -448,7 +456,7 @@ export class Pilot {
     if (L.ph === 'start' && b.phase === 'berthed' && b.held?.()) return this.fail(b.held()); // not cleared to launch (upkeep.mjs)
     if (L.ph === 'start') {
       if (b.phase === 'berthed') {
-        this.C.bus?.emit('call', { id: 'pilot-standby' });
+        this.call({ id: 'pilot-standby' });
         b.key();
       } else if (b.phase !== 'opening' && b.phase !== 'launch' && b.phase !== 'out') return this.fail('she is not on her cradle');
       L.ph = 'cradle';
@@ -457,7 +465,7 @@ export class Pilot {
     if (L.ph === 'cradle') {
       this.phase = b.phase === 'opening' ? 'launch · bay door opening' : 'launch · on the cradle';
       if (b.phase !== 'out') return;
-      this.C.bus?.emit('call', { id: 'pilot-clear' });
+      this.call({ id: 'pilot-clear' });
       L.ph = 'away';
     }
     // Hers now: out along the berth's line on the jets, bow as the berth had it, to rest.
@@ -485,7 +493,7 @@ export class Pilot {
     if (!done) return;
     if (!last) return (L.k++, (L.ph = 'plan'));
     this.truth(L, T);
-    if (!through) this.C.bus?.emit('call', { id: 'pilot-station' });
+    if (!through) this.call({ id: 'pilot-station' });
     this.next();
   }
 
@@ -498,10 +506,11 @@ export class Pilot {
     const aFull = this.mainAcc(), aBurn = aFull * K.thr;
     if (L.ph === 'plan') {
       // A short hop, or no drive to speak of: the jets alone. Else turn, burn, flip, burn.
-      L.ph = d < (L.hop ?? K.hop) || aFull < 1 ? 'jets' : 'turn';
+      L.ph = d < (L.hop ?? K.hop) || aFull < this.minMain ? 'jets' : 'turn';
       L.hold = F.quat(new THREE.Quaternion()).invert().multiply(this.C.obj.quaternion); // the attitude she has, in the frame
       L.called = false;
     }
+    if (L.ph === 'jets' && this.replan && !o.through && d > 1.5 * (L.hop ?? K.hop) && aFull >= this.minMain) L.ph = 'turn';
     if (L.ph === 'jets') {
       this.steer(_aim.copy(F.quat(_fq)).multiply(L.hold));
       if (o.through) {
@@ -530,7 +539,7 @@ export class Pilot {
       }
       across();
       if (L.ph === 'burn') {
-        if (!L.called) (L.called = true), this.C.bus?.emit('call', { id: 'pilot-burn', what: 'Burning.' });
+        if (!L.called) (L.called = true), this.call({ id: 'pilot-burn', what: 'Burning.' });
         this.phase = `burning · ${km(d)} to go · ${Math.round(sp)} m/s`;
         if (ang < 0.12) (raw[2] = -K.thr), (this.rawJets = false);
         if (vc >= vCap) L.ph = 'coast';
@@ -538,7 +547,7 @@ export class Pilot {
       if (o.through) return d < o.tol || (d < 400 && vc < 0);
       if (stop >= d) {
         L.ph = 'flip';
-        this.C.bus?.emit('call', { id: 'pilot-turnover' });
+        this.call({ id: 'pilot-turnover' });
       }
       return false;
     }
@@ -552,7 +561,7 @@ export class Pilot {
         this.phase = `turning over · ${km(d)} to go · ${Math.round(sp)} m/s`;
         if (ang < 0.06 && this.body.ang.length() < 0.03 && need >= aBurn * 0.8) {
           L.ph = 'brake';
-          this.C.bus?.emit('call', { id: 'pilot-burn', what: 'Braking.' });
+          this.call({ id: 'pilot-burn', what: 'Braking.' });
         }
       } else {
         this.phase = `braking · ${km(d)} to go · ${Math.round(sp)} m/s`;
@@ -684,7 +693,7 @@ export class Pilot {
     L.F = F; // the lane is the host's
     if (L.ph === 'start') {
       if (b.phase !== 'out') return b.carried && b.phase !== 'berthed' ? (L.ph = 'aboard') : this.fail('she is not out');
-      this.C.bus?.emit('call', { id: 'pilot-home' });
+      this.call({ id: 'pilot-home' });
       L.note = { waveoffs: 0 };
       const s = R.measure();
       // Already in the lane, well out: ask from here. Else to the holding point first.
@@ -702,7 +711,7 @@ export class Pilot {
       return;
     }
     if (b.phase !== 'out') {
-      if (b.phase === 'capture') this.C.bus?.emit('call', { id: 'pilot-captured' });
+      if (b.phase === 'capture') this.call({ id: 'pilot-captured' });
       return (L.ph = 'aboard');
     }
     const s = R.state, aim = R.aim();
@@ -737,7 +746,7 @@ export class Pilot {
         if (!R.approved) b.key(); // L: request recovery
         if (!R.approved) return this.handOver(L, 'flight control would not clear her from there');
         L.ph = 'slide';
-        this.C.bus?.emit('call', { id: 'pilot-line' });
+        this.call({ id: 'pilot-line' });
       }
       return;
     }
@@ -745,7 +754,7 @@ export class Pilot {
       if (R.waved) {
         L.note.waveoffs = R.waveoffs;
         if (R.waveoffs >= 2) return this.handOver(L, 'waved off twice');
-        this.C.bus?.emit('call', { id: 'pilot-waveoff' });
+        this.call({ id: 'pilot-waveoff' });
         L.ph = 'back';
         return;
       }

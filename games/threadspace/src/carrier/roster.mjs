@@ -9,13 +9,20 @@
 // An entry: { key (the same on every page: `officer:<id>`, `post:<station index>`, `keeper:<room id>`), m (the crew
 // member drawn, or null), name (or null: a nameless hand, known by their post), dept, job, room, seg, person (their
 // file's id), seat ('helm', 'gun' or null: what going into them puts you in), watch (a line), ship (set only for
-// someone aboard another ship: reached through the crossing, main.mjs) }.
+// someone aboard another ship: reached through the crossing, main.mjs), craft (a fighter pilot of the space map's flights:
+// her id in fleet.mjs; `seat: 'fighter'`) }.
 //
 // People aboard another ship come from the player's career (`K.everyone`, career.mjs `careerFor`): its officers who
 // stand on her. Their names are read from their own files once.
 
 import { fetchJson } from '../core/ship.mjs';
 import { fmt } from './watch.mjs';
+
+/** A craft's pilot (fleet.mjs): where she is or what she is doing, now. */
+const craftLine = (G, e, how) => {
+  const c = G.fleet?.craft(e.craft);
+  return c ? G.fleet[how](c) : e[how === 'whereOf' ? 'where' : 'doing'] ?? '';
+};
 
 /** What a pose looks like someone is doing. */
 const POSE = {
@@ -77,6 +84,8 @@ export class Roster {
       const who = this.people.get(K.who);
       add({ key: `keeper:${id}`, m: k.m, name: who?.name ?? K.who, dept: who?.dept ?? K.dept ?? 'crew', job: who?.job ?? `Keeper of the ${(s.room?.name ?? id).toLowerCase()}`, room: s.room?.id ?? id, seg: s.room?.seg, person: K.who, seat: null, watch: s.period?.id ? `The room’s day: ${s.period.id}` : 'Day work' });
     }
+    // The fighter pilots of her flights (fleet.mjs, the space map): no body drawn, a fighter to go into.
+    for (const e of G.fleet?.pilots() ?? []) add(e);
     // Aboard another ship: the player's career's officers who stand on her.
     for (const p of G.career?.K?.everyone ?? []) {
       if (p.ship === this.here || seen.has(`officer:${p.id}`)) continue;
@@ -126,6 +135,7 @@ export class Roster {
   /** Where entry `e` is: the room and the deck (or the ship they are aboard). */
   whereOf(e) {
     const { C } = this.G;
+    if (e.craft) return craftLine(this.G, e, 'whereOf');
     if (e.ship) return `Aboard the ${e.ship}`;
     const room = e.m?.room ?? C.rooms.get(e.room);
     const deck = e.m?.deck ?? room?.deck;
@@ -135,6 +145,7 @@ export class Roster {
   /** What entry `e` is doing now: their seat, their job aboard a small ship, a room's day, or their pose. */
   doingOf(e, mode) {
     const { G } = this, m = e.m;
+    if (e.craft) return craftLine(G, e, 'doingOf');
     if (e.ship) return 'At their post aboard her: go across to see';
     const c = e.person && G.orders?.crew.find((x) => x.id === e.person);
     if (c) return G.orders.doing(c, mode);

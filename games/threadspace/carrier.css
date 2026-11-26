@@ -53,6 +53,37 @@
 #c-person .p-do { display: flex; gap: 6px; flex-wrap: wrap; }
 #c-person kbd { font-family: var(--mono); font-size: 10px; color: var(--accent); border: 1px solid var(--accent); border-radius: 3px; padding: 0 4px; margin-left: 4px; }
 
+/* The space map (space-map.mjs): a canvas over the view, a bar along the top and a card on the right. */
+#c-map { position: absolute; inset: 0; width: 100%; height: 100%; background: #04070b; cursor: crosshair; touch-action: none; z-index: 20; }
+/* Over the map: its own bar and card, and what the ship says (subtitles, the CIC's card, the clock, the keys, a fade). */
+#c-mapbar, #c-mapcard { z-index: 21; }
+#c-sub, #c-contact, #c-clock, #c-keys, #fade { z-index: 22; }
+#c-map[hidden], #c-mapbar[hidden], #c-mapcard[hidden] { display: none; }
+#c-mapbar { position: absolute; left: 16px; top: 14px; max-width: calc(100% - 380px); font-family: var(--mono); font-size: 12px; color: var(--text); background: rgba(10, 12, 16, 0.82); border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; pointer-events: none; }
+#c-mapbar i { color: var(--muted); font-style: normal; }
+#c-mapbar .bad { color: #ff6a5a; }
+#c-mapbar .arm { color: #ffd36a; }
+#c-mapbar kbd, #c-mapcard kbd { font-family: var(--mono); font-size: 10px; color: var(--accent); border: 1px solid var(--accent); border-radius: 3px; padding: 0 4px; margin-left: 3px; }
+#c-mapcard { position: absolute; right: 16px; top: 120px; width: 330px; max-height: calc(100% - 180px); overflow-y: auto; background: rgba(10, 12, 16, 0.9); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; font-size: 12px; color: var(--text); }
+#c-mapcard .m-head { display: flex; justify-content: space-between; align-items: flex-start; border-left: 3px solid var(--c); padding-left: 8px; margin-bottom: 8px; }
+#c-mapcard .m-head b { font-size: 15px; }
+#c-mapcard .m-head button { background: none; border: none; color: var(--muted); font-size: 16px; padding: 0 4px; }
+#c-mapcard .m-sub { color: var(--muted); font-size: 11px; margin-top: 2px; }
+#c-mapcard .m-row { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; margin: 6px 0; }
+#c-mapcard .m-lbl { font-family: var(--mono); font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin-right: 4px; }
+#c-mapcard .m-plan, #c-mapcard .m-crew { margin: 8px 0; }
+#c-mapcard .m-step { display: flex; justify-content: space-between; align-items: center; padding: 2px 4px; color: var(--muted); }
+#c-mapcard .m-step.on { color: var(--text); background: rgba(125, 216, 255, 0.08); border-radius: 4px; }
+#c-mapcard .m-legs { font-family: var(--mono); font-size: 11px; color: #7dd8ff; padding: 2px 4px; }
+#c-mapcard .m-person { display: flex; justify-content: space-between; align-items: center; gap: 6px; padding: 3px 4px; border-radius: 4px; }
+#c-mapcard .m-person[data-do] { cursor: pointer; }
+#c-mapcard .m-person[data-do]:hover { background: var(--panel-3); }
+#c-mapcard .m-person span { color: var(--muted); }
+#c-mapcard .m-person b { color: var(--text); font-weight: 600; }
+#c-mapcard .m-person b.bad { color: #ff6a5a; }
+#c-mapcard .m-person i { color: #ffc850; font-style: normal; }
+#c-mapcard .m-note { color: var(--muted); font-size: 11px; margin-top: 8px; }
+
 #c-fhud, #c-ghud, #c-hhud { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 #c-helm .fo { display: none; }
 #c-helm.fighter .fo { display: block; }
