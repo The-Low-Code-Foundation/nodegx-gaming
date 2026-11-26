@@ -91,7 +91,7 @@ range. `?near=1` is the old close start, which every scripted check but the new 
 away from the carrier's page (a cutter launches only from her own page: phase 4's one world), a raider matching a
 carrier under way (it brakes to her frame, not to her course), the CIC's voice recorded.
 
-### 2. A crew that lives (independent, now, art heavy) [play-test 3]
+### 2. A crew that lives (independent, now, art heavy) [play-test 3] — done 26 November 2026
 
 Two or three times the people aboard, and every one of them doing something. Two tiers. Near you, the full Rocketbox
 people (the current count is the budget). Further off, a cheap crowd: slimmed models (`tools/slim-person.py`: one
@@ -99,6 +99,46 @@ material, small textures) or, if needed, instanced crowds with baked animation t
 who work: towing crates along the gangway, checking a fighter, hauling a hose, drifting between tethers, not standing
 on a spur. Better weightless motion (`floating.mjs`): push, glide, catch, and turning to face the work. New character
 models that the Life Sim game can use too.
+
+**Done (26 November 2026).** What was built:
+
+- **Two tiers** (`src/carrier/crowd.mjs`): every crew member has a full look and a crowd look on the same skeleton.
+  The crowd look is the dressed person baked into one skinned mesh, with vertex colours and one shared material, so
+  it costs one draw call and no textures. The nearest 12 within 13 m get the full look. Instancing was not needed.
+- **More people.** The cast is 12 (six more Rocketbox adults). The drums draw up to 30 off-watch hands, up from 12. A
+  room's people do a round of clips for what they are there for (eating, resting, chatting, the gym, a bench, a
+  console). Some walkers in the ring corridor stroll, and groups of two or three stand talking at its walls. People
+  pass along the fixed hull's long passages (`traffic.mjs`). Station crew at a console or bench do a round of work.
+- **The airless hangar** (`hangar-crew.mjs`): eleven suited crew at work. Two tow crates on lines, three check
+  fighters (out along a spur, along her flank, round to her nose), two haul hoses from reels, and three drift between
+  holds in the forward bay on lanyards. The routine's hangar posts are taken into these jobs. The repair hands drift
+  about near their posts between jobs and are off their plates (fighter-repair.mjs `wander`). Nobody stands idle on a
+  spur.
+- **Weightless motion** (`floating.mjs`): attitude on a spring, so a catch swings past upright and back, a slow roll
+  in a long glide, a pace of each person's own, work stops on the way (turned to the work, doing it), and a
+  one-push crossing for drifters.
+- **The numbers** (same pane, pixel ratio 1, the base commit against this one, `tools/frame-measure.mjs`):
+
+  | Place | Before: in view / drawn | After: in view / drawn | Before ms | After ms |
+  |---|---|---|---|---|
+  | Hangar, down the gangway | 4 / 6 | 14 / 14 | 14.3 | 15.0–16.0 |
+  | Crew tunnel | 3 / 9 | 8 / 22 | 10.5 | 11.3 |
+  | Ring corridor, seg 8 | 9 / 12 | 9 / 23 | 10.1 | 10.8 |
+
+  The frame times are within the pane's noise. Hiding the eleven hangar workers in the same page changed nothing
+  measurable (about 15 ms either way). The ring's count in view depends on the hour and where you stand: it showed 10
+  to 14 at other times.
+
+**For the Life Sim game** (`games/life-sim`, not changed here). It already has all twelve adults and the new clips,
+because they came from it. The crouch came from the Triage game. What it could take from here:
+
+- `src/carrier/crowd.mjs`: the baked crowd look (bake, `crowdMesh`, `lodFrame`). Life Sim dresses its people with
+  the same wardrobe, so the bake's colour pass (the wardrobe's recolour worked out on the CPU) should fit as it is. It
+  would let a street or a party draw many more people.
+- The soldiers (`assets/people/Military_*.glb`, slimmed by `tools/slim-person.py`) as lenders of work clothes and
+  uniforms.
+- The Triage game's `Medical_*` people (`games/triage/assets/people/`).
+- `ACTS` in `crew.mjs`: rounds of clips by activity, which a Sim's free will could pick.
 
 ### 3. God mode, first cut (independent, now) [1.1, 8] **Done, 26 November 2026**
 

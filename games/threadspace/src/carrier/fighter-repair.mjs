@@ -30,8 +30,13 @@ import { weldTick, zapTick } from './hitfx.mjs';
 import { nearest, band } from './fighter-damage.mjs';
 import { crewMember, removeCrew } from './crew.mjs';
 import { floatIn, footRestraint } from './floating.mjs';
+import { mulberry } from '../util.mjs';
 import { openCanopy } from '../ships.mjs';
 import { berthSpurs, cradleBox } from './sets/hangar.mjs';
+
+/** A deck hand between jobs (`wander`): how far along the gangway they go from their post (m), how long they stay at
+ *  what they find (s), how often it is a word with the other hand, and what they do there. */
+export const IDLE = { reach: [2.5, 7], secs: [7, 16], talk: 0.25, poses: ['lookAround', 'workTable', 'crouchIdle', 'lookAround'] };
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 // Physics scratch.
@@ -303,11 +308,11 @@ export class Repairs {
       m.deck = this.room.deck;
       floatIn(m, this.room);
       m.route = null;
-      footRestraint(m);
-      m.play('lookAround');
+      m.rand = mulberry(0x7e9a1 + k * 977); // their own numbers, never the ship's (COMMAND.md phase 2)
       h.m = m;
       this.crew.push(m);
       if (h.task) this.walkTo(h, h.way); // already sent out while they were loading
+      else (h.phase = 'idle'), (h.idleT = 1 + m.rand() * 4), m.play('lookAround');
     }, (e) => console.warn('repair crew could not come aboard', e));
   }
 
@@ -705,10 +710,49 @@ export class Repairs {
     m.play('walk');
   }
 
+  /** Between jobs a deck hand is not stood on a plate: a short drift along the gangway near their post, a look at the
+   *  fighters there, a word with the other hand, a check of a rail's clamp, and back toward the post (`IDLE`). */
+  wander(h) {
+    const m = h.m, r = m.rand, I = IDLE;
+    const other = this.hands.find((o) => o !== h && o.m && !o.task);
+    const p = m.root.position;
+    let to, pose, face;
+    if (other && r() < I.talk && p.distanceTo(other.m.root.position) > 2) {
+      // Over to the other hand for a word: alongside them on the gangway, facing them.
+      const q = other.m.root.position;
+      to = new THREE.Vector3(q.x + (h.post.x <= other.post.x ? -0.9 : 0.9), this.gy, q.z + 0.4);
+      pose = 'talk';
+      face = Math.atan2(-(q.x - to.x), -(q.z - to.z));
+    } else {
+      const dz = (r() < 0.5 ? -1 : 1) * (I.reach[0] + r() * (I.reach[1] - I.reach[0]));
+      const z = Math.max(h.post.z - I.reach[1], Math.min(h.post.z + I.reach[1], p.z + dz));
+      const back = Math.abs(z - h.post.z) > I.reach[1] * 0.7 ? h.post.z : z;
+      to = new THREE.Vector3(h.post.x + (r() - 0.5) * 0.7, this.gy, back);
+      const side = r() < 0.5 ? -1 : 1;
+      pose = I.poses[Math.floor(r() * I.poses.length)];
+      face = side * Math.PI / 2 + (r() - 0.5) * 0.8; // toward the fighters on one side or the other
+    }
+    m.route = [p.clone().setY(this.y0), to.setY(this.y0)];
+    m.leg = 1;
+    m.once = true;
+    m.arrived = false;
+    m.go = null;
+    m.settle = 0;
+    m.face = face;
+    m.restPose = pose;
+    m.placed = true; // not onto a plate at its end
+    h.idleT = I.secs[0] + r() * (I.secs[1] - I.secs[0]);
+    m.play('walk');
+  }
+
   handFrame(h, dt) {
     const t = h.task;
     if (t && t.phase === 'going' && (t.go -= dt) <= 0) (t.go = 0), (t.phase = 'work');
     const m = h.m;
+    if (m && !h.task && h.phase === 'idle') {
+      if (!m.route || m.arrived) if ((h.idleT -= dt) <= 0) this.wander(h);
+      return;
+    }
     if (!m || !m.route) return;
     // Up off the grating over the last stretch to the foot restraint by her flank (or back down onto the gangway).
     const last = m.leg === m.route.length - 1;
@@ -718,9 +762,9 @@ export class Repairs {
       m.placed = true;
       const back = h.phase === 'back' || !h.task;
       m.root.position.y = back ? this.gy : this.y0;
-      footRestraint(m, back ? 0.38 : this.S.crew.h);
-      if (back) m.root.rotation.y = h.post.x <= 0 ? -Math.PI / 2 : Math.PI / 2, m.play('lookAround'), (h.phase = 'idle');
+      if (back) m.play('lookAround'), (h.phase = 'idle'), (h.idleT = 2 + m.rand() * 3);
       else {
+        footRestraint(m, this.S.crew.h);
         const obj = this.C.fighters[h.pad];
         if (obj) m.root.rotation.y = Math.atan2(-(obj.position.x - m.root.position.x) * 0.2, -(obj.position.z - m.root.position.z));
         m.play('workTable');

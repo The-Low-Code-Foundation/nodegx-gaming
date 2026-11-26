@@ -268,7 +268,7 @@ export class RoomLife {
       k.walking = false;
       const sp = K.spots[k.spot];
       m.root.rotation.y = sp.yaw ?? 0;
-      m.play(sp.pose ?? 'idle');
+      m.play(roundOf(sp.pose));
     }
     if (name === k.spot && !k.out) return this.talkAt(s);
     if (!name) {
@@ -285,7 +285,7 @@ export class RoomLife {
       m.root.position.set(sp.at[0], y, sp.at[1]);
       m.root.rotation.y = sp.yaw ?? 0;
       Object.assign(m, { route: null, arrived: false, once: false });
-      m.play(sp.pose ?? 'idle');
+      m.play(roundOf(sp.pose));
       if (!this.crew.includes(m)) this.crew.push(m);
       Object.assign(k, { spot: name, out: false, walking: false });
     } else {
@@ -415,3 +415,8 @@ export class RoomLife {
     return { rooms: this.period(), work: this.work && { room: this.work.s.R.id, id: this.work.id, t: +this.work.t.toFixed(1) }, done: [...this.done].slice(-8), keepers: this.crew.length };
   }
 }
+
+/** A keeper's spot pose as a round of clips (crew.mjs `ACTS`): at a bench or a counter they work, look round, check a
+ *  pad; standing they shift about; talking, a conversation's ups and downs (COMMAND.md phase 2). */
+const ROUND = { workTable: 'bench', idle: 'loaf', talk: 'chat' };
+const roundOf = (pose = 'idle') => ROUND[pose] ?? pose;

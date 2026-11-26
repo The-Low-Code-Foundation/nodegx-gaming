@@ -170,7 +170,7 @@ export class WhoYouAre {
     $('c-you-view').classList.add('loading');
     let m;
     try {
-      m = await crewMember(this.you.body, t.dept, { outfit: 'duty' });
+      m = await crewMember(this.you.body, t.dept, { outfit: 'duty', lod: false });
     } catch (e) {
       console.warn('who you are: the figure did not load', e);
       return;

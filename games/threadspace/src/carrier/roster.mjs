@@ -33,6 +33,8 @@ const POSE = {
   idle: 'standing by',
   walk: 'walking'
 };
+/** A hangar crew member's job (hangar-crew.mjs `WORK.own`). */
+const HANGAR_JOB = { tow: 'Hangar crew, stores', check: 'Hangar crew, fighter checks', hose: 'Hangar crew, fuelling', drift: 'Hangar crew, rigging' };
 export const DEPT_NAME = { command: 'Command', flight: 'Flight', engineering: 'Engineering', crew: 'Ship’s company' };
 
 export class Roster {
@@ -83,6 +85,16 @@ export class Roster {
       if (!k?.m || k.out || !K) continue;
       const who = this.people.get(K.who);
       add({ key: `keeper:${id}`, m: k.m, name: who?.name ?? K.who, dept: who?.dept ?? K.dept ?? 'crew', job: who?.job ?? `Keeper of the ${(s.room?.name ?? id).toLowerCase()}`, room: s.room?.id ?? id, seg: s.room?.seg, person: K.who, seat: null, watch: s.period?.id ? `The room’s day: ${s.period.id}` : 'Day work' });
+    }
+    // The hangar's crews at work (hangar-crew.mjs; the routine's posts they took are on the list as posts already) and
+    // the people passing along the fixed hull's passages (traffic.mjs): nameless hands, known by their work.
+    for (const w of G.hangarCrew?.workers ?? []) {
+      if (w.adopted || w.key == null || !w.m) continue;
+      add({ key: `hangar:${w.key}`, m: w.m, name: null, dept: 'flight', job: HANGAR_JOB[w.kind] ?? 'Hangar crew', room: G.hangarCrew.room?.id, seg: null, person: null, seat: null, watch: 'Day work' });
+    }
+    for (const m of G.traffic?.crew ?? []) {
+      if (m.passKey == null) continue;
+      add({ key: `passer:${m.passKey}`, m, name: null, dept: m.dept ?? 'crew', job: 'Hand, on an errand', room: m.room?.id, seg: null, person: null, seat: null, watch: 'Day work' });
     }
     // The fighter pilots of her flights (fleet.mjs, the space map): no body drawn, a fighter to go into.
     for (const e of G.fleet?.pilots() ?? []) add(e);

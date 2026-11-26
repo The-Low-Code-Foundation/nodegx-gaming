@@ -11,7 +11,7 @@
 // not, so `max` keeps the number drawn at once small.
 
 import * as THREE from 'three';
-import { crewMember, removeCrew } from './crew.mjs';
+import { crewMember, removeCrew, ACTS, ACT_POSE } from './crew.mjs';
 import { drumDeck, drumSpots, freeSpots, segment, ringId, deckKey } from './drum.mjs';
 import { hm } from './watch.mjs';
 
@@ -30,6 +30,8 @@ function rng(seed) {
   };
 }
 const pick = (r, list) => list[Math.floor(r() * list.length)];
+/** How many people there are to deal from (assets/people/index.json: twelve). */
+const CAST = 12;
 const _w = new THREE.Vector3();
 
 export class Hands {
@@ -170,13 +172,17 @@ export class Hands {
     const clear = (s) => used.every((u) => Math.hypot(u.x - s.x, u.z - s.z) > 0.9);
     for (let i = 0; i < n; i++) {
       const pose = i < (row.first?.length ?? 0) ? row.first[i] : pick(rnd, row.poses); // `first`: the servery manned before anyone sits
-      const from = pools[pose]?.filter(clear).length ? pools[pose] : pools.stand;
+      // A round of clips (crew.mjs `ACTS`) wants the spot its first pose wants: a seat, a bench, or the floor.
+      const spot = ACT_POSE[pose] ?? pose, act = !!ACTS[pose];
+      const from = pools[spot]?.filter(clear).length ? pools[spot] : pools.stand;
       const free = from.filter(clear);
       if (!free.length) break;
       const s = pick(rnd, free);
       used.push(s);
       const standing = from === pools.stand;
-      list.push({ room: r.id, x: s.x, z: s.z, yaw: s.yaw + (standing ? (rnd() - 0.5) * 1.2 : 0), pose: standing ? (pose === 'sitChair' || pose === 'workTable' ? 'idle' : pose) : s.pose, k: Math.floor(rnd() * 6), dept: pick(rnd, row.depts ?? ['crew']) });
+      // No seat or bench left: they stand about instead (a round of their own if they had one).
+      const stood = spot === 'sitChair' || spot === 'workTable' ? (act ? 'loaf' : 'idle') : pose;
+      list.push({ room: r.id, x: s.x, z: s.z, yaw: s.yaw + (standing ? (rnd() - 0.5) * 1.2 : 0), pose: standing ? stood : act ? pose : s.pose, k: Math.floor(rnd() * CAST), dept: pick(rnd, row.depts ?? ['crew']) });
     }
     return { key, list };
   }
@@ -197,10 +203,42 @@ export class Hands {
       const room = ringId(here.hid, here.did);
       if (this.seenAt(I, room, x, cz)) continue;
       const dir = -side; // walking toward you, round the ring
-      const f = this.spawn(I, room, { x, z: cz + dir * 0.6, yaw: dir > 0 ? -Math.PI / 2 : Math.PI / 2, pose: 'walk', k: Math.floor(Math.random() * 6), dept: pick(Math.random, ['crew', 'crew', 'engineering', 'flight']) }, 'ring');
+      // Some stroll (the slow walk, at about three quarters of the pace), most go about their business.
+      const slow = !stations && Math.random() < (this.D.ringSlow ?? 0.35);
+      const f = this.spawn(I, room, { x, z: cz + dir * 0.6, yaw: dir > 0 ? -Math.PI / 2 : Math.PI / 2, pose: slow ? 'walkSlow' : 'walk', k: Math.floor(Math.random() * CAST), dept: pick(Math.random, ['crew', 'crew', 'engineering', 'flight']) }, 'ring');
       f.goal = stations || this.changing() === 'before' ? this.liftGoal(I, x, dir) : { seg: I.seg + dir * 6, x: 0, z: cz + dir * 0.6 };
       if (stations) f.hurry = 1.5;
+      else if (slow) f.hurry = 0.72;
       budget--;
+    }
+    if (!stations) this.loiter(budget - Math.max(0, want - walkers.length));
+  }
+
+  /** Two or three people stopped in the ring corridor to talk, against its wall (`D.loiter`: how many groups by the
+   *  hour), dealt from the segment and the half hour like a room, and only where you cannot see. Gone with their segment. */
+  loiter(budget) {
+    const L = this.row(this.D.loiter), here = this.you.drum, C = this.C;
+    if (!L || budget < 2) return;
+    const slot = Math.floor(this.routine.t / HALF), room = ringId(here.hid, here.did);
+    const h = C.L.drum.halves.find((x) => x.id === here.hid), { hw } = drumDeck(C, here.hid, here.did);
+    const groups = [...this.figs].filter((f) => f.kind === 'loiter');
+    const segs = new Set(groups.map((f) => f.I.seg));
+    for (const I of C.drums.shown) {
+      if (I.half !== here.hid || I.did !== here.did || segs.has(I.seg) || budget < 2) continue;
+      if (C.L.drum.spokes.segments.includes(I.seg)) continue; // the lift landings stay clear
+      const rnd = rng(hashOf(`loiter|${I.half}|${I.did}|${I.seg}|${slot}`));
+      if (rnd() > L.p) continue;
+      // Against the forward or after wall of the corridor, clear of the doorways in the middle of the segment.
+      const wall = rnd() < 0.5 ? -1 : 1, z = (wall < 0 ? h.corridor[0] : h.corridor[1]) - wall * 0.55, x = (rnd() < 0.5 ? -1 : 1) * hw * (0.45 + rnd() * 0.25);
+      if (this.seenAt(I, room, x, z)) continue;
+      const n = 2 + (rnd() < 0.3 ? 1 : 0);
+      for (let k = 0; k < n && budget > 0; k++) {
+        const a = (k / n) * Math.PI * 2 + rnd() * 0.4, px = x + Math.sin(a) * 0.55, pz = z + Math.cos(a) * 0.35 * -wall;
+        const yaw = Math.atan2(-(x - px), -(z - pz)); // facing the middle of the group
+        this.spawn(I, room, { x: px, z: pz, yaw, pose: 'chat', k: Math.floor(rnd() * CAST), dept: pick(rnd, ['crew', 'engineering', 'flight', 'crew']) }, 'loiter');
+        budget--;
+      }
+      segs.add(I.seg);
     }
   }
 
@@ -319,6 +357,8 @@ export class Hands {
       if (f.m && this.seenAt(f.I, f.room, f.m.root.position.x, f.m.root.position.z)) this.evacuate(f);
       else this.drop(f);
     }
+    // The corridor's talkers break off and go too.
+    for (const f of this.figs) if (f.kind === 'loiter') f.m ? ((f.kind = 'ring'), f.m.play('walk')) : this.drop(f);
     for (const f of this.figs) if (f.kind === 'ring' && f.m) (f.goal = this.liftGoal(f.I, f.m.root.position.x)), (f.m.hurry = 1.5), this.aim(f, true);
     for (const id of [...this.rooms.keys()]) if (!stay.includes(this.C.rooms.get(id)?.use)) this.rooms.delete(id);
   }
@@ -339,7 +379,7 @@ export class Hands {
       for (let i = at; i < K.waiting; i++) {
         const g = this.liftSpot(I.half, I.seg);
         if (this.seenAt(I, room, g.x, g.z) || this.figs.size >= this.D.max) break;
-        const f = this.spawn(I, room, { x: g.x, z: g.z, yaw: 0, pose: 'idle', k: Math.floor(Math.random() * 6), dept: pick(Math.random, ['crew', 'engineering', 'flight']), outfit: 'duty' }, 'wait');
+        const f = this.spawn(I, room, { x: g.x, z: g.z, yaw: 0, pose: 'idle', k: Math.floor(Math.random() * CAST), dept: pick(Math.random, ['crew', 'engineering', 'flight']), outfit: 'duty' }, 'wait');
         f.goal = g;
       }
     }
@@ -361,7 +401,7 @@ export class Hands {
       for (let i = 0; i < off && this.figs.size < this.D.max; i++) {
         const dir = Math.random() < 0.5 ? -1 : 1, room = ringId(I.half, I.did);
         const h = C.L.drum.halves.find((x) => x.id === I.half), cz = (h.corridor[0] + h.corridor[1]) / 2;
-        const f = this.spawn(I, room, { x: s.lift.x - 0.5 + i, z: s.landing.z, yaw: dir > 0 ? -Math.PI / 2 : Math.PI / 2, pose: 'walk', k: Math.floor(Math.random() * 6), dept: 'crew', outfit: 'duty' }, 'ring');
+        const f = this.spawn(I, room, { x: s.lift.x - 0.5 + i, z: s.landing.z, yaw: dir > 0 ? -Math.PI / 2 : Math.PI / 2, pose: 'walk', k: Math.floor(Math.random() * CAST), dept: 'crew', outfit: 'duty' }, 'ring');
         f.goal = { seg: I.seg + dir * 6, x: 0, z: cz + dir * 0.6 };
       }
     }
@@ -377,7 +417,7 @@ export class Hands {
       const f = { I: ride.I, seg: ride.I.seg, room: ringId(ride.I.half, ride.I.did), kind: 'ride', m: null };
       this.figs.add(f);
       ride.riders.push(f);
-      this.get(Math.floor(Math.random() * 6), pick(Math.random, ['crew', 'engineering', 'flight']), 'duty').then((m) => {
+      this.get(Math.floor(Math.random() * CAST), pick(Math.random, ['crew', 'engineering', 'flight']), 'duty').then((m) => {
         if (!this.figs.has(f) || !ride.car.parent) return this.release(m);
         f.m = m;
         m.root.position.set(i ? 0.6 : -0.6, 0, -0.35);
@@ -506,7 +546,7 @@ export class Hands {
     Object.assign(m, { route: null, once: false, arrived: false, hurry: 1 });
     const i = this.crew.indexOf(m);
     if (i >= 0) this.crew.splice(i, 1);
-    if (this.pool.length < 14) this.pool.push(m);
+    if (this.pool.length < (this.D.pool ?? 30)) this.pool.push(m);
   }
 
   /** For the console: how many are drawn, and where. */

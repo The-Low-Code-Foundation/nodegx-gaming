@@ -89,6 +89,96 @@
     "blink",
     "talk"
    ]
+  },
+  {
+   "name": "Female_Adult_03",
+   "file": "Female_Adult_03.glb",
+   "bytes": 1427932,
+   "triangles": 9208,
+   "expressions": [
+    "content",
+    "happy",
+    "sad",
+    "angry",
+    "surprised",
+    "blink",
+    "talk"
+   ]
+  },
+  {
+   "name": "Female_Adult_08",
+   "file": "Female_Adult_08.glb",
+   "bytes": 1184144,
+   "triangles": 8276,
+   "expressions": [
+    "content",
+    "happy",
+    "sad",
+    "angry",
+    "surprised",
+    "blink",
+    "talk"
+   ]
+  },
+  {
+   "name": "Female_Adult_14",
+   "file": "Female_Adult_14.glb",
+   "bytes": 1312576,
+   "triangles": 8724,
+   "expressions": [
+    "content",
+    "happy",
+    "sad",
+    "angry",
+    "surprised",
+    "blink",
+    "talk"
+   ]
+  },
+  {
+   "name": "Male_Adult_06",
+   "file": "Male_Adult_06.glb",
+   "bytes": 1227388,
+   "triangles": 7456,
+   "expressions": [
+    "content",
+    "happy",
+    "sad",
+    "angry",
+    "surprised",
+    "blink",
+    "talk"
+   ]
+  },
+  {
+   "name": "Male_Adult_10",
+   "file": "Male_Adult_10.glb",
+   "bytes": 1040100,
+   "triangles": 6732,
+   "expressions": [
+    "content",
+    "happy",
+    "sad",
+    "angry",
+    "surprised",
+    "blink",
+    "talk"
+   ]
+  },
+  {
+   "name": "Male_Adult_16",
+   "file": "Male_Adult_16.glb",
+   "bytes": 782336,
+   "triangles": 7064,
+   "expressions": [
+    "content",
+    "happy",
+    "sad",
+    "angry",
+    "surprised",
+    "blink",
+    "talk"
+   ]
   }
  ]
 }

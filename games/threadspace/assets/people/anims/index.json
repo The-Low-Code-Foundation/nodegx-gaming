@@ -95,6 +95,166 @@
    "seconds": 11.3,
    "travel": 0,
    "bytes": 177336
+  },
+  {
+   "name": "breathe",
+   "gender": "f",
+   "file": "f_idle_breathe_01.glb",
+   "seconds": 2.67,
+   "travel": 0,
+   "bytes": 58964
+  },
+  {
+   "name": "breathe",
+   "gender": "m",
+   "file": "m_idle_breathe_01.glb",
+   "seconds": 2.73,
+   "travel": 0,
+   "bytes": 73888
+  },
+  {
+   "name": "yawn",
+   "gender": "f",
+   "file": "f_idle_yawn_01.glb",
+   "seconds": 6.47,
+   "travel": 0,
+   "bytes": 123332
+  },
+  {
+   "name": "yawn",
+   "gender": "m",
+   "file": "m_idle_yawn_01.glb",
+   "seconds": 9.23,
+   "travel": 0,
+   "bytes": 131220
+  },
+  {
+   "name": "stretch",
+   "gender": "f",
+   "file": "f_idle_stretch_arms_01.glb",
+   "seconds": 7.3,
+   "travel": 0,
+   "bytes": 138848
+  },
+  {
+   "name": "stretch",
+   "gender": "m",
+   "file": "m_idle_stretch_arms_01.glb",
+   "seconds": 6.63,
+   "travel": 0,
+   "bytes": 127540
+  },
+  {
+   "name": "walkSlow",
+   "gender": "f",
+   "file": "f_walk_slow_01.glb",
+   "seconds": 1.5,
+   "travel": 88.73,
+   "bytes": 61388
+  },
+  {
+   "name": "walkSlow",
+   "gender": "m",
+   "file": "m_walk_slow_01.glb",
+   "seconds": 1.47,
+   "travel": 82.1,
+   "bytes": 61692
+  },
+  {
+   "name": "talkHappy",
+   "gender": "f",
+   "file": "f_gestic_talk_excited_01.glb",
+   "seconds": 29.03,
+   "travel": 0,
+   "bytes": 397200
+  },
+  {
+   "name": "talkHappy",
+   "gender": "m",
+   "file": "m_gestic_talk_excited_01.glb",
+   "seconds": 26.53,
+   "travel": 0,
+   "bytes": 367660
+  },
+  {
+   "name": "drink",
+   "gender": "f",
+   "file": "f_drink_drinking.glb",
+   "seconds": 11.9,
+   "travel": 0,
+   "bytes": 156616
+  },
+  {
+   "name": "drink",
+   "gender": "m",
+   "file": "m_drink_drinking.glb",
+   "seconds": 35,
+   "travel": 0,
+   "bytes": 468292
+  },
+  {
+   "name": "read",
+   "gender": "f",
+   "file": "f_newspaper_hand_idle.glb",
+   "seconds": 34.57,
+   "travel": 0,
+   "bytes": 295744
+  },
+  {
+   "name": "read",
+   "gender": "m",
+   "file": "m_newspaper_hand_idle.glb",
+   "seconds": 31.4,
+   "travel": 0,
+   "bytes": 270636
+  },
+  {
+   "name": "phone",
+   "gender": "f",
+   "file": "f_cell_phone_textmessage.glb",
+   "seconds": 20.53,
+   "travel": 0,
+   "bytes": 221236
+  },
+  {
+   "name": "phone",
+   "gender": "m",
+   "file": "m_cell_phone_textmessage.glb",
+   "seconds": 34.47,
+   "travel": 0,
+   "bytes": 448244
+  },
+  {
+   "name": "sitTable",
+   "gender": "f",
+   "file": "f_sit_table_idle_neutral_01.glb",
+   "seconds": 26.23,
+   "travel": 0,
+   "bytes": 239976
+  },
+  {
+   "name": "sitTable",
+   "gender": "m",
+   "file": "m_sit_table_idle_neutral_01.glb",
+   "seconds": 45.7,
+   "travel": 0,
+   "bytes": 369952
+  },
+  {
+   "name": "crouchIdle",
+   "gender": "f",
+   "file": "f_crouch_idle.glb",
+   "seconds": 9.93,
+   "travel": 0,
+   "bytes": 95472
+  },
+  {
+   "name": "crouchIdle",
+   "gender": "m",
+   "file": "m_crouch_idle.glb",
+   "seconds": 6.87,
+   "travel": 0,
+   "bytes": 72152
   }
  ]
 }
