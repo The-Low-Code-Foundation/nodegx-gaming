@@ -1,0 +1,32 @@
+{
+  "kind": "meditation",
+  "job": "Somewhere quiet aboard a ship that never is: mats, low light, and the counsellor's door open.",
+  "trade": null,
+  "voice": "Counsellor",
+  "buy": { "name": "Meditation room", "cost": 300, "use": "gym", "offers": "meditation", "blurb": "Takes the strain off. Calmer still with the counsellor leading a sitting." },
+  "keeper": {
+    "who": "counsellor", "body": 3, "dept": "crew",
+    "spots": {
+      "front": { "at": [0, 1.3], "yaw": 3.1416, "pose": "idle" },
+      "corner": { "at": [3.2, 1.6], "yaw": 3.1416, "pose": "lookAround" }
+    }
+  },
+  "day": [
+    { "id": "sitting-am", "hours": ["07:00", "08:30"], "coach": true, "doing": "The morning sitting, led by the counsellor.", "keeper": "front", "hands": { "n": [2, 5], "poses": ["rest"], "depts": ["crew", "command", "flight"] }, "show": [], "say": ["Sit how you like. Let the drum turn under you.", "Nothing you have to do for the next twenty minutes. Nothing at all."], "tasks": ["sit"] },
+    { "id": "open-day", "hours": ["08:30", "18:00"], "doing": "Open; the counsellor's door ajar.", "keeper": "corner", "hands": { "n": [0, 3], "poses": ["rest"], "depts": ["crew", "engineering", "flight"] }, "show": [], "say": ["Take as long as you need. I'm here if you want to talk."], "tasks": ["sit"] },
+    { "id": "sitting-pm", "hours": ["18:00", "19:30"], "coach": true, "doing": "The evening sitting.", "keeper": "front", "hands": { "n": [2, 5], "poses": ["rest"], "depts": ["crew", "command", "engineering"] }, "show": [], "say": ["Breathe in for four. Hold. Out for six."], "tasks": ["sit"] },
+    { "id": "quiet", "hours": ["19:30", "07:00"], "doing": "Quiet, the lights down, open to anyone.", "keeper": null, "hands": { "n": [0, 2], "poses": ["rest"], "depts": ["crew", "engineering"] }, "show": [], "say": [], "tasks": ["sit"] }
+  ],
+  "periods": [
+    { "id": "secured", "doing": "Secured for general quarters.", "keeper": null, "hands": null, "show": [], "say": [], "tasks": [] },
+    { "id": "after", "doing": "Open after the action, for anyone who needs it.", "keeper": "front", "hands": { "n": [2, 5], "poses": ["rest"], "depts": ["crew", "flight", "engineering"] }, "show": [], "say": ["You did well. All of you. Sit for a while."], "tasks": ["sit"] }
+  ],
+  "tasks": {
+    "sit": { "label": "Sit for a while", "doing": "Sitting quietly", "at": [-1.4, 4.4], "r": 1.5, "secs": 18, "trade": "all", "gives": { "stress": 40, "fun": 4 }, "done": "You sit on a mat and let your breathing slow. The drum hums.", "says": "Better? Come back whenever you like." }
+  },
+  "events": {
+    "stations": { "period": "secured", "say": "General quarters. Go steady. Go now.", "clear": true },
+    "stand-down": { "period": "after", "mins": 90, "say": "They've stood down. The room is open for anyone." },
+    "breach-here": { "period": "secured", "mins": 15, "say": "A breach in this drum. Everyone out, calmly.", "clear": true }
+  }
+}

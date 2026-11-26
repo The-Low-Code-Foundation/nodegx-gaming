@@ -1,0 +1,30 @@
+{
+  "kind": "hydroponics",
+  "job": "A salad garden for the galley: fresh greens and fruit on the menu, and somewhere green to sit.",
+  "trade": null,
+  "voice": "Gardener",
+  "buy": { "name": "Hydroponics bay", "cost": 350, "use": "hydro", "offers": "hydroponics", "blurb": "Fresh greens at every meal (the whole ship's food goes further), and a calm hour among the plants." },
+  "keeper": {
+    "who": "gardener", "body": 5, "dept": "crew",
+    "spots": {
+      "rows": { "at": [0, 4.6], "yaw": 1.5708, "pose": "workTable" },
+      "bench": { "at": [-2.2, 1.6], "yaw": 0, "pose": "workTable" }
+    }
+  },
+  "day": [
+    { "id": "picking", "hours": ["05:00", "08:00"], "doing": "Picking for the galley's breakfast.", "keeper": "rows", "hands": { "n": [1, 2], "poses": ["bench"], "depts": ["crew"] }, "show": [], "say": ["Pick from the bottom, leave the tops. They'll grow back by Thursday."], "tasks": ["tend"] },
+    { "id": "day", "hours": ["08:00", "18:00"], "doing": "Tending: feeding the beds, checking the lamps.", "keeper": "bench", "hands": { "n": [1, 3], "poses": ["bench", "loaf"], "depts": ["crew", "engineering"] }, "show": [], "say": ["Mind the tomatoes. They're the only ones in a hundred light years.", "Sit down if you like. It's the only green room aboard."], "tasks": ["tend"] },
+    { "id": "evening", "hours": ["18:00", "22:00"], "doing": "The lamps on their evening cycle; open to sit in.", "keeper": null, "hands": { "n": [1, 3], "poses": ["loaf", "rest"], "depts": ["crew", "flight", "engineering"] }, "show": [], "say": [], "tasks": ["tend"] },
+    { "id": "night", "hours": ["22:00", "05:00"], "doing": "Night cycle: the lamps down.", "keeper": null, "hands": null, "show": [], "say": [], "tasks": [] }
+  ],
+  "periods": [
+    { "id": "secured", "doing": "Secured for general quarters.", "keeper": null, "hands": null, "show": [], "say": [], "tasks": [] }
+  ],
+  "tasks": {
+    "tend": { "label": "Tend the beds", "doing": "Tending the beds", "at": [2.6, 3.4], "r": 1.5, "secs": 16, "trade": "all", "gives": { "stress": 22, "fun": 12, "food": 8 }, "done": "You thin the seedlings and pinch out the tomatoes. Your hands smell green.", "says": "Lovely. You've a gardener's thumbs, you have." }
+  },
+  "events": {
+    "stations": { "period": "secured", "say": "General quarters! Lamps stay on, everyone out!", "clear": true },
+    "breach-here": { "period": "secured", "mins": 15, "say": "Breach in this drum! Out!", "clear": true }
+  }
+}

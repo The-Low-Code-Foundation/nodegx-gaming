@@ -1,0 +1,15 @@
+{
+  "id": "chaplain",
+  "name": "Chaplain Ilves",
+  "dept": "command",
+  "job": "Chaplain",
+  "placeholder": "A keeper of a room you buy (content/rooms/bought/, design/COMMAND.md phase 6): the name, the rank and the casting are working placeholders for the story pass.",
+  "cast": {
+    "voiceId": null,
+    "design": "A warm woman in her sixties with a gentle Scandinavian accent.",
+    "gender": "female",
+    "language": "en-GB",
+    "style": "Kind, steady, never in a hurry.",
+    "sample": "For all at sea, and all who wait for them."
+  }
+}

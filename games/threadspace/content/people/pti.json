@@ -1,0 +1,15 @@
+{
+  "id": "pti",
+  "name": "Petty Officer Brandt",
+  "dept": "crew",
+  "job": "Physical training instructor",
+  "placeholder": "A keeper of a room you buy (content/rooms/bought/, design/COMMAND.md phase 6): the name, the rank and the casting are working placeholders for the story pass.",
+  "cast": {
+    "voiceId": null,
+    "design": "A fit, brisk woman in her thirties with a northern English accent, used to shouting over music.",
+    "gender": "female",
+    "language": "en-GB",
+    "style": "Encouraging and relentless; counts out loud.",
+    "sample": "Forty seconds on, twenty off. Go."
+  }
+}

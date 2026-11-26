@@ -1,0 +1,33 @@
+{
+  "kind": "training",
+  "job": "Simulators and a classroom: gunnery, piloting and damage control drills, twice as fast with the instructor taking the class.",
+  "trade": null,
+  "voice": "Instructor",
+  "buy": { "name": "Training room", "cost": 600, "use": "flight", "offers": "training", "blurb": "Raises the crew's training in their own trade. Twice as fast with the instructor taking a class." },
+  "keeper": {
+    "who": "instructor", "body": 4, "dept": "command",
+    "spots": {
+      "front": { "at": [0, 6.4], "yaw": 0, "pose": "lookAround" },
+      "desk": { "at": [3.0, 6.6], "yaw": 0, "pose": "workTable" }
+    }
+  },
+  "day": [
+    { "id": "class-am", "hours": ["08:00", "12:00"], "coach": true, "doing": "The forenoon class: gunnery and damage control on the simulators.", "keeper": "front", "hands": { "n": [3, 6], "poses": ["console"], "depts": ["command", "engineering", "crew"] }, "show": [], "say": ["Lead the target. Then lead it some more.", "That's a dead ship, that is. Again, from the top."], "tasks": ["drill"] },
+    { "id": "class-pm", "hours": ["13:00", "17:00"], "coach": true, "doing": "The afternoon class: piloting and fire control.", "keeper": "front", "hands": { "n": [3, 6], "poses": ["console"], "depts": ["flight", "command", "crew"] }, "show": [], "say": ["Flip, burn, and don't overshoot. The sums don't care how brave you are."], "tasks": ["drill"] },
+    { "id": "open", "hours": ["17:00", "23:00"], "doing": "Open for practice; the instructor marking.", "keeper": "desk", "hands": { "n": [1, 4], "poses": ["console"], "depts": ["flight", "command", "engineering"] }, "show": [], "say": ["Practise all you like. I'll see your scores in the morning."], "tasks": ["drill"] },
+    { "id": "shut", "hours": ["23:00", "08:00"], "doing": "Shut; the simulators running self-tests.", "keeper": null, "hands": { "n": [0, 1], "poses": ["console"], "depts": ["command"] }, "show": [], "say": [], "tasks": ["drill"] },
+    { "id": "dinner", "hours": ["12:00", "13:00"], "doing": "Dinner: the room empty.", "keeper": null, "hands": null, "show": [], "say": [], "tasks": ["drill"] }
+  ],
+  "periods": [
+    { "id": "secured", "doing": "Secured for general quarters: the simulators shut down.", "keeper": null, "hands": null, "show": [], "say": [], "tasks": [] },
+    { "id": "debrief", "doing": "The debrief after the action.", "keeper": "front", "hands": { "n": [3, 6], "poses": ["chat"], "depts": ["command", "flight", "crew"] }, "show": [], "say": ["Right. What went well, what didn't, and what we drill tomorrow."], "tasks": [] }
+  ],
+  "tasks": {
+    "drill": { "label": "Run a drill on the simulator", "doing": "On the simulator", "at": [-2.6, 2.0], "r": 1.4, "secs": 20, "trade": "all", "gives": { "stress": -6, "fun": 6 }, "train": 6, "done": "You run the drill through on the simulator. Your score goes on the board.", "says": "Not bad. Faster next time." }
+  },
+  "events": {
+    "stations": { "period": "secured", "say": "General quarters! This is what you trained for. Go!", "clear": true },
+    "stand-down": { "period": "debrief", "mins": 60, "say": "Stood down. Debrief in here, everyone who was on a gun." },
+    "fire-here": { "period": "secured", "say": "Fire in the training room! Out!", "clear": true }
+  }
+}

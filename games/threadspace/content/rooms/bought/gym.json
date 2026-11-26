@@ -1,0 +1,35 @@
+{
+  "kind": "gym",
+  "job": "Keeps the crew fit for a ship that turns at a tenth of a g and fights at four: rowers, racks and the mats.",
+  "trade": null,
+  "voice": "PT instructor",
+  "buy": { "name": "Gym", "cost": 400, "use": "gym", "offers": "gym", "blurb": "Fitness, and some of the strain off. Faster with the instructor taking a class." },
+  "keeper": {
+    "who": "pti", "body": 1, "dept": "crew",
+    "spots": {
+      "floor": { "at": [0, 4.6], "yaw": 0, "pose": "lookAround" },
+      "rack": { "at": [-3.0, 2.4], "yaw": 1.5708, "pose": "idle" }
+    }
+  },
+  "day": [
+    { "id": "early", "hours": ["06:00", "08:00"], "coach": true, "doing": "Early class: circuits before breakfast.", "keeper": "floor", "hands": { "n": [3, 5], "poses": ["gym"], "depts": ["crew", "flight", "engineering"] }, "show": [], "say": ["Circuits. Forty seconds on, twenty off. Nobody stops till I say.", "Breathe out on the push. You're not on watch now."], "tasks": ["circuit"] },
+    { "id": "open-am", "hours": ["08:00", "12:00"], "doing": "Open gym.", "keeper": "rack", "hands": { "n": [1, 3], "poses": ["gym"], "depts": ["crew", "engineering"] }, "show": [], "say": ["Rack your weights when you're done. I'm not your mother."], "tasks": ["row"] },
+    { "id": "class-pm", "hours": ["12:00", "14:00"], "coach": true, "doing": "The midday class.", "keeper": "floor", "hands": { "n": [3, 5], "poses": ["gym"], "depts": ["crew", "flight", "command"] }, "show": [], "say": ["Midday class. If you've eaten, go easy. If you haven't, go hard."], "tasks": ["circuit"] },
+    { "id": "open-pm", "hours": ["14:00", "18:00"], "doing": "Open gym.", "keeper": "rack", "hands": { "n": [1, 4], "poses": ["gym"], "depts": ["crew", "flight", "engineering"] }, "show": [], "say": ["Ten minutes on the rower, then come and see me."], "tasks": ["row"] },
+    { "id": "evening", "hours": ["18:00", "22:00"], "coach": true, "doing": "The evening class, and the watch coming off.", "keeper": "floor", "hands": { "n": [3, 6], "poses": ["gym"], "depts": ["crew", "flight", "engineering"] }, "show": [], "say": ["Last class of the day. Shake the watch off."], "tasks": ["circuit", "row"] },
+    { "id": "late", "hours": ["22:00", "06:00"], "doing": "Open all night, for the watchkeepers.", "keeper": null, "hands": { "n": [0, 2], "poses": ["gym"], "depts": ["crew", "engineering"] }, "show": [], "say": [], "tasks": ["row"] }
+  ],
+  "periods": [
+    { "id": "secured", "doing": "Secured for general quarters: the weights racked and strapped.", "keeper": null, "hands": null, "show": [], "say": [], "tasks": [] },
+    { "id": "out", "doing": "Cleared.", "keeper": null, "hands": null, "show": [], "say": [], "tasks": [] }
+  ],
+  "tasks": {
+    "row": { "label": "Row a kilometre", "doing": "Rowing", "at": [2.4, 2.4], "r": 1.4, "secs": 15, "trade": "all", "gives": { "fitness": 22, "stress": 10, "hygiene": -8 }, "done": "You row a kilometre in the drum's spin. Your arms know it.", "says": "Not bad. Again tomorrow." },
+    "circuit": { "label": "Join the class", "doing": "In the class", "at": [1.2, 5.6], "r": 1.6, "secs": 20, "trade": "all", "gives": { "fitness": 34, "stress": 16, "company": 10, "hygiene": -12 }, "done": "You do the circuit with the class, and the instructor's eye on you.", "says": "Good. See you at the next one." }
+  },
+  "events": {
+    "stations": { "period": "secured", "say": "General quarters! Rack it and go!", "clear": true },
+    "fire-here": { "period": "out", "say": "Fire! Everybody out!", "clear": true },
+    "breach-here": { "period": "out", "mins": 15, "say": "That's a breach in this drum! Out, now!", "clear": true }
+  }
+}

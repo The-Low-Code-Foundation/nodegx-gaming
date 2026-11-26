@@ -99,6 +99,16 @@ export class RoomLife {
     C.bus?.on('breach', ({ room }) => this.breaches.push({ room, t: this.routine.t }));
   }
 
+  /** A room brought to life after the page began: a room you bought (crew-life.mjs, content/rooms/bought/), its file
+   *  made for that room (src/core/crew/bought.mjs `instantiate`). Dressed when its segment is next found built. */
+  add(R) {
+    const room = this.C.rooms.get(R.id);
+    if (!room || this.st.has(R.id)) return false;
+    this.rooms.set(R.id, R);
+    this.st.set(R.id, { R, room, I: null, props: null, period: null, pkey: null, ev: null, keeper: null, sayI: 0, board: null });
+    return true;
+  }
+
   // --- each frame ---
 
   /** `you`: { mode, drum, room, x, z } (main.mjs). */
@@ -155,7 +165,7 @@ export class RoomLife {
     }
     if (R.keeper) {
       const K = R.keeper, u = I.use(`life-${R.id}-keeper`, `Talk to ${this.nameOf(K.who)}`, 0, 0, () => this.talk(s), { r: 2.2, y: I.floorY + 1.5 });
-      u.hidden = () => !this.here(s);
+      u.hidden = () => !this.here(s) || !!s.keeper?.m?.possessed; // not to yourself, when you are in them
       s.talkUse = u;
     }
     this.show(s);
@@ -393,7 +403,7 @@ export class RoomLife {
     this.save();
     this.routine.note?.(fill(T.done, this.words(s)), 7);
     if (T.says && this.here(s)) this.say(s, T.says, 1.5);
-    this.C.bus?.emit('task', { room: s.R.id, id });
+    this.C.bus?.emit('task', { room: s.R.id, id, T });
   }
 
   save() {

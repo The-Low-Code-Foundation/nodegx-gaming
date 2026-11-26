@@ -99,6 +99,9 @@ import { Aboard } from './aboard.mjs';
 import { Roster } from './roster.mjs';
 import { Possession, overview } from './possess.mjs';
 import { ShipView } from './ship-view.mjs';
+import { CrewLife } from './crew-life.mjs';
+import { CrewPanel } from './crew-panel.mjs';
+import { loadKinds } from '../core/crew/bought.mjs';
 import { Fleet } from './fleet.mjs';
 import { SpaceMap } from './space-map.mjs';
 import { glass as GLASS } from '../interiors.mjs';
@@ -126,10 +129,15 @@ const TRADES = await loadTrades(fetchJson).catch((e) => (console.warn('no trades
 const TH = await fetchJson('content/things.json').catch(() => null);
 // The rooms brought to life (design/ROOMS.md, content/rooms/, life.mjs): her rooms' days, keepers, tasks and events.
 const LIFE = await loadRooms(fetchJson, SHIP_ID).catch((e) => (console.warn('no rooms brought to life', e), null));
+// The crew as Sims (design/COMMAND.md phase 6, content/crew/, src/core/crew/): the named crew and the counted, their
+// needs, and the rooms you can buy into the drums' spare rooms (content/rooms/bought/). Only a ship with drums and a
+// routine: the carrier.
+const CREW = L.drum && W ? await fetchJson('content/crew/index.json').catch((e) => (console.warn('no crew', e), null)) : null;
+const KINDS = CREW ? await loadKinds(fetchJson).catch((e) => (console.warn('no rooms to buy', e), new Map())) : new Map();
 let you = youOf(loadVoyage().career?.you, TRADES);
 // The officers and leading hands are people (content/people/): the ship's files say where they stand, and their own
 // files who they are. Every trade's leading hand comes aboard with them (the card may choose any).
-const PEOPLE = await loadPeople([...new Set([...peopleNamed(K ?? {}, W ?? {}), ...(TRADES ? leadingHands(TRADES) : []), ...(LIFE ? keepersOf(LIFE) : [])])], fetchJson);
+const PEOPLE = await loadPeople([...new Set([...peopleNamed(K ?? {}, W ?? {}), ...(TRADES ? leadingHands(TRADES) : []), ...(LIFE ? keepersOf(LIFE) : []), ...[...KINDS.values()].map((T) => T.keeper?.who).filter(Boolean)])], fetchJson);
 joinPeople(K ?? {}, W ?? {}, PEOPLE);
 // The ship's calls (content/announcements/, src/core/announcer.mjs), who speaks for her (voices.json), and the people
 // who speak on her broadcast without standing a post (the captain, the engineer officer, the medical officer).
@@ -507,6 +515,11 @@ Object.assign(G, {
 const roster = (G.roster = new Roster(G, { here: SHIP_ID, people: PEOPLE, helmRoom: HELM_ROOM }));
 const possession = (G.possession = new Possession(G, { roster, seats, cross: (e) => cross(e), say: (t) => routine.note(t, 6) }));
 const shipView = (G.shipView = new ShipView(G, { roster, possession, cut, camera }));
+// The crew as Sims (crew-life.mjs, crew-panel.mjs): their needs on the ship's clock, the rooms you buy, the recruits,
+// and in the ship view the crew panel (C) and a person's needs on their card. Made before any drum segment is built,
+// so a room bought on an earlier visit is furnished as it is built (drum.mjs `C.furnish`).
+const crewLife = (G.crew = CREW ? new CrewLife(G, { D: CREW, kinds: KINDS, W, ship: SHIP_ID }) : null);
+const crewPanel = (G.crewPanel = crewLife ? new CrewPanel(G, crewLife, { shipView, say: (t) => routine.note(t, 6) }) : null);
 walk.goDeck(L.spawn.deck, L.spawn.at[0], L.spawn.at[1], L.spawn.yaw);
 // Your own arms in first person (arms.mjs, design/ARMS.md): your body and skin from the card, in what you are wearing,
 // on the hold, the helm's grips or the turret's. It reads what you are doing and writes nothing but its own bones.
@@ -794,6 +807,8 @@ function tick(dt, draw = true, real = dt) {
   routine.frame(dt, { mode, deck: placeNow, seg: walk.drumNow?.seg, room: roomNow, x: walker.pos.x, z: walker.pos.z });
   hands?.frame(dt, { mode, drum: walk.drumNow, ride: walk.ride, room: roomNow, x: walker.pos.x, z: walker.pos.z });
   life?.frame(dt, { mode, drum: walk.drumNow, room: roomNow, x: walker.pos.x, z: walker.pos.z });
+  crewLife?.frame(dt, { mode, drum: walk.drumNow, room: roomNow, x: walker.pos.x, z: walker.pos.z });
+  crewPanel?.frame(dt);
   if (mode !== 'walk') routine.closeBill();
   career.frame(dt, { mode, deck: placeNow, seg: walk.drumNow?.seg, room: roomNow });
   guide.frame(career.on ? career.target() : null, mode, walk, camera);
@@ -942,7 +957,7 @@ window.addEventListener('keydown', wake, { once: true });
 window.__carrier = {
   ship_id: SHIP_ID, HAS, world, C, L, K, W, crew, routine, hands, body, helm, thrusters, walker, renderer, camera, cut, fighter, dc, ship, guns, plant, helmSight, sfx, approach, cockpit, career, voices, announcer,
   contacts, hangarCrew, traffic, gas, carrierGas, puffs, blazes, feel, flightAudio, composer, bloom, ABOARD, ambience, status, input, G, seats, drive, doors, rescue, repairs, parts, hullRepair, deep, aboard, view,
-  TRADES, things, rack, whoCard, arms, life, you: () => you, crowd: { info: lodInfo, FULL: CROWD_FULL },
+  TRADES, things, rack, whoCard, arms, life, sims: crewLife, crewPanel, you: () => you, crowd: { info: lodInfo, FULL: CROWD_FULL },
   mode: () => mode,
   tick: (n = 1, dt = 1 / 60) => {
     for (let i = 0; i < n; i++) tick(dt);

@@ -1,0 +1,29 @@
+{
+  "kind": "library",
+  "job": "Books, a reading table and the study packs for the next rate: somewhere to think off watch.",
+  "trade": null,
+  "voice": "Librarian",
+  "buy": { "name": "Library", "cost": 300, "use": "ops", "offers": "library", "blurb": "Fun and calm for the quiet ones, and study for the next rate (training, slowly)." },
+  "keeper": {
+    "who": "librarian", "body": 0, "dept": "command",
+    "spots": {
+      "desk": { "at": [3.0, 6.8], "yaw": 3.1416, "pose": "workTable" },
+      "shelves": { "at": [-3.2, 3.4], "yaw": -1.5708, "pose": "lookAround" }
+    }
+  },
+  "day": [
+    { "id": "open", "hours": ["08:00", "22:00"], "doing": "Open: the writer at the desk.", "keeper": "desk", "hands": { "n": [1, 4], "poses": ["rest", "loaf"], "depts": ["command", "crew", "engineering"] }, "show": [], "say": ["Sign them out, sign them back. That's all I ask.", "The study packs for your next rate are on the end shelf."], "tasks": ["read"] },
+    { "id": "shelving", "hours": ["22:00", "23:00"], "doing": "The writer putting the books back.", "keeper": "shelves", "hands": null, "show": [], "say": ["Somebody keeps putting the poetry with the engine manuals."], "tasks": ["read"] },
+    { "id": "night", "hours": ["23:00", "08:00"], "doing": "Open all night, for the watchkeepers.", "keeper": null, "hands": { "n": [0, 2], "poses": ["rest"], "depts": ["crew", "engineering"] }, "show": [], "say": [], "tasks": ["read"] }
+  ],
+  "periods": [
+    { "id": "secured", "doing": "Secured for general quarters.", "keeper": null, "hands": null, "show": [], "say": [], "tasks": [] }
+  ],
+  "tasks": {
+    "read": { "label": "Read for a while", "doing": "Reading", "at": [-1.2, 5.0], "r": 1.5, "secs": 15, "trade": "all", "gives": { "fun": 20, "stress": 16 }, "train": 2, "done": "You read a few chapters at the table. The ship goes quiet round you.", "says": "Bring it back when you're done." }
+  },
+  "events": {
+    "stations": { "period": "secured", "say": "General quarters. Books down, go.", "clear": true },
+    "fire-here": { "period": "secured", "say": "Fire! Out, out!", "clear": true }
+  }
+}

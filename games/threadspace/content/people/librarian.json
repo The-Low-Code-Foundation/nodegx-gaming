@@ -1,0 +1,15 @@
+{
+  "id": "librarian",
+  "name": "Writer Okafor",
+  "dept": "command",
+  "job": "Writer, the ship’s office",
+  "placeholder": "A keeper of a room you buy (content/rooms/bought/, design/COMMAND.md phase 6): the name, the rank and the casting are working placeholders for the story pass.",
+  "cast": {
+    "voiceId": null,
+    "design": "A precise woman in her forties with a crisp, educated London accent.",
+    "gender": "female",
+    "language": "en-GB",
+    "style": "Dry and exact, a little fussy, kind underneath.",
+    "sample": "Sign them out, sign them back. That's all I ask."
+  }
+}

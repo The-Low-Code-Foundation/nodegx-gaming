@@ -1,0 +1,15 @@
+{
+  "id": "steward",
+  "name": "Steward Doyle",
+  "dept": "crew",
+  "job": "Wardroom steward",
+  "placeholder": "A keeper of a room you buy (content/rooms/bought/, design/COMMAND.md phase 6): the name, the rank and the casting are working placeholders for the story pass.",
+  "cast": {
+    "voiceId": null,
+    "design": "A cheerful man in his thirties with a Dublin accent, a barman's easy voice.",
+    "gender": "male",
+    "language": "en-GB",
+    "style": "Friendly and quick; a joke for everyone.",
+    "sample": "What are you having? Two a night, that's the rule."
+  }
+}

@@ -52,6 +52,54 @@
 #c-person .p-grid i { font-style: normal; }
 #c-person .p-do { display: flex; gap: 6px; flex-wrap: wrap; }
 #c-person kbd { font-family: var(--mono); font-size: 10px; color: var(--accent); border: 1px solid var(--accent); border-radius: 3px; padding: 0 4px; margin-left: 4px; }
+/* The crew as Sims (crew-panel.mjs, crew-life.mjs): needs as bars, the card's mood, the crew panel, the needs HUD. */
+.n-bars { display: grid; grid-template-columns: 1fr 1fr; gap: 3px 10px; margin: 6px 0; }
+.n-bar { display: grid; grid-template-columns: 78px 1fr; align-items: center; gap: 6px; font-size: 11px; }
+.n-bar span { color: var(--muted); white-space: nowrap; }
+.n-bar i { display: block; height: 6px; border-radius: 3px; background: linear-gradient(90deg, #5fbf7a var(--v), rgba(255, 255, 255, 0.08) var(--v)); }
+.n-bar.mid i { background: linear-gradient(90deg, #d8b450 var(--v), rgba(255, 255, 255, 0.08) var(--v)); }
+.n-bar.low i { background: linear-gradient(90deg, #d8604a var(--v), rgba(255, 255, 255, 0.08) var(--v)); }
+#c-person .p-mood { display: flex; gap: 6px; align-items: baseline; margin-top: 4px; }
+#c-person .p-mood span { margin-left: auto; color: var(--muted); font-size: 11px; }
+#c-person .p-off { color: var(--muted); font-size: 11px; margin: 4px 0; }
+#c-person .p-ml, .cr-traits { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0; }
+#c-person .p-ml i, .cr-traits i { font-style: normal; font-size: 10px; padding: 1px 6px; border-radius: 9px; background: var(--panel-3); color: var(--text); }
+.cr-traits i { background: rgba(120, 160, 255, 0.14); }
+.cr-hist { color: var(--muted); font-size: 11px; line-height: 1.35; margin: 4px 0 6px; }
+#c-sims { position: absolute; z-index: 6; right: 12px; top: 52px; width: 400px; max-height: calc(100% - 110px); display: flex; flex-direction: column; background: rgba(10, 12, 16, 0.92); border: 1px solid var(--line); border-radius: 8px; font-size: 12px; }
+#c-sims .cr-head { display: flex; align-items: baseline; gap: 8px; padding: 8px 12px 4px; }
+#c-sims .cr-head b { font-size: 15px; }
+#c-sims .cr-head span { color: var(--muted); font-size: 11px; }
+#c-sims .cr-head button { margin-left: auto; background: none; border: none; color: var(--muted); font-size: 16px; padding: 0 4px; }
+#c-sims .cr-tabs { display: flex; gap: 2px; padding: 0 10px; border-bottom: 1px solid var(--line); }
+#c-sims .cr-tabs button { background: none; border: none; border-bottom: 2px solid transparent; color: var(--muted); padding: 5px 8px; font-size: 12px; }
+#c-sims .cr-tabs button.on { color: var(--text); border-bottom-color: #ffc850; }
+#c-sims .cr-body { overflow-y: auto; padding: 8px 12px 12px; }
+#c-sims .cr-t { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+#c-sims .cr-t th { text-align: right; color: var(--muted); font-weight: 500; font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; padding: 2px 4px; }
+#c-sims .cr-t td { text-align: right; padding: 2px 4px; }
+#c-sims .cr-t td:first-child { text-align: left; }
+#c-sims .cr-t tr.dept td { border-top: 1px solid var(--line); padding-top: 5px; }
+#c-sims .cr-t tr.dept td:first-child { border-left: 3px solid var(--c); padding-left: 6px; }
+#c-sims .cr-t tr.sec td { color: var(--muted); font-size: 11px; }
+#c-sims .cr-t tr.sec td:first-child { padding-left: 14px; }
+#c-sims .cr-t em, #c-sims .cr-row em { color: #e08a5a; font-style: normal; }
+#c-sims .cr-t i { color: var(--muted); font-style: normal; font-size: 10px; }
+#c-sims .cr-sub { margin: 10px 0 4px; font-family: var(--mono); font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text); }
+#c-sims .cr-sub i { text-transform: none; letter-spacing: 0; color: var(--muted); font-style: normal; }
+#c-sims .cr-row { display: flex; gap: 8px; align-items: baseline; justify-content: space-between; padding: 2px 0; }
+#c-sims .cr-row span { color: var(--muted); font-size: 11px; text-align: right; }
+#c-sims .cr-tip, #c-sims .cr-note { color: var(--muted); font-size: 11px; margin: 4px 0; }
+#c-sims .cr-rec, #c-sims .cr-kind { border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; margin: 6px 0; }
+#c-sims .cr-pick { display: flex; flex-wrap: wrap; gap: 4px; }
+#c-sims select { background: var(--panel-3); color: var(--text); border: 1px solid var(--line); border-radius: 4px; font-size: 11px; padding: 2px 4px; max-width: 100%; }
+#c-sims .cr-spare { display: block; margin: 4px 0; color: var(--muted); }
+#c-sims button:not(.cr-tabs button):not(.cr-head button) { margin-top: 4px; }
+#c-sims kbd { font-family: var(--mono); font-size: 10px; color: var(--accent); border: 1px solid var(--accent); border-radius: 3px; padding: 0 4px; margin-left: 4px; }
+#c-sims[hidden], #c-needs[hidden] { display: none; }
+#c-needs { position: absolute; left: 12px; bottom: 120px; width: 280px; background: rgba(10, 12, 16, 0.72); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font-size: 12px; pointer-events: none; }
+#c-needs .n-head { display: flex; justify-content: space-between; align-items: baseline; }
+#c-needs .n-head span { color: var(--muted); font-size: 11px; }
 
 /* The space map (space-map.mjs): a canvas over the view, a bar along the top and a card on the right. */
 #c-map { position: absolute; inset: 0; width: 100%; height: 100%; background: #04070b; cursor: crosshair; touch-action: none; z-index: 20; }
@@ -298,3 +346,4 @@
 #c-locker .l-blurb { margin-top: 10px; font-size: 12px; color: var(--muted); min-height: 2.6em; }
 #c-locker .l-keys { margin-top: 8px; font-size: 11px; color: var(--muted); }
 #c-locker .l-keys b { color: var(--text); font-weight: 500; }
+#c-person { max-height: calc(100% - 100px); overflow-y: auto; }

@@ -28,6 +28,8 @@
 //   landed     fighter.mjs    back on her pad, turned round             { pad, manual }
 //   rescue     rescue.mjs     a tanker or tug: launch, fuel, tow, home, stowed { kind, state, why? }
 //   talk       career.mjs     you spoke to one of the officers          { who }
+//   task       life.mjs       you finished a room's task                { room, id, T }  (crew-life.mjs credits whoever you are in)
+//   crew       crew-life.mjs  the crew changed: a room bought, a recruit given a job, someone named { what, … }
 //   call       everyone       the ship makes a call                     { id, room?, z?, …its slots }
 //                             (content/announcements/<id>.json; src/core/announcer.mjs decides who hears it)
 //

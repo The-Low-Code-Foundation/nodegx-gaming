@@ -314,8 +314,11 @@ export function segment(C, hid, did, seg) {
     roomLights(I, r);
     // The berths, messes, galley and sick bays have the drum's own sets (sets.mjs `drumSet`: today's were drawn for the
     // old decks' long rooms); the rest are furnished by kind (`fit`), which lays itself out from the room and its door.
+    // A room you bought (design/COMMAND.md phase 6: crew-life.mjs sets its `bought`) has its kind's furniture instead
+    // (sets/bought-sets.mjs, through `C.furnish`).
     const set = drumSet(r);
     if (set) set(C, I, r, o);
+    else if (r.bought && C.furnish) C.furnish(I, r, o);
     else if (r.fit) fit(I, r, o, SYSTEMS[r.system]?.[0] ?? '#9fd4ff');
     dressRoom(C, I, r, o);
     drumKits(C, I, r); // the racks of kit a room keeps (damage.mjs): the tool kits in the electrical shop
@@ -323,9 +326,7 @@ export function segment(C, hid, did, seg) {
     const fore = r.row === 'fore', cx = (r.x[0] + r.x[1]) / 2;
     I.s = roomSurfaces(corr);
     I.passage('z', fore ? r.z[1] : corr.z[1], fore ? corr.z[0] : r.z[0], cx - DOOR / 2, cx + DOOR / 2, { h: 2.5 });
-    const text = r.name.toUpperCase(), color = SYSTEMS[r.system]?.[0] ?? '#9fd4ff';
-    const m = C.atlas.plane(Math.min(2.6, 0.5 + text.length * 0.095), 0.3, (cg, pw, ph) => drawSign(cg, pw, ph, text, color), 180);
-    I.group.add(at(m, cx, I.floorY + 2.7, fore ? corr.z[0] + 0.12 : corr.z[1] - 0.12, 0, fore ? 0 : Math.PI, 0));
+    doorSign(C, I, r, corr);
   }
   // Lamp strips along both walls at the deckhead, glowing on their own: up the curve, past the lamps the light pool
   // lights (lights.mjs), the corridor still reads as lit. Gaps at the doorways' signs.
@@ -352,11 +353,22 @@ export function segment(C, hid, did, seg) {
   return built;
 }
 
+/** The room's name over its doorway, on the ring corridor's wall (`proud`: metres further out, over an old one: a room
+ *  bought after its segment was built). Returns the sign. */
+export function doorSign(C, I, r, corr = null, proud = 0) {
+  corr ??= C.rooms.get(ringId(r.half, r.ring ?? r.deck));
+  const fore = r.row === 'fore', cx = (r.x[0] + r.x[1]) / 2;
+  const text = r.name.toUpperCase(), color = SYSTEMS[r.system]?.[0] ?? '#9fd4ff';
+  const m = C.atlas.plane(Math.min(2.6, 0.5 + text.length * 0.095), 0.3, (cg, pw, ph) => drawSign(cg, pw, ph, text, color), 180);
+  I.group.add(at(m, cx, I.floorY + 2.7, fore ? corr.z[0] + 0.12 + proud : corr.z[1] - 0.12 - proud, 0, fore ? 0 : Math.PI, 0));
+  return m;
+}
+
 const _sp = new THREE.Vector3(), _sd = new THREE.Vector3(), _inv = new THREE.Matrix4(), _rel = new THREE.Matrix4();
 
 /** The spots the sets marked (`userData.spots` on a prop: a stool, a bench, a desk, each { x, z, yaw, pose } in the
  *  prop's own frame), in the segment's frame, each with the room it is in: [{ room, x, z, yaw, pose }]. */
-function collectSpots(I, rooms) {
+export function collectSpots(I, rooms) {
   const out = [];
   I.group.updateWorldMatrix(true, true);
   _inv.copy(I.group.matrixWorld).invert();

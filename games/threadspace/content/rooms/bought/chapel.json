@@ -1,0 +1,31 @@
+{
+  "kind": "chapel",
+  "job": "A chapel for every faith and none: a quiet room by day, the evening service, the names of the lost on the wall.",
+  "trade": null,
+  "voice": "Chaplain",
+  "buy": { "name": "Chapel", "cost": 300, "use": "ops", "offers": "chapel", "blurb": "Calm and company. The evening service at 1900, with the chaplain." },
+  "keeper": {
+    "who": "chaplain", "body": 2, "dept": "command",
+    "spots": {
+      "lectern": { "at": [0, 1.4], "yaw": 3.1416, "pose": "idle" },
+      "pew": { "at": [-3.0, 6.0], "yaw": 0, "pose": "lookAround" }
+    }
+  },
+  "day": [
+    { "id": "morning", "hours": ["07:00", "08:00"], "doing": "Morning prayers, for anyone.", "keeper": "lectern", "hands": { "n": [1, 3], "poses": ["rest"], "depts": ["crew", "command"] }, "show": [], "say": ["For all at sea, and all who wait for them."], "tasks": ["sit"] },
+    { "id": "open", "hours": ["08:00", "19:00"], "doing": "Open and quiet.", "keeper": "pew", "hands": { "n": [0, 2], "poses": ["rest"], "depts": ["crew", "engineering", "flight"] }, "show": [], "say": ["Stay as long as you like. Nobody will ask you anything."], "tasks": ["sit"] },
+    { "id": "service", "hours": ["19:00", "20:30"], "coach": true, "doing": "The evening service.", "keeper": "lectern", "hands": { "n": [4, 9], "poses": ["rest"], "depts": ["crew", "flight", "engineering", "command"] }, "show": [], "say": ["We remember the ones who aren't here tonight.", "Keep them safe on the watch, and bring them home."], "tasks": ["sit"] },
+    { "id": "night", "hours": ["20:30", "07:00"], "doing": "Open all night, the lamp lit.", "keeper": null, "hands": { "n": [0, 1], "poses": ["rest"], "depts": ["crew"] }, "show": [], "say": [], "tasks": ["sit"] }
+  ],
+  "periods": [
+    { "id": "secured", "doing": "Secured for general quarters; the lamp still lit.", "keeper": null, "hands": null, "show": [], "say": [], "tasks": [] },
+    { "id": "after", "doing": "Open after the action; the chaplain here.", "keeper": "lectern", "hands": { "n": [2, 6], "poses": ["rest"], "depts": ["crew", "flight", "engineering"] }, "show": [], "say": ["Come in. Sit. You don't have to say anything."], "tasks": ["sit"] }
+  ],
+  "tasks": {
+    "sit": { "label": "Sit in the chapel", "doing": "Sitting quietly", "at": [1.8, 4.6], "r": 1.6, "secs": 15, "trade": "all", "gives": { "stress": 34, "company": 6 }, "done": "You sit in a pew for a while. It is the quietest place aboard.", "says": "Go well." }
+  },
+  "events": {
+    "stations": { "period": "secured", "say": "General quarters. God speed, all of you.", "clear": true },
+    "stand-down": { "period": "after", "mins": 120, "say": "They've stood down. The chapel's open." }
+  }
+}

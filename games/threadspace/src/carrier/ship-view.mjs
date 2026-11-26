@@ -155,7 +155,8 @@ export class ShipView {
     ];
     const html = `<div class="p-head" style="--c:${DEPTS[e.dept] ?? DEPTS.crew}"><b>${esc(e.name ?? e.job)}</b><button data-do="close" title="Close">×</button></div>
       <div class="p-grid">${rows.map(([k, v]) => `<span>${k}</span><i>${esc(v)}</i>`).join('')}</div>
-      <div class="p-do">${you ? '<button data-do="letgo">Let go <kbd>L</kbd></button>' : `<button class="primary" data-do="into">${e.ship ? `Go across to the ${esc(e.ship)}` : 'Go into them'}</button>`}${e.ship ? '' : `<button data-do="follow">${this.followKey === e.key ? 'Stop following' : 'Follow'} <kbd>F</kbd></button>`}</div>`;
+      ${this.extra?.(e) ?? ''}
+      <div class="p-do">${you ? '<button data-do="letgo">Let go <kbd>L</kbd></button>' : e.bodiless ? '' : `<button class="primary" data-do="into">${e.ship ? `Go across to the ${esc(e.ship)}` : 'Go into them'}</button>`}${e.ship || e.bodiless ? '' : `<button data-do="follow">${this.followKey === e.key ? 'Stop following' : 'Follow'} <kbd>F</kbd></button>`}</div>`;
     if (this.cardEl.innerHTML !== html) this.cardEl.innerHTML = html;
   }
 

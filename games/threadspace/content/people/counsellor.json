@@ -1,0 +1,15 @@
+{
+  "id": "counsellor",
+  "name": "Counsellor Adeyemi",
+  "dept": "crew",
+  "job": "Ship’s counsellor",
+  "placeholder": "A keeper of a room you buy (content/rooms/bought/, design/COMMAND.md phase 6): the name, the rank and the casting are working placeholders for the story pass.",
+  "cast": {
+    "voiceId": null,
+    "design": "A calm man in his fifties with a soft Nigerian English accent and a low, unhurried voice.",
+    "gender": "male",
+    "language": "en-GB",
+    "style": "Gentle and unhurried; leaves long pauses.",
+    "sample": "Nothing you have to do for the next twenty minutes."
+  }
+}

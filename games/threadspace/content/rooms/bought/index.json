@@ -1,0 +1,7 @@
+{
+  "about": {
+    "what": "The rooms you buy (design/COMMAND.md phase 6): each kind of room the drums' spare rooms can be fitted out as, one file each, listed here in `kinds` (the order of the crew panel's Rooms tab). A room bought is a room brought to life like the galley (content/rooms/), run by src/carrier/life.mjs: the file is that room's, with `id` and `ship` filled in when it is bought (src/core/crew/bought.mjs `instantiate`).",
+    "fields": "As a room in content/rooms/ (`kind`, `job`, `trade`, `voice`, `keeper`, `day`, `periods`, `tasks`, `events`), but every spot, task `at` and keeper `spots.*.at` is [x, v] in DRUM terms: x across the room (−4.5 to 4.5, the door at 0), v metres in from the back wall (0 to 9, the door at 9), and `yaw` as for a forward-row room (0 faces the back wall, 3.1416 the door); `instantiate` turns them into the room's own frame. A period may say `coach: true` (the keeper is instructing: the offers' `coach` bonus, src/core/crew/offers.mjs). A task's `gives` is need points for whoever you are in when it is done (src/core/crew/needs.mjs). `buy`: `name` (what the room is called: a number is added for a second one), `cost` (resources), `use` (the layout use it becomes: hands.mjs draws by it), `blurb` (one line on the Rooms tab), `offers` (src/core/crew/offers.mjs BOUGHT: what it gives the crew)."
+  },
+  "kinds": ["gym", "meditation", "training", "bar", "hydroponics", "library", "chapel"]
+}

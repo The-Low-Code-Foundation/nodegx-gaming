@@ -50,6 +50,7 @@ export class Possession {
     const { G } = this;
     if (!e) return false;
     if (e.ship) return this.cross(e), true;
+    if (e.bodiless) return this.say(`${e.name} is not drawn aboard just now (${e.doing ?? 'off watch'}): pick someone you can see.`), false;
     if (this.cur?.key === e.key) {
       if (overview(G.mode())) this.resume();
       return true;

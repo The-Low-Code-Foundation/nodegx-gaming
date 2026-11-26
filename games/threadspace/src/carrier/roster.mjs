@@ -104,7 +104,9 @@ export class Roster {
       const f = this.people.get(p.id) ?? this.far.get(p.id);
       add({ key: `officer:${p.id}`, m: null, name: f?.name ?? p.id, dept: f?.dept ?? 'crew', job: f?.job ?? 'Crew', room: null, seg: null, person: p.id, seat: null, watch: '', ship: p.ship });
     }
-    return out;
+    // The crew as Sims (crew-life.mjs, design/COMMAND.md phase 6): their names put in, and the named crew with no body
+    // drawn added (`bodiless`).
+    return this.G.crew?.decorate(out) ?? out;
   }
 
   /** The entry with `key`, now (or null). */
@@ -165,6 +167,7 @@ export class Roster {
       const p = G.life?.period(e.key.slice(7));
       if (p?.doing) return p.doing;
     }
+    if (e.bodiless) return e.doing ?? 'off watch';
     if (!m) return 'coming aboard';
     if (m.route && !(m.once && m.arrived)) return m.float ? 'on the move, hand over hand' : 'walking';
     const pose = POSE[m.pose] ?? 'standing by';

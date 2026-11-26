@@ -1,0 +1,15 @@
+{
+  "id": "gardener",
+  "name": "Able Hand Petrov",
+  "dept": "crew",
+  "job": "Gardener",
+  "placeholder": "A keeper of a room you buy (content/rooms/bought/, design/COMMAND.md phase 6): the name, the rank and the casting are working placeholders for the story pass.",
+  "cast": {
+    "voiceId": null,
+    "design": "A soft-spoken man in his twenties with a slight Eastern European accent.",
+    "gender": "male",
+    "language": "en-GB",
+    "style": "Shy, warm, happiest talking about plants.",
+    "sample": "Mind the tomatoes. They're the only ones in a hundred light years."
+  }
+}

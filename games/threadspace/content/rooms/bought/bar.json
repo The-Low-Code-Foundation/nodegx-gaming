@@ -1,0 +1,32 @@
+{
+  "kind": "bar",
+  "job": "The crew's bar: two drinks a hand a night, cards, and somewhere to be loud off watch.",
+  "trade": null,
+  "voice": "Steward",
+  "buy": { "name": "Crew bar", "cost": 500, "use": "mess", "offers": "bar", "blurb": "Fun and company, and the day's strain off. Open from 1700 till one in the morning." },
+  "keeper": {
+    "who": "steward", "body": 5, "dept": "crew",
+    "spots": {
+      "bar": { "at": [0.6, 0.6], "yaw": 3.1416, "pose": "workTable" },
+      "floor": { "at": [-2.4, 5.2], "yaw": 0, "pose": "lookAround" }
+    }
+  },
+  "day": [
+    { "id": "stocking", "hours": ["14:00", "17:00"], "doing": "Shut; the steward stocking up.", "keeper": "bar", "hands": null, "show": [], "say": ["We open at five. Come back at five."], "tasks": [] },
+    { "id": "open", "hours": ["17:00", "21:00"], "doing": "Open: the watch off, the cards out.", "keeper": "bar", "hands": { "n": [4, 8], "poses": ["chat", "eat", "chat"], "depts": ["crew", "flight", "engineering"] }, "show": [], "say": ["What are you having? Two a night, that's the rule.", "Keep it down at the card table, they can hear you on the bridge."], "tasks": ["drink"] },
+    { "id": "late", "hours": ["21:00", "01:00"], "doing": "Late: the middle watch's last drink before they go on.", "keeper": "floor", "hands": { "n": [2, 6], "poses": ["chat", "eat"], "depts": ["crew", "engineering", "flight"] }, "show": [], "say": ["Last orders at half twelve. You're on the middle watch, you."], "tasks": ["drink"] },
+    { "id": "shut", "hours": ["01:00", "14:00"], "doing": "Shut.", "keeper": null, "hands": null, "show": [], "say": [], "tasks": [] }
+  ],
+  "periods": [
+    { "id": "secured", "doing": "Secured for general quarters: the bottles locked away.", "keeper": null, "hands": null, "show": [], "say": [], "tasks": [] },
+    { "id": "stood-down", "doing": "Open after the action: one on the house.", "keeper": "bar", "hands": { "n": [4, 8], "poses": ["chat"], "depts": ["crew", "flight", "engineering"] }, "show": [], "say": ["One on the house, for everyone who was at their station."], "tasks": ["drink"] }
+  ],
+  "tasks": {
+    "drink": { "label": "Have a drink with the crew", "doing": "Having a drink", "at": [2.2, 4.4], "r": 1.5, "secs": 15, "trade": "all", "gives": { "fun": 30, "company": 35, "stress": 14 }, "done": "You have a drink and a laugh with whoever's at the table.", "says": "Same again tomorrow, then." }
+  },
+  "events": {
+    "stations": { "period": "secured", "say": "General quarters! Drinks down, out you go!", "clear": true },
+    "stand-down": { "period": "stood-down", "mins": 90, "say": "They've stood down. Bar's open, one on the house." },
+    "fire-here": { "period": "secured", "say": "Fire in the bar! Out!", "clear": true }
+  }
+}
