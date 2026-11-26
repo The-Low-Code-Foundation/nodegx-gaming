@@ -51,6 +51,10 @@
 //   its `to` names audiences and channels the announcer knows, its slots are the ship's or listed, its `priority` is
 //   1 to 5; every call the code makes (`emit('call', { id: '…' })` in src/) has a file, and a file no code calls is
 //   reported; the `nets` name rooms; the condition-one call has the warning's seconds among its values;
+// - the missions (content/missions/, the carrier's): the index lists exactly the files there and its costs; each
+//   mission's things, objectives, events and burn (src/core/missions.mjs `checkMission`); nothing but her yard within
+//   1.5 km of her; no raid in the opening; every mission reached from the opening; and each one played through
+//   headless (`playThrough`), finishing with nothing failed;
 // - the glossary (content/glossary.json): no spoken line (the career, the pipes, the calls) says a word in `avoid`;
 // - how much is recorded: the lines without a clip are reported (they are shown, not spoken).
 //
@@ -72,6 +76,7 @@ import { NEED_IDS, MOODLETS } from '../src/core/crew/needs.mjs';
 import { TRAITS } from '../src/core/crew/traits.mjs';
 import { BOUGHT as BOUGHT_OFFERS, ALL as OFFERS } from '../src/core/crew/offers.mjs';
 import { CrewSim } from '../src/core/crew/sim.mjs';
+import { MISSIONS, checkMission, playThrough } from '../src/core/missions.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url)).replace(/\/$/, '');
 
@@ -689,6 +694,44 @@ export async function check({ root = ROOT, ship = 'carrier' } = {}) {
     }
   }
 
+  // ---- the missions (content/missions/) ----
+  // design/COMMAND.md phase 7, src/core/missions.mjs. The carrier's: the index lists exactly the files there and its
+  // costs; each mission's things, objectives, events and burn name what the code knows and each other; nothing but the
+  // yard she starts at is within 1.5 km of her; the first one (the opening) brings no raid; and each one is played
+  // through headless, doing what it asks (`playThrough`), and must finish with nothing failed.
+  if (ship === 'carrier' && L.drum) {
+    if (!existsSync(path(`${MISSIONS}/index.json`))) problems.push(`${MISSIONS}/index.json is missing`);
+    else {
+      const MI = json(`${MISSIONS}/index.json`), ids = MI.order ?? [];
+      const files = readdirSync(path(MISSIONS)).filter((f) => f.endsWith('.json') && f !== 'index.json').map((f) => f.slice(0, -5));
+      for (const f of files) if (!ids.includes(f)) problems.push(`${MISSIONS}/${f}.json is not in its index.json`);
+      const C = MI.costs ?? {};
+      if (!(C.repair >= 0 && C.repairMin >= 0 && C.fighter > 0 && C.cutter > 0) || !C.ammo) problems.push(`${MISSIONS}/index.json: costs want repair, repairMin, ammo, fighter and cutter`);
+      for (const k of ['torpedo', 'broadside', 'slug', 'pdc', 'flak', 'shell']) if (!(C.ammo?.[k] >= 0)) problems.push(`${MISSIONS}/index.json: costs.ammo.${k}`);
+      let reached = 0;
+      for (const [i, id] of ids.entries()) {
+        const at = `${MISSIONS}/${id}.json`;
+        if (!existsSync(path(at))) { problems.push(`${at} is missing (its index.json lists it)`); continue; }
+        const M = json(at);
+        if (M.id !== id) problems.push(`${at}: its id is "${M.id}"`);
+        const bad = checkMission(M, at, ids);
+        problems.push(...bad);
+        if (bad.length) continue;
+        for (const T of M.things ?? []) if (!T.dock && Math.hypot(...T.at) < 1500) problems.push(`${at}: ${T.id} is ${Math.round(Math.hypot(...T.at))} m from the carrier (1.5 km at least: she arrives there)`);
+        if (i === 0 && (M.events ?? []).some((E) => E.do === 'raid')) problems.push(`${at}: the opening brings a raid (the first mission is the gentle one)`);
+        const P = playThrough(M);
+        problems.push(...P.problems);
+        if (!P.problems.length) reached++;
+        notes.push(`mission ${id}: played through in ${Math.round(P.t / 60)} min of mission time, ${P.got} resources${P.survivors ? `, ${P.survivors} rescued` : ''}`);
+      }
+      // Every mission is reached from the opening by its burns.
+      const seen = new Set();
+      for (let id = ids[0]; id && !seen.has(id) && existsSync(path(`${MISSIONS}/${id}.json`)); id = json(`${MISSIONS}/${id}.json`).burn?.to) seen.add(id);
+      for (const id of ids) if (!seen.has(id)) problems.push(`${MISSIONS}: "${id}" is never reached from the opening's burns`);
+      counts.missions = reached;
+    }
+  }
+
   // ---- the announcements ----
   let calls = new Map();
   if (!existsSync(path(`${CALLS}/index.json`))) problems.push(`${CALLS}/index.json is missing`);
@@ -810,7 +853,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const ship = process.argv.slice(2).find((a) => !a.startsWith('--')) ?? 'carrier';
   const { problems, notes, counts } = await check({ ship });
   if (!quiet) {
-    console.log(`Checked ships/${ship}: ${counts.rooms} rooms, ${counts.berths ? `${counts.berths} berths, ` : ''}${counts.steps} career steps${counts.careers ? ` (and the player's career: ${counts.careerSteps} steps across ships)` : ''}, ${counts.people} people, ${counts.trades ? `${counts.trades} trades, ` : ''}${counts.life ? `${counts.life} rooms brought to life, ` : ''}${counts.bought ? `${counts.bought} rooms to buy, ` : ''}${counts.crew ? `a crew of ${counts.crew} (the sim run three days), ` : ''}${counts.calls ?? 0} announcements, ${counts.clips ?? 0} recorded clips.`);
+    console.log(`Checked ships/${ship}: ${counts.rooms} rooms, ${counts.berths ? `${counts.berths} berths, ` : ''}${counts.steps} career steps${counts.careers ? ` (and the player's career: ${counts.careerSteps} steps across ships)` : ''}, ${counts.people} people, ${counts.trades ? `${counts.trades} trades, ` : ''}${counts.life ? `${counts.life} rooms brought to life, ` : ''}${counts.bought ? `${counts.bought} rooms to buy, ` : ''}${counts.crew ? `a crew of ${counts.crew} (the sim run three days), ` : ''}${counts.missions ? `${counts.missions} missions played through, ` : ''}${counts.calls ?? 0} announcements, ${counts.clips ?? 0} recorded clips.`);
     for (const n of notes) console.log(`  note: ${n}`);
   }
   if (problems.length) {

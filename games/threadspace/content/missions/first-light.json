@@ -1,0 +1,30 @@
+{
+  "id": "first-light",
+  "name": "First light",
+  "place": "Off Tarn Yard",
+  "brief": "She is clear of the yard's moorings with a new crew and an empty magazine of experience. Before the long burn out, learn how she is run: three views over one ship. The ship view opens her up deck by deck with every one of her people in it; the space map is the patch of space round her and every ship she has launched; and you can go into any of her crew and do what they are doing. Tab goes round the three. The yard has left a cargo pod adrift, and the survey office wants a look at an ice rock off the bow before she goes.",
+  "dock": true,
+  "things": [
+    { "id": "yard", "kind": "station", "name": "Tarn Yard", "at": [-900, -80, -1300], "dock": true },
+    { "id": "ice", "kind": "rock", "name": "Ice rock", "at": [3800, 300, -7200], "size": 140 },
+    { "id": "pod", "kind": "crates", "name": "Cargo pod", "at": [-4200, -250, -4800], "value": 300, "take": "any", "secs": 12 },
+    { "id": "shoal", "kind": "rocks", "name": "The shoal", "at": [9000, -600, -13000], "radius": 1600, "count": 14 }
+  ],
+  "objectives": [
+    { "id": "into", "kind": "possess", "text": "Go into one of her crew: in the ship view, click someone (or pick them from the list), then Go into them." },
+    { "id": "crew", "kind": "view", "view": "crew", "after": ["into"], "text": "Tab back to the ship view and open the crew panel (C): what her people need, and where she is short." },
+    { "id": "map", "kind": "view", "view": "space", "after": ["crew"], "text": "Tab on to the space map: the patch of space round her. P runs time; it opens paused." },
+    { "id": "survey", "kind": "scan", "thing": "ice", "reach": 2000, "secs": 20, "after": ["map"], "reward": 150, "text": "Survey the ice rock: pick Red flight (2) and right-click the rock. Twenty seconds within 2 km of it." },
+    { "id": "pod", "kind": "salvage", "things": ["pod"], "after": ["map"], "text": "Salvage the cargo pod: right-click it with a flight picked, hold alongside, and bring it home (R recovers)." }
+  ],
+  "events": [
+    { "after": "map", "do": "say", "text": "CIC: the map is yours. Ours are green, contacts red; every move is drawn as she will fly it: the burn, the turn over, the brake." },
+    { "after": "survey", "do": "say", "text": "Survey office: thank you. Mostly water ice, some nickel. Logged for the yard." }
+  ],
+  "burn": {
+    "to": "the-breakers",
+    "days": 3,
+    "text": "Three days on the drive to the Breakers, a field of wrecks where the old ore haulers were cut up. Nobody goes there without a reason.",
+    "recruits": { "come": 3, "from": "the yard's last draft, flown across before she lit her drive", "cost": 120 }
+  }
+}

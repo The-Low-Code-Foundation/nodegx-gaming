@@ -1,0 +1,404 @@
+// Missions in patches of space (design/COMMAND.md phase 7), as data and as rules, with no three.js and no DOM, so
+// tools/check.mjs plays every mission headless. The game's side (what is drawn, the map, the cards, the raids, the
+// burn between missions) is src/carrier/missions.mjs.
+//
+// A mission is a file, content/missions/<id>.json, listed in content/missions/index.json (`order`, the first is the
+// opening). It holds:
+//
+//   name, place, brief      what the patch of space is, and the briefing card's words
+//   dock                    true: the station she leaves at the start is here (main.mjs's `dock`, already built)
+//   things                  what is in it: { id, kind, name, at: [x, y, z] metres from the carrier on arrival (her nose
+//                           is -z, starboard +x, up +y), and by kind: `size` (a rock), `radius` and `count` (a field
+//                           of rocks), `value` (resources when it is brought home), `take` ('any', 'fighter' or
+//                           'cutter': what can take it aboard), `secs` (seconds alongside to take it), `reach` (metres:
+//                           how close is alongside), `survivors` (people in it, who come aboard as recruits),
+//                           `path` [to] and `speed` (m/s: a ship under way to `to` once started), `hull`, `hidden`
+//                           (not there until an event reveals it) }
+//   objectives              in order: { id, kind, text, after: [objective ids], optional, reward, and by kind:
+//                             possess                                 go into someone (the person view)
+//                             view: 'cutaway' | 'space' | 'crew'      open the ship view, the space map, the crew panel
+//                             order: a move ('launch', 'move'…) or 'any'   give an order on the map
+//                             scan: thing, reach, secs, by            one of ours within `reach` of it for `secs`
+//                             salvage: things, need                   `need` of `things` brought home
+//                             rescue: thing                           its survivors brought home
+//                             escort: thing, guard, threat, dps       it gets to the end of its path with hull left;
+//                                                                     foes within `threat` hurt it at `dps`, a third as
+//                                                                     much while one of ours is within `guard` of it
+//                             raid: event                             the raid that event brings is seen off }
+//   events                  what comes in and when: { at: seconds | after: objective id (and `delay`), do, and by do:
+//                             raid: id, from, escorts                 a raider seen coming from far out (phase 1)
+//                             say: text                               a line on the screen (the CIC, the captain)
+//                             reveal: thing                           a hidden thing turns up
+//                             start: thing                            a ship sets off along her path }
+//   burn                    the long burn out: { to (the next mission's id, or null: the last), days, text,
+//                           recruits: { come, from, cost } (volunteers who join, so many resources each; the rescued
+//                           come free) }
+//
+// `Mission` runs the rules over a world the host describes each step (`world`, below) and keeps its state in plain
+// JSON (`s`, kept in the voyage by the game). It hands back what the host must do (`acts`): fire a raid, say a line,
+// show a thing, credit resources.
+
+export const MISSIONS = 'content/missions';
+
+/** The kinds of thing a patch of space holds, and what each can be. */
+export const KINDS = {
+  rock: { scan: true },
+  rocks: { scan: true },
+  derelict: { scan: true, take: true },
+  wreck: { scan: true, take: true },
+  crates: { take: true },
+  station: { scan: true },
+  hauler: { scan: true, ship: true },
+  lifeboat: { take: true, ship: true },
+  beacon: { scan: true }
+};
+export const OBJECTIVES = ['possess', 'view', 'order', 'scan', 'salvage', 'rescue', 'escort', 'raid'];
+export const DOES = ['raid', 'say', 'reveal', 'start'];
+export const VIEWS = ['cutaway', 'space', 'crew'];
+export const TAKERS = ['any', 'fighter', 'cutter'];
+export const SIDES = ['port', 'starboard', 'above', 'below'];
+/** How much each kind of craft can carry home at once (salvage and survivors are loads). */
+export const HOLDS = { fighter: 1, cutter: 3 };
+/** Alongside: within `reach` (metres, the thing's own or this) and slower than `STILL` (m/s) against it. */
+export const REACH = 300;
+export const STILL = 25;
+
+const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+const v3 = (a) => ({ x: a[0], y: a[1], z: a[2] });
+
+/** The missions: { index, byId: Map }. `read(path)` reads a JSON file (fetchJson in the browser). */
+export async function loadMissions(read, dir = MISSIONS) {
+  const index = await read(`${dir}/index.json`);
+  const all = await Promise.all(index.order.map((id) => read(`${dir}/${id}.json`)));
+  return { index, byId: new Map(all.map((M) => [M.id, M])) };
+}
+
+/** A fresh mission state for mission `M`. */
+export function freshState(M) {
+  const things = {};
+  for (const T of M.things ?? []) things[T.id] = { gone: false, hull: T.hull ?? 100, shown: !T.hidden, t0: null, k: 0, credited: false };
+  return { v: 1, id: M.id, t: 0, done: {}, failed: {}, prog: {}, work: {}, things, carry: {}, fired: {}, raids: {}, got: 0, survivors: 0, said: [] };
+}
+
+export class Mission {
+  /** `M` the mission's file; `s` its saved state (or null: from the start). */
+  constructor(M, s = null) {
+    this.M = M;
+    this.s = s?.v === 1 && s.id === M.id ? s : freshState(M);
+    this.byThing = new Map((M.things ?? []).map((T) => [T.id, T]));
+    this.byObj = new Map((M.objectives ?? []).map((O) => [O.id, O]));
+    // Things added to the file since the save was made are there from the start.
+    for (const T of M.things ?? []) this.s.things[T.id] ??= { gone: false, hull: T.hull ?? 100, shown: !T.hidden, t0: null, k: 0, credited: false };
+  }
+
+  thing(id) {
+    return this.byThing.get(id) ?? null;
+  }
+
+  /** Where thing `id` is now: its place, or along its path once started ({ x, y, z }). */
+  posOf(id) {
+    const T = this.byThing.get(id), st = this.s.things[id];
+    if (!T) return null;
+    const a = v3(T.at);
+    if (!T.path || !st) return a;
+    const b = v3(T.path), k = st.k ?? 0;
+    return { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, z: a.z + (b.z - a.z) * k };
+  }
+
+  /** Its velocity (m/s), { x, y, z }: zero unless it is under way. */
+  velOf(id) {
+    const T = this.byThing.get(id), st = this.s.things[id];
+    if (!T?.path || st?.t0 == null || st.k >= 1 || st.hull <= 0) return { x: 0, y: 0, z: 0 };
+    const a = v3(T.at), b = v3(T.path), L = dist(a, b) || 1, sp = T.speed ?? 20;
+    return { x: ((b.x - a.x) / L) * sp, y: ((b.y - a.y) / L) * sp, z: ((b.z - a.z) / L) * sp };
+  }
+
+  /** Whether thing `id` is there to be seen (not taken, not hidden, not sunk). */
+  here(id) {
+    const st = this.s.things[id];
+    return !!st && st.shown && !st.gone;
+  }
+
+  /** Objective `O` is open: everything it comes after is done (or failed), and it is not yet done or failed. */
+  open(O) {
+    const s = this.s;
+    if (s.done[O.id] || s.failed[O.id]) return false;
+    return (O.after ?? []).every((a) => s.done[a] || s.failed[a]);
+  }
+
+  /** The objectives as the card shows them: { O, state: 'done' | 'failed' | 'open' | 'later', prog (0–1 or null) }. */
+  list() {
+    return (this.M.objectives ?? []).map((O) => {
+      const s = this.s, state = s.done[O.id] ? 'done' : s.failed[O.id] ? 'failed' : this.open(O) ? 'open' : 'later';
+      return { O, state, prog: this.progress(O), text: this.textOf(O) };
+    });
+  }
+
+  progress(O) {
+    const s = this.s;
+    if (O.kind === 'scan') return Math.min(1, (s.prog[O.id] ?? 0) / (O.secs ?? 20));
+    if (O.kind === 'salvage') return Math.min(1, O.things.filter((id) => s.things[id]?.credited).length / (O.need ?? O.things.length));
+    if (O.kind === 'escort') return s.things[O.thing]?.k ?? 0;
+    return null;
+  }
+
+  textOf(O) {
+    const s = this.s;
+    if (O.kind === 'salvage') return `${O.text} (${O.things.filter((id) => s.things[id]?.credited).length} of ${O.need ?? O.things.length})`;
+    if (O.kind === 'escort') {
+      const st = s.things[O.thing];
+      return `${O.text} (hull ${Math.max(0, Math.round(st?.hull ?? 0))}%)`;
+    }
+    return O.text;
+  }
+
+  /** Every objective that must be done is done or failed, and no raid of this mission's is on. */
+  get complete() {
+    const s = this.s;
+    return (this.M.objectives ?? []).every((O) => O.optional || s.done[O.id] || s.failed[O.id]) && !Object.values(s.raids).some((r) => !r.over);
+  }
+
+  /** What can take thing `T` aboard: kind `k` of craft. */
+  takes(T, k) {
+    const by = T.take ?? 'any';
+    return by === 'any' ? k === 'fighter' || k === 'cutter' : by === k;
+  }
+
+  /** Whether thing `id` is one an open objective wants taken (a salvage or a rescue), or is worth something. */
+  wanted(id) {
+    const T = this.byThing.get(id);
+    if (!T || !KINDS[T.kind]?.take || !T.take || !this.here(id)) return false;
+    return T.value > 0 || T.survivors > 0 || (this.M.objectives ?? []).some((O) => this.open(O) && ((O.kind === 'salvage' && O.things.includes(id)) || (O.kind === 'rescue' && O.thing === id)));
+  }
+
+  /** One step of `dt` seconds over `world`:
+   *    ours()      our ships: [{ id, kind ('carrier' | 'fighter' | 'cutter'), p, v, out (in space), parked (aboard,
+   *                on her pad or cradle), lost }]
+   *    foes()      the enemy: [{ kind ('raider' | 'bandit'), p }]
+   *    raidOn      a raid is on (seen coming or in reach)
+   *    views       a Set of the views opened ('cutaway', 'space', 'crew')
+   *    possessed   you have gone into someone
+   *    ordered     a Set of the moves ordered on the map
+   *  Returns what the host must do: [{ do: 'raid' | 'say' | 'reveal' | 'start' | 'credit' | 'done' | 'failed' |
+   *  'taken' | 'lost', … }]. */
+  step(dt, world) {
+    const s = this.s, M = this.M, acts = [];
+    s.t += dt;
+    const ours = world.ours(), foes = world.foes();
+    // What comes in and when. A raid waits while another is on: one raider at a time.
+    (M.events ?? []).forEach((E, i) => {
+      if (s.fired[i] != null) return;
+      if (E.at != null && s.t < E.at) return;
+      if (E.after) {
+        const t = s.done[E.after] ?? s.failed[E.after];
+        if (t == null || s.t < t + (E.delay ?? 0)) return;
+      }
+      if (E.do === 'raid' && (world.raidOn || Object.values(s.raids).some((r) => !r.over))) return;
+      s.fired[i] = s.t;
+      if (E.do === 'raid') s.raids[E.id] = { t: s.t, over: false, seen: false };
+      if (E.do === 'reveal' && s.things[E.thing]) s.things[E.thing].shown = true;
+      if (E.do === 'start' && s.things[E.thing]) s.things[E.thing].t0 = s.t;
+      if (E.do === 'say' && !s.said.includes(i)) s.said.push(i);
+      acts.push({ ...E, i });
+    });
+    // A raid that came is over once the host says no raid is on (a moment after it was fired, so it has begun).
+    for (const r of Object.values(s.raids)) {
+      if (r.over) continue;
+      if (world.raidOn) r.seen = true;
+      else if (r.seen || s.t - r.t > 30) r.over = s.t;
+    }
+    // Ships under way, and the harm foes near them do.
+    for (const T of M.things ?? []) {
+      const st = s.things[T.id];
+      if (!T.path || st.t0 == null || st.hull <= 0 || st.k >= 1) continue;
+      const L = dist(v3(T.at), v3(T.path)) || 1;
+      st.k = Math.min(1, st.k + ((T.speed ?? 20) * dt) / L);
+      const O = (M.objectives ?? []).find((o) => o.kind === 'escort' && o.thing === T.id);
+      if (!O) continue;
+      const p = this.posOf(T.id);
+      const near = foes.filter((f) => dist(f.p, p) < (O.threat ?? 5000)).reduce((a, f) => a + (f.kind === 'raider' ? 1 : 0.5), 0);
+      if (!near) continue;
+      const guarded = ours.some((u) => (u.out || u.kind === 'carrier') && dist(u.p, p) < (O.guard ?? 4000));
+      st.hull -= (O.dps ?? 5) * near * (guarded ? 1 / 3 : 1) * dt;
+      if (st.hull <= 0) acts.push({ do: 'sunk', thing: T.id });
+    }
+    // Taking things aboard: one of ours that can, alongside and still against it, with room in her hold.
+    for (const T of M.things ?? []) {
+      if (!T.take || !this.here(T.id) || !this.wanted(T.id)) continue;
+      const p = this.posOf(T.id), v = this.velOf(T.id), reach = T.reach ?? REACH;
+      let by = null;
+      for (const u of ours) {
+        if (!u.out || !this.takes(T, u.kind)) continue;
+        if ((s.carry[u.id]?.length ?? 0) >= (HOLDS[u.kind] ?? 1)) continue;
+        if (dist(u.p, p) > reach || dist(u.v, v) > STILL) continue;
+        by = u;
+        break;
+      }
+      if (!by) continue;
+      s.work[T.id] = (s.work[T.id] ?? 0) + dt;
+      if (s.work[T.id] < (T.secs ?? 15)) continue;
+      s.things[T.id].gone = true;
+      (s.carry[by.id] ??= []).push(T.id);
+      acts.push({ do: 'taken', thing: T.id, by: by.id });
+    }
+    // Loads home: a craft back aboard (on her pad or cradle) hands hers over; one lost loses them.
+    for (const [id, load] of Object.entries(s.carry)) {
+      const u = ours.find((x) => x.id === id);
+      if (!u || !load.length) continue;
+      if (u.lost) {
+        for (const t of load) acts.push({ do: 'lost', thing: t, by: id });
+        s.carry[id] = [];
+        continue;
+      }
+      if (!u.parked) continue;
+      for (const t of load) {
+        const T = this.byThing.get(t);
+        s.things[t].credited = true;
+        if (T.value) acts.push({ do: 'credit', n: T.value, why: `${T.name} brought aboard` }), (s.got += T.value);
+        if (T.survivors) (s.survivors += T.survivors), acts.push({ do: 'survivors', n: T.survivors, thing: t });
+        acts.push({ do: 'home', thing: t, by: id });
+      }
+      s.carry[id] = [];
+    }
+    // The objectives.
+    for (const O of M.objectives ?? []) {
+      if (!this.open(O)) continue;
+      let ok = false, bad = false;
+      if (O.kind === 'possess') ok = !!world.possessed;
+      else if (O.kind === 'view') ok = world.views?.has(O.view);
+      else if (O.kind === 'order') ok = O.order === 'any' ? world.ordered?.size > 0 : world.ordered?.has(O.order);
+      else if (O.kind === 'scan') {
+        const p = this.posOf(O.thing), by = O.by ?? 'any';
+        const near = this.here(O.thing) && ours.some((u) => (u.out || u.kind === 'carrier') && (by === 'any' || by === u.kind) && dist(u.p, p) < (O.reach ?? 2000));
+        if (near) s.prog[O.id] = (s.prog[O.id] ?? 0) + dt;
+        ok = (s.prog[O.id] ?? 0) >= (O.secs ?? 20);
+      } else if (O.kind === 'salvage') ok = O.things.filter((id) => s.things[id]?.credited).length >= (O.need ?? O.things.length);
+      else if (O.kind === 'rescue') ok = !!s.things[O.thing]?.credited;
+      else if (O.kind === 'escort') {
+        const st = s.things[O.thing];
+        ok = st?.k >= 1 && st.hull > 0;
+        bad = st?.hull <= 0;
+      } else if (O.kind === 'raid') {
+        const i = (M.events ?? []).findIndex((E) => E.do === 'raid' && E.id === O.event);
+        ok = s.fired[i] != null && !!s.raids[O.event]?.over;
+      }
+      if (ok) {
+        s.done[O.id] = s.t;
+        acts.push({ do: 'done', O });
+        if (O.reward) acts.push({ do: 'credit', n: O.reward, why: O.text }), (s.got += O.reward);
+      } else if (bad) {
+        s.failed[O.id] = s.t;
+        acts.push({ do: 'failed', O });
+      }
+    }
+    return acts;
+  }
+}
+
+/** The problems with mission file `M` (`at` names it in each line): its things, objectives, events and burn against
+ *  what the code knows, and `ids` (every mission's id, for `burn.to`). */
+export function checkMission(M, at, ids) {
+  const out = [], things = new Set(), objs = new Set(), raids = new Set();
+  const num3 = (a) => Array.isArray(a) && a.length === 3 && a.every(Number.isFinite);
+  if (!M.id || !M.name || !M.brief) out.push(`${at}: wants id, name and brief`);
+  for (const [i, T] of (M.things ?? []).entries()) {
+    const w = `${at} things[${i}] (${T.id})`;
+    if (!T.id || things.has(T.id)) out.push(`${w}: no id, or one used twice`);
+    things.add(T.id);
+    const K = KINDS[T.kind];
+    if (!K) out.push(`${w}: kind "${T.kind}" is not one of ${Object.keys(KINDS).join(', ')}`);
+    if (!T.name) out.push(`${w}: no name`);
+    if (!num3(T.at)) out.push(`${w}: at wants [x, y, z] in metres`);
+    else if (Math.hypot(...T.at) > 60000) out.push(`${w}: ${Math.round(Math.hypot(...T.at) / 1000)} km out (60 km at most: the map and the fleet's plans)`);
+    if (T.take && !TAKERS.includes(T.take)) out.push(`${w}: take "${T.take}" (${TAKERS.join(', ')})`);
+    if (T.take && K && !K.take) out.push(`${w}: a ${T.kind} cannot be taken aboard`);
+    if (T.path && (!num3(T.path) || !(T.speed > 0))) out.push(`${w}: path wants [x, y, z] and a speed over 0`);
+    if (T.path && K && !K.ship) out.push(`${w}: a ${T.kind} does not move`);
+    if (T.kind === 'rocks' && !(T.radius > 0 && T.count > 0)) out.push(`${w}: a field wants radius and count`);
+  }
+  for (const [i, E] of (M.events ?? []).entries()) {
+    if (E.do === 'raid' && E.id) raids.add(E.id);
+    const w = `${at} events[${i}]`;
+    if (!DOES.includes(E.do)) out.push(`${w}: do "${E.do}" is not one of ${DOES.join(', ')}`);
+    if ((E.at == null) === (E.after == null)) out.push(`${w}: wants either at (seconds) or after (an objective)`);
+    if (E.do === 'raid' && (!E.id || (E.from && !SIDES.includes(E.from)))) out.push(`${w}: a raid wants an id, and from one of ${SIDES.join(', ')}`);
+    if ((E.do === 'reveal' || E.do === 'start') && !things.has(E.thing)) out.push(`${w}: thing "${E.thing}" is not a thing here`);
+    if (E.do === 'start' && !M.things.find((T) => T.id === E.thing)?.path) out.push(`${w}: "${E.thing}" has no path to start along`);
+    if (E.do === 'say' && !E.text) out.push(`${w}: say wants text`);
+  }
+  for (const [i, O] of (M.objectives ?? []).entries()) {
+    const w = `${at} objectives[${i}] (${O.id})`;
+    if (!O.id || objs.has(O.id)) out.push(`${w}: no id, or one used twice`);
+    if (!OBJECTIVES.includes(O.kind)) out.push(`${w}: kind "${O.kind}" is not one of ${OBJECTIVES.join(', ')}`);
+    if (!O.text) out.push(`${w}: no text`);
+    for (const a of O.after ?? []) if (!objs.has(a)) out.push(`${w}: after "${a}", which is not an objective before it`);
+    objs.add(O.id);
+    if (O.kind === 'view' && !VIEWS.includes(O.view)) out.push(`${w}: view "${O.view}" (${VIEWS.join(', ')})`);
+    if (['scan', 'rescue', 'escort'].includes(O.kind) && !things.has(O.thing)) out.push(`${w}: thing "${O.thing}" is not a thing here`);
+    if (O.kind === 'scan' && things.has(O.thing) && !KINDS[M.things.find((T) => T.id === O.thing).kind]?.scan) out.push(`${w}: a ${M.things.find((T) => T.id === O.thing).kind} cannot be surveyed`);
+    if (O.kind === 'salvage') {
+      if (!O.things?.length) out.push(`${w}: salvage wants things`);
+      for (const t of O.things ?? []) if (!M.things.find((T) => T.id === t)?.take) out.push(`${w}: "${t}" is not a thing that can be taken aboard`);
+      if (O.need > (O.things?.length ?? 0)) out.push(`${w}: needs ${O.need} of ${O.things?.length ?? 0}`);
+    }
+    if (O.kind === 'rescue' && !(M.things.find((T) => T.id === O.thing)?.survivors > 0)) out.push(`${w}: "${O.thing}" has nobody aboard to rescue`);
+    if (O.kind === 'escort' && !M.things.find((T) => T.id === O.thing)?.path) out.push(`${w}: "${O.thing}" has no path`);
+    if (O.kind === 'escort' && !(M.events ?? []).some((E) => E.do === 'start' && E.thing === O.thing)) out.push(`${w}: no event starts "${O.thing}"`);
+    if (O.kind === 'raid' && !raids.has(O.event)) out.push(`${w}: event "${O.event}" is not a raid here`);
+    if (O.reward != null && !(O.reward >= 0)) out.push(`${w}: reward ${O.reward}`);
+  }
+  for (const E of M.events ?? []) if (E.after && !objs.has(E.after)) out.push(`${at}: an event comes after "${E.after}", which is not an objective`);
+  const B = M.burn;
+  if (!B || !(B.days > 0) || !B.text) out.push(`${at}: burn wants days (over 0) and text`);
+  else if (B.to != null && !ids.includes(B.to)) out.push(`${at}: burn.to "${B.to}" is not a mission`);
+  else if (B.to === M.id) out.push(`${at}: burns to itself`);
+  if (B?.recruits && !(B.recruits.come >= 0 && B.recruits.cost >= 0)) out.push(`${at}: burn.recruits wants come and cost`);
+  return out;
+}
+
+/** Plays mission `M` headless as a player who does everything it asks (tools/check.mjs): every view opened, someone
+ *  gone into, an order given; for each open objective a craft of the kind it needs flown to its thing, held there and
+ *  brought home; each raid on for a minute and then seen off. Returns { done, failed, t, got, survivors, problems }. */
+export function playThrough(M, { maxT = 3600, dt = 1 } = {}) {
+  const m = new Mission(M), problems = [];
+  const craft = { fighter: { id: 'red-1', kind: 'fighter', p: { x: 0, y: 0, z: 0 }, v: { x: 0, y: 0, z: 0 }, out: false, parked: true }, cutter: { id: 'cutter-1', kind: 'cutter', p: { x: 0, y: 0, z: 0 }, v: { x: 0, y: 0, z: 0 }, out: false, parked: true } };
+  const carrier = { id: 'carrier', kind: 'carrier', p: { x: 0, y: 0, z: 0 }, v: { x: 0, y: 0, z: 0 }, out: true };
+  let raidUntil = -1;
+  const world = {
+    ours: () => [carrier, craft.fighter, craft.cutter], foes: () => [], get raidOn() { return m.s.t < raidUntil; },
+    views: new Set(VIEWS), possessed: true, ordered: new Set(['any', 'launch', 'move', 'attack', 'escort', 'salvage'])
+  };
+  const send = (u, id) => {
+    u.p = m.posOf(id);
+    u.v = m.velOf(id);
+    u.out = true;
+    u.parked = false;
+  };
+  const home = (u) => Object.assign(u, { p: { x: 0, y: 0, z: 0 }, v: { x: 0, y: 0, z: 0 }, out: false, parked: true, target: null, scan: null });
+  while (m.s.t < maxT && !m.complete) {
+    // A craft with a load comes home (and hands it over on the next step); one whose job is gone or done comes home.
+    for (const u of Object.values(craft)) {
+      if (m.s.carry[u.id]?.length) home(u);
+      else if (u.out && (!u.target || !m.here(u.target) || (u.scan && m.s.done[u.scan]))) home(u);
+    }
+    // What to do next: each thing an open objective wants, by a craft that can take it and is free.
+    for (const O of M.objectives ?? []) {
+      if (!m.open(O)) continue;
+      const want = O.kind === 'salvage' ? O.things.filter((id) => m.here(id)) : O.kind === 'rescue' ? [O.thing].filter((id) => m.here(id)) : [];
+      for (const id of want) {
+        const u = m.takes(m.thing(id), 'fighter') ? craft.fighter : craft.cutter;
+        if (u.out || m.s.carry[u.id]?.length || Object.values(craft).some((x) => x.target === id)) continue;
+        send(u, id);
+        u.target = id;
+      }
+      if (O.kind === 'scan' && m.here(O.thing) && !craft.fighter.out && !m.s.carry[craft.fighter.id]?.length) send(craft.fighter, O.thing), (craft.fighter.target = O.thing), (craft.fighter.scan = O.id);
+      if (O.kind === 'escort') Object.assign(carrier, { p: m.posOf(O.thing) });
+    }
+    for (const a of m.step(dt, world)) {
+      if (a.do === 'raid') raidUntil = m.s.t + 60;
+      if (a.do === 'failed') problems.push(`${M.id}: "${a.O.id}" failed with nothing against it`);
+    }
+  }
+  if (!m.complete) problems.push(`${M.id}: not finished after ${maxT} s of doing what it asks (left: ${(M.objectives ?? []).filter((O) => !O.optional && !m.s.done[O.id]).map((O) => O.id).join(', ')})`);
+  return { done: Object.keys(m.s.done), failed: Object.keys(m.s.failed), t: m.s.t, got: m.s.got, survivors: m.s.survivors, problems };
+}

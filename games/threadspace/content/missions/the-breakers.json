@@ -1,0 +1,28 @@
+{
+  "id": "the-breakers",
+  "name": "The Breakers",
+  "place": "The ship-breakers' field",
+  "brief": "The Breakers: a field of hulks where the ore haulers were cut up for their metal, and then left when the work stopped. There is salvage here worth having: the stores are thin after the yard. The survey ship Meridian is drifting at the edge of it, broken in two, and nobody has said what broke her. Whatever did may still be about. Take what you can, find out what happened to her, and be ready.",
+  "things": [
+    { "id": "meridian", "kind": "derelict", "name": "The Meridian", "at": [-6500, 400, -9000] },
+    { "id": "hulk", "kind": "wreck", "name": "Ore hauler's hulk", "at": [5200, -300, -6200], "value": 900, "take": "cutter", "secs": 35, "reach": 400 },
+    { "id": "stores", "kind": "crates", "name": "Breakers' stores", "at": [2500, 200, -11500], "value": 250, "take": "any", "secs": 15 },
+    { "id": "spares", "kind": "crates", "name": "Spare parts", "at": [-9500, -400, -3200], "value": 250, "take": "any", "secs": 15 },
+    { "id": "field", "kind": "rocks", "name": "The breakers' field", "at": [0, 0, -15000], "radius": 3200, "count": 22 }
+  ],
+  "objectives": [
+    { "id": "survey", "kind": "scan", "thing": "meridian", "reach": 1500, "secs": 25, "reward": 250, "text": "Survey the Meridian: what broke her? Twenty-five seconds within 1.5 km." },
+    { "id": "salvage", "kind": "salvage", "things": ["hulk", "stores", "spares"], "need": 2, "text": "Salvage two of the three: the hulk wants a cutter, the crates a fighter will do." },
+    { "id": "raid", "kind": "raid", "event": "raid-1", "reward": 300, "text": "See off the raider when it comes." }
+  ],
+  "events": [
+    { "at": 150, "do": "raid", "id": "raid-1", "from": "port", "escorts": 2 },
+    { "after": "survey", "do": "say", "text": "CIC: the Meridian's log. She was boarded, not shot: her hull was holed from inside. Raiders work this field." }
+  ],
+  "burn": {
+    "to": "the-lantern",
+    "days": 4,
+    "text": "Four days to the Lantern's last reported place: a hauler that called for help a week ago and has not been heard since.",
+    "recruits": { "come": 4, "from": "a breakers' crew who signed on when she came by their camp", "cost": 120 }
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "id": "the-lantern",
+  "name": "The Lantern",
+  "place": "On the Lantern's track",
+  "brief": "The Lantern is a hauler, limping. Her drive is half gone and she can make thirty metres a second toward the jump buoy, no more. She put her lifeboat off when the raiders first came, with six of her crew in it, and it is still out there on its beacon. Take the lifeboat's people aboard a cutter, and see the Lantern to the buoy. The raiders will want her more than they want you.",
+  "things": [
+    { "id": "lantern", "kind": "hauler", "name": "The Lantern", "at": [-8000, 200, -6000], "path": [5000, 200, -1500], "speed": 30, "hull": 100 },
+    { "id": "boat", "kind": "lifeboat", "name": "The Lantern's lifeboat", "at": [7000, -600, -10500], "take": "cutter", "secs": 30, "survivors": 6, "reach": 350 },
+    { "id": "buoy", "kind": "beacon", "name": "Jump buoy", "at": [5000, 200, -1500] }
+  ],
+  "objectives": [
+    { "id": "rescue", "kind": "rescue", "thing": "boat", "reward": 300, "text": "Take the lifeboat's crew aboard a cutter and bring them home." },
+    { "id": "escort", "kind": "escort", "thing": "lantern", "guard": 4000, "threat": 5000, "dps": 4, "reward": 700, "text": "See the Lantern to the jump buoy: keep a flight or a cutter within 4 km of her while raiders are about." },
+    { "id": "raid", "kind": "raid", "event": "raid-1", "text": "See off the first raider." },
+    { "id": "raid2", "kind": "raid", "event": "raid-2", "after": ["rescue"], "reward": 300, "text": "See off the second." }
+  ],
+  "events": [
+    { "at": 20, "do": "start", "thing": "lantern" },
+    { "at": 20, "do": "say", "text": "Lantern: carrier, Lantern. We see you. Making for the buoy, thirty metres a second, all she has." },
+    { "at": 120, "do": "raid", "id": "raid-1", "from": "starboard", "escorts": 2 },
+    { "after": "rescue", "delay": 45, "do": "raid", "id": "raid-2", "from": "above", "escorts": 3 }
+  ],
+  "burn": {
+    "to": null,
+    "days": 3,
+    "text": "Past the buoy the charts are blank: the written missions end here. She holds where she is, and raiders come by themselves, as in free roam.",
+    "recruits": { "come": 2, "from": "the Lantern's crew, who would rather serve than wait for the next hauler", "cost": 120 }
+  }
+}
