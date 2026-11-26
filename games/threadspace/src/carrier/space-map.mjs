@@ -619,12 +619,16 @@ export class SpaceMap {
     g.stroke();
     g.lineWidth = 1;
     g.fillStyle = col;
+    // A mark's words only where they read: not on the ship's own label at the start, nor on the mark before.
+    const s0 = this.scr(P.pts[0], {}), said = s0.ok ? [{ x: s0.x, y: s0.y, r: 44 }] : [];
     for (const m of P.marks) {
       if (m.ph === 'there' || m.ph === 'jets' || m.ph === 'turn') continue;
       const s = this.scr(m.p, {});
       if (!s.ok) continue;
       g.fillRect(s.x - 2, s.y - 2, 4, 4);
+      if (said.some((o) => Math.hypot(o.x - s.x, o.y - s.y) < o.r)) continue;
       g.fillText(`${MARK[m.ph] ?? ''} ${clockOf(m.t)}`, s.x + 5, s.y + 4);
+      said.push({ x: s.x, y: s.y, r: 26 });
     }
     const e = this.scr(P.end, {});
     if (e.ok) {

@@ -27,8 +27,9 @@
 //
 // Fighting, cheaply: a craft out with its weapons not held fires bursts at a foe in its gun's reach (`GUNS`), the hits
 // rolled on this file's own seeded numbers and put on the foe through the weapons' own `foeHit`, so a raider or a bandit
-// dies the way it always does. Foes in reach of a cheap craft fire back the same way. The real fighter is the weapons'
-// own business (weapons/fighter-guns.mjs, bandits.mjs `wantsYou`).
+// dies the way it always does. Each foe fires back once a second at the nearest cheap craft in its reach (the raider's
+// turrets, laid for a ship, hit a fighter a third as often). The real fighter is the weapons' own business
+// (weapons/fighter-guns.mjs, bandits.mjs `wantsYou`).
 //
 // Nothing here runs until an order is given, so the scripted checks (tools/carrier-check.mjs) do not move.
 
@@ -38,6 +39,7 @@ import { foldWings } from '../ships.mjs';
 import { setGear } from './fighter-model.mjs';
 import { thrustersFromLayout } from './newton.mjs';
 import { goAboard } from '../core/voyage.mjs';
+import { fetchJson } from '../core/ship.mjs';
 
 export const WEAPONS = { hold: 'HOLD', tight: 'TIGHT', free: 'FREE', auto: 'AUTO' };
 export const WEAPONS_WHY = {
@@ -828,10 +830,17 @@ export class Fleet {
   }
 
   /** A cutter's crew, from her layout's stations (each names its person): to go into, across to her page. */
+  /** Someone not loaded on this page (a cutter's hand): their file, read once; null until it comes. */
+  far(id) {
+    const F = (this.farPeople ??= new Map());
+    if (!F.has(id)) F.set(id, null), fetchJson(`content/people/${id}.json`).then((f) => F.set(id, f), () => {});
+    return F.get(id);
+  }
+
   crewOf(g) {
     const SL = g.berth?.P.L;
     return (SL?.stations ?? []).filter((s) => s.person).map((s) => {
-      const p = this.people.get(s.person);
+      const p = this.people.get(s.person) ?? this.far(s.person);
       return { key: `officer:${s.person}`, name: p?.name ?? s.person, job: s.post ?? p?.job ?? 'Crew', dept: p?.dept ?? 'crew', ship: SL.id ?? 'cutter', craft: g.crafts[0].id };
     });
   }

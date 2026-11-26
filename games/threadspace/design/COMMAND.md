@@ -127,11 +127,66 @@ what each does). What this first cut leaves for later:
   your place in their task.
 - Tab between the views; one key back to the last person you were in.
 
-### 4. The space map (after 1 and 3)
+### 4. The space map (after 1 and 3) **Done, 26 November 2026**
 
 Lift `command.mjs` and `orders.mjs` onto this engine, with flip-and-burn plans drawn and timed. Orders for the
 carrier, her fighters (as flights) and her cutters. The one-world-many-ships refactor above. Time compression on the
 map. Possession from the map: click a fighter, then its pilot.
+
+Built in `src/carrier/space-map.mjs` (the map), `fleet.mjs` (the ships on it and their orders) and `flightplan.mjs`
+(the sums a move is flown and drawn by); the code map in `../CLAUDE.md` says what each does. Tab now goes
+person → ship view → space map → person. What works, checked in the browser:
+
+- The map shows the carrier, Red and Blue flights, both cutters, the raider and its bandits (and torpedoes and missiles
+  in flight), range rings and her weapons range, the raid's track, its line in and the CIC's time to weapons range.
+- Every order's plan is drawn and timed before and while it is flown: a fighter's 6 km move drawn at 41 s took 42 s;
+  the carrier's 15 km move drawn at 4:56 took 5:00 and stopped on the point.
+- Move, attack, escort, launch, recover, hold and a weapons state, for each flight and cutter; move and hold for the
+  carrier, through the crew pilot at her helm; her weapons state is fire control's. A craft on her pad given a move,
+  attack or escort launches first. Shift adds an order after the rest of the plan.
+- A flight sent against the far raid met it and, with the carrier's guns, killed the raider; recovery lands each
+  fighter in turn and shuts the bay behind them.
+- Going into a fighter's pilot from the map, on her pad (into her cockpit) or out (the real fighter takes over at the
+  cheap one's place and speed); Tab out and she flies on with her flight; Tab again and you are back in her; letting
+  go leaves her flying with her flight. Going into a cutter's crew loads her page with her out where the map had her
+  (`?out=`: place, velocity and attitude in the host's frame), in that person.
+
+What I decided, and why:
+
+- **The map opens paused**, and pauses while an order waits for its target: the planning is the game; P runs it, and
+  `,` `.` step ×¼, ×½, ×1 and then the CIC's own time compression (held at ×1 while anything is in reach).
+- **Two flights of three by bay side** (Red port, Blue starboard), because a fighter goes out and comes in only through
+  her own side's door. The cutters are a flight of one each.
+- **Points are in the world frame.** A move is to a place in space, not a place off the carrier, so ordering the carrier
+  away does not drag her ships' orders with her. An escort follows the ship escorted.
+- **Cheap means cheap**: a flight's lead flies the plan; the wingmen keep slots off her. The cheap fight rolls each
+  burst on the map's own seeded numbers, put on the raider and bandits through the weapons' own `foeHit`; each foe fires
+  back once a second at the nearest of ours (the raider's turrets hit a fighter a third as often as a ship). Landing is
+  a path in from the gate to the pad, no lane flying.
+- **The carrier is flown by a quiet "Helmsman"**: the cutter's crew pilot (pilot.mjs) at her helm, without the cutter
+  commander's calls, with a weaker drive allowed (`minMain`) and planning a stretch again when she ends up on the jets
+  far from the point (`replan`). Both are options, off by default, so the cutter's pilot is unchanged.
+- **Weapons states use fire control's words**, HOLD, TIGHT (only at what it was told to attack), FREE, and AUTO for the
+  carrier (fire control's own logic).
+- **No 3D view behind the map**: it is a canvas over the view and the 3D view is not drawn while it is up, which is what
+  makes time compression on the map cheap.
+- **One world, only as much as this phase needs**: this page's ship is built in full; the fighters you are not in and
+  the cutters out are a place, a velocity, a nose, hull, magazines and propellant (fleet.mjs). The fighter you fly is
+  swapped between the cheap and the real model.
+
+What is left:
+
+- **A crossing loses the carrier's page.** Going into a cutter's crew loads her page; the carrier's raid, her flights out
+  and their orders are not carried over (the voyage keeps only where the cutters are). The one world needs the voyage,
+  or one page, to hold every ship's cheap state.
+- The cheap craft fly in straight stretches: no height orders on the map (a move is to the plane at the point clicked),
+  no keeping clear of her hull or each other, no combat manoeuvring (they stand off a foe and shoot).
+- Cheap fighters carry missiles in their numbers but do not fire them; a cheap cutter's flares, tubes and close-in guns
+  are not used. The damage the real fighter took is not put on the cheap hull when you leave her, nor her hull on the
+  real one when you go into her.
+- A fighter landed by the map is refuelled and rearmed on a timer (25 s), not by fighter-repair.mjs's crews, and her
+  cheap hull is not mended.
+- The map has no missions, waypoints for the raid, or patches of space (phase 7).
 
 ### 5. A bigger carrier (after 4: the map says what the fleet needs)
 
