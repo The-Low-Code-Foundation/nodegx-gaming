@@ -67,6 +67,11 @@ import { PEOPLE, peopleNamed } from '../src/core/people.mjs';
 import { CALLS, AUDIENCES, CHANNELS, SHIP_SLOTS, DEPTS as NETS, callLines, expand } from '../src/core/announcer.mjs';
 import { TRADES, berthOf, fillTrade, tradeWords } from '../src/core/trade.mjs';
 import { ROOMS, PROPS, EVENTS, WORDS, hm, allPeriods, linesOf, overlaps } from '../src/core/life.mjs';
+import { BOUGHT, instantiate, sparesOf } from '../src/core/crew/bought.mjs';
+import { NEED_IDS, MOODLETS } from '../src/core/crew/needs.mjs';
+import { TRAITS } from '../src/core/crew/traits.mjs';
+import { BOUGHT as BOUGHT_OFFERS, ALL as OFFERS } from '../src/core/crew/offers.mjs';
+import { CrewSim } from '../src/core/crew/sim.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url)).replace(/\/$/, '');
 
@@ -85,6 +90,10 @@ const LEGS = ['launch', 'goto', 'hold', 'turn', 'recover', 'fight'];
 const GRADES = ['clean', 'fair', 'rough'];
 const DEPTS = ['command', 'flight', 'engineering', 'crew'];
 const POSES = ['idle', 'walk', 'sitChair', 'workTable', 'talk', 'lookAround'];
+/** What a drum room's hands may do as well as a pose (crew.mjs `ACTS`, which hands.mjs takes for a pose; crew.mjs
+ *  needs three.js, so the names are kept here too): a room you buy uses them. */
+const ACT_NAMES = ['eat', 'rest', 'chat', 'loaf', 'gym', 'bench', 'console'];
+const CREW = 'content/crew/index.json';
 // A berthed ship's room: metres clear all round her, the bay door's clear opening in front of her [long, high], and the
 // half-width of the gangway down the hangar's middle (sets/hangar.mjs `gangway`).
 const BERTH = { clear: 3, door: [44, 11], gangway: 0.8 };
@@ -485,6 +494,7 @@ export async function check({ root = ROOT, ship = 'carrier' } = {}) {
   }
 
   // ---- the rooms brought to life (content/rooms/) ----
+  let lifeRoom = (R, id, at) => problems.push(`${at}: no ${ROOMS}/index.json to check a room brought to life against`);
   if (!existsSync(path(`${ROOMS}/index.json`))) notes.push(`${ROOMS}/index.json: none (no rooms brought to life)`);
   else {
     const RI = json(`${ROOMS}/index.json`);
@@ -497,71 +507,186 @@ export async function check({ root = ROOT, ship = 'carrier' } = {}) {
     }
     const tradeIds = existsSync(path(`${TRADES}/index.json`)) ? json(`${TRADES}/index.json`).trades : [];
     const thingsAll = existsSync(path('content/things.json')) ? json('content/things.json').things : {};
+    /** One room brought to life: `R` as loaded (a room you buy: instantiated into a spare room, `bought`), checked
+     *  against the layout, the trades, the things and the glossary. */
+    lifeRoom = (R, id, at, bought = false) => {
+    if (R.id !== id) problems.push(`${at}: its id is "${R.id}"`);
+    room(at, id);
+    if (!bought && !PROPS[R.kind]) problems.push(`${at}: kind "${R.kind}" has no props (src/core/life.mjs PROPS: ${Object.keys(PROPS).join(', ')})`);
+    if (!R.job) problems.push(`${at}: no job (what it does for the ship)`);
+    if (R.trade != null && !tradeIds.includes(R.trade)) problems.push(`${at}: trade "${R.trade}" is not a trade`);
+    if (R.meals && !all.get(R.meals)?.menus) problems.push(`${at}: meals "${R.meals}" is not a room with menus`);
+    const K = R.keeper;
+    if (K) {
+      const lf = `${PEOPLE}/${K.who}.json`;
+      if (!existsSync(path(lf))) problems.push(`${at}: keeper "${K.who}" has no ${lf}`);
+      else {
+        const p = json(lf);
+        careerPeople.add(K.who);
+        for (const k of ['design', 'gender', 'language', 'style']) if (!p.cast?.[k]) problems.push(`${lf}: no ${k} in its cast`);
+      }
+      if (!(K.body >= 0 && K.body <= 5)) problems.push(`${at}: keeper.body ${K.body} (0 to 5: crew.mjs)`);
+      if (!DEPTS.includes(K.dept ?? 'crew')) problems.push(`${at}: keeper.dept "${K.dept}" is not a uniform`);
+      for (const [name, sp] of Object.entries(K.spots ?? {})) {
+        spot(`${at} keeper.spots.${name}`, id, sp.at);
+        if (sp.pose && !POSES.includes(sp.pose)) problems.push(`${at} keeper.spots.${name}: pose "${sp.pose}" (${POSES.join(', ')})`);
+      }
+    }
+    for (const [k, T] of Object.entries(R.tasks ?? {})) {
+      const w = `${at} tasks.${k}`;
+      for (const f of ['label', 'doing', 'done']) if (!T[f]) problems.push(`${w}: no ${f}`);
+      if (!(T.secs > 0)) problems.push(`${w}: secs (how long you hold to it)`);
+      spot(w, id, T.at);
+      if (T.trade !== 'all' && !tradeIds.includes(T.trade)) problems.push(`${w}: trade "${T.trade}" is neither a trade nor "all"`);
+      if (T.needs && !thingsAll[T.needs]) problems.push(`${w}: needs "${T.needs}", which is not in content/things.json`);
+      if (T.needs && !T.lacks) notes.push(`${w}: needs ${T.needs} but has no lacks line (a plain one is said)`);
+      for (const k of Object.keys(T.gives ?? {})) if (!NEED_IDS.includes(k)) problems.push(`${w}: gives "${k}", which is not a need (${NEED_IDS.join(', ')})`);
+      if (T.train != null && !(T.train > 0)) problems.push(`${w}: train ${T.train} (skill points, over 0)`);
+    }
+    for (const [m, a, b] of overlaps(R).slice(0, 1)) problems.push(`${at}: periods "${a}" and "${b}" both hold ${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`);
+    const ids = new Set();
+    for (const P of allPeriods(R)) {
+      const w = `${at} ${P.id}`;
+      if (ids.has(P.id)) problems.push(`${at}: two periods are "${P.id}"`);
+      ids.add(P.id);
+      if (R.day.includes(P) && !(P.hours?.length === 2 && P.hours.every((h) => /^\d\d:\d\d$/.test(h) && hm(h) <= 86400))) problems.push(`${w}: hours ${JSON.stringify(P.hours)} (two "hh:mm")`);
+      if (!P.doing) problems.push(`${w}: no doing (what is going on)`);
+      if (P.keeper && !K?.spots?.[P.keeper]) problems.push(`${w}: keeper "${P.keeper}" is not one of the keeper's spots`);
+      if (P.hands) {
+        if (!(P.hands.n?.length === 2 && P.hands.n[0] <= P.hands.n[1])) problems.push(`${w}: hands.n [least, most]`);
+        for (const q of [...(P.hands.poses ?? []), ...(P.hands.first ?? [])]) if (!POSES.includes(q) && !(bought && ACT_NAMES.includes(q))) problems.push(`${w}: hands pose "${q}" (${POSES.join(', ')}${bought ? `, ${ACT_NAMES.join(', ')}` : ''})`);
+        for (const d of P.hands.depts ?? []) if (!DEPTS.includes(d)) problems.push(`${w}: hands dept "${d}" is not a uniform`);
+      }
+      for (const q of P.show ?? []) if (!PROPS[R.kind]?.includes(q)) problems.push(`${w}: show "${q}" is not a ${R.kind} prop (${PROPS[R.kind]?.join(', ')})`);
+      for (const t of P.tasks ?? []) if (!R.tasks?.[t]) problems.push(`${w}: task "${t}" is not one of the room's tasks`);
+      if (P.menu && !(R.meals ? all.get(R.meals) : R)?.menus?.[P.menu]?.length) problems.push(`${w}: menu "${P.menu}" is not on the menus`);
+    }
+    for (const [k, E] of Object.entries(R.events ?? {})) {
+      if (!EVENTS.includes(k)) problems.push(`${at}: event "${k}" (${EVENTS.join(', ')})`);
+      if (!ids.has(E.period)) problems.push(`${at} events.${k}: period "${E.period}" is not one of its periods`);
+    }
+    for (const [where, t] of linesOf(R, at)) {
+      for (const [, w] of t.matchAll(/\{(\w+)\}/g)) if (!WORDS.includes(w)) problems.push(`${where}: {${w}} is not a word a room fills (${WORDS.join(', ')})`);
+      for (const a of glossary?.avoid ?? []) if (new RegExp(`\\b${a.not.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(t)) problems.push(`${where} says "${a.not}" (the glossary says "${a.say}"): ${t}`);
+    }
+    };
     let n = 0;
     for (const [id, R] of all) {
       if ((R.ship ?? 'carrier') !== ship) continue;
       n++;
-      const at = `${ROOMS}/${id}.json`;
-      if (R.id !== id) problems.push(`${at}: its id is "${R.id}"`);
-      room(at, id);
-      if (!PROPS[R.kind]) problems.push(`${at}: kind "${R.kind}" has no props (src/core/life.mjs PROPS: ${Object.keys(PROPS).join(', ')})`);
-      if (!R.job) problems.push(`${at}: no job (what it does for the ship)`);
-      if (R.trade != null && !tradeIds.includes(R.trade)) problems.push(`${at}: trade "${R.trade}" is not a trade`);
-      if (R.meals && !all.get(R.meals)?.menus) problems.push(`${at}: meals "${R.meals}" is not a room with menus`);
-      const K = R.keeper;
-      if (K) {
-        const lf = `${PEOPLE}/${K.who}.json`;
-        if (!existsSync(path(lf))) problems.push(`${at}: keeper "${K.who}" has no ${lf}`);
-        else {
-          const p = json(lf);
-          careerPeople.add(K.who);
-          for (const k of ['design', 'gender', 'language', 'style']) if (!p.cast?.[k]) problems.push(`${lf}: no ${k} in its cast`);
-        }
-        if (!(K.body >= 0 && K.body <= 5)) problems.push(`${at}: keeper.body ${K.body} (0 to 5: crew.mjs)`);
-        if (!DEPTS.includes(K.dept ?? 'crew')) problems.push(`${at}: keeper.dept "${K.dept}" is not a uniform`);
-        for (const [name, sp] of Object.entries(K.spots ?? {})) {
-          spot(`${at} keeper.spots.${name}`, id, sp.at);
-          if (sp.pose && !POSES.includes(sp.pose)) problems.push(`${at} keeper.spots.${name}: pose "${sp.pose}" (${POSES.join(', ')})`);
-        }
-      }
-      for (const [k, T] of Object.entries(R.tasks ?? {})) {
-        const w = `${at} tasks.${k}`;
-        for (const f of ['label', 'doing', 'done']) if (!T[f]) problems.push(`${w}: no ${f}`);
-        if (!(T.secs > 0)) problems.push(`${w}: secs (how long you hold to it)`);
-        spot(w, id, T.at);
-        if (T.trade !== 'all' && !tradeIds.includes(T.trade)) problems.push(`${w}: trade "${T.trade}" is neither a trade nor "all"`);
-        if (T.needs && !thingsAll[T.needs]) problems.push(`${w}: needs "${T.needs}", which is not in content/things.json`);
-        if (T.needs && !T.lacks) notes.push(`${w}: needs ${T.needs} but has no lacks line (a plain one is said)`);
-      }
-      for (const [m, a, b] of overlaps(R).slice(0, 1)) problems.push(`${at}: periods "${a}" and "${b}" both hold ${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`);
-      const ids = new Set();
-      for (const P of allPeriods(R)) {
-        const w = `${at} ${P.id}`;
-        if (ids.has(P.id)) problems.push(`${at}: two periods are "${P.id}"`);
-        ids.add(P.id);
-        if (R.day.includes(P) && !(P.hours?.length === 2 && P.hours.every((h) => /^\d\d:\d\d$/.test(h) && hm(h) <= 86400))) problems.push(`${w}: hours ${JSON.stringify(P.hours)} (two "hh:mm")`);
-        if (!P.doing) problems.push(`${w}: no doing (what is going on)`);
-        if (P.keeper && !K?.spots?.[P.keeper]) problems.push(`${w}: keeper "${P.keeper}" is not one of the keeper's spots`);
-        if (P.hands) {
-          if (!(P.hands.n?.length === 2 && P.hands.n[0] <= P.hands.n[1])) problems.push(`${w}: hands.n [least, most]`);
-          for (const q of [...(P.hands.poses ?? []), ...(P.hands.first ?? [])]) if (!POSES.includes(q)) problems.push(`${w}: hands pose "${q}" (${POSES.join(', ')})`);
-          for (const d of P.hands.depts ?? []) if (!DEPTS.includes(d)) problems.push(`${w}: hands dept "${d}" is not a uniform`);
-        }
-        for (const q of P.show ?? []) if (!PROPS[R.kind]?.includes(q)) problems.push(`${w}: show "${q}" is not a ${R.kind} prop (${PROPS[R.kind]?.join(', ')})`);
-        for (const t of P.tasks ?? []) if (!R.tasks?.[t]) problems.push(`${w}: task "${t}" is not one of the room's tasks`);
-        if (P.menu && !(R.meals ? all.get(R.meals) : R)?.menus?.[P.menu]?.length) problems.push(`${w}: menu "${P.menu}" is not on the menus`);
-      }
-      for (const [k, E] of Object.entries(R.events ?? {})) {
-        if (!EVENTS.includes(k)) problems.push(`${at}: event "${k}" (${EVENTS.join(', ')})`);
-        if (!ids.has(E.period)) problems.push(`${at} events.${k}: period "${E.period}" is not one of its periods`);
-      }
-      for (const [where, t] of linesOf(R, at)) {
-        for (const [, w] of t.matchAll(/\{(\w+)\}/g)) if (!WORDS.includes(w)) problems.push(`${where}: {${w}} is not a word a room fills (${WORDS.join(', ')})`);
-        for (const a of glossary?.avoid ?? []) if (new RegExp(`\\b${a.not.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(t)) problems.push(`${where} says "${a.not}" (the glossary says "${a.say}"): ${t}`);
-      }
+      lifeRoom(R, id, `${ROOMS}/${id}.json`);
     }
     if (!n) notes.push(`${ROOMS}: no room of ${ship}'s brought to life yet`);
     counts.life = n;
+  }
+
+  // ---- the crew as Sims (content/crew/index.json) and the rooms you buy (content/rooms/bought/) ----
+  // design/COMMAND.md phase 6, src/core/crew/. Each kind of room is checked as a room brought to life in the first
+  // spare room of each row (a forward-row room and an after-row one turn its spots differently), its offers against
+  // offers.mjs; the crew's departments against the stations and the uniforms, each named person's links, and the sim
+  // run for three ship days with a room bought and a recruit given a job, its numbers kept in range.
+  const kinds = new Map();
+  if (!(ship === 'carrier' && L.drum)) {
+    // Not her rooms or crew, but their people are named there (so their files are not reported as nobody's).
+    for (const k of existsSync(path(`${BOUGHT}/index.json`)) ? json(`${BOUGHT}/index.json`).kinds : []) if (existsSync(path(`${BOUGHT}/${k}.json`))) careerPeople.add(json(`${BOUGHT}/${k}.json`).keeper?.who);
+    for (const p of existsSync(path(CREW)) ? json(CREW).people : []) if (p.person) careerPeople.add(p.person);
+  }
+  else if (!existsSync(path(`${BOUGHT}/index.json`))) problems.push(`${BOUGHT}/index.json is missing`);
+  else {
+    const BI = json(`${BOUGHT}/index.json`);
+    const files = readdirSync(path(BOUGHT)).filter((f) => f.endsWith('.json') && f !== 'index.json').map((f) => f.slice(0, -5));
+    for (const f of files) if (!BI.kinds.includes(f)) problems.push(`${BOUGHT}/${f}.json is not in its index.json`);
+    const spares = sparesOf(L), fore = spares.find((r) => r.row !== 'aft'), aft = spares.find((r) => r.row === 'aft');
+    if (!fore || !aft) problems.push(`${BOUGHT}: the drums want a spare room in each row (have ${spares.length})`);
+    for (const k of BI.kinds) {
+      const at = `${BOUGHT}/${k}.json`;
+      if (!existsSync(path(at))) { problems.push(`${at} is missing (its index.json lists it)`); continue; }
+      const T = { ...json(at) };
+      T.kind ??= k;
+      kinds.set(k, T);
+      if (T.kind !== k) problems.push(`${at}: its kind is "${T.kind}"`);
+      const B = T.buy;
+      if (!B?.name || !B.blurb || !(B.cost > 0) || !B.use) problems.push(`${at}: buy wants name, blurb, cost (over 0) and use`);
+      if (!BOUGHT_OFFERS[B?.offers]) problems.push(`${at}: buy.offers "${B?.offers}" is not a kind in offers.mjs BOUGHT (${Object.keys(BOUGHT_OFFERS).join(', ')})`);
+      if ((T.day ?? []).some((P) => P.coach) && !T.keeper) problems.push(`${at}: a period coaches, but there is no keeper to do it`);
+      if (T.keeper?.who) careerPeople.add(T.keeper.who);
+      for (const r of [fore, aft].filter(Boolean)) lifeRoom(instantiate(T, r, ship), r.id, `${at} (in ${r.id})`, true);
+    }
+    counts.bought = kinds.size;
+  }
+  if (kinds.size && !existsSync(path(CREW))) problems.push(`${CREW} is missing`);
+  else if (kinds.size) {
+    const D = json(CREW);
+    const posts = new Set((L.stations ?? []).map((s) => s.post));
+    const secs = new Set(['red', 'white', 'blue', 'day']);
+    let counted = 0;
+    for (const [id, d] of Object.entries(D.departments ?? {})) {
+      const at = `${CREW} departments.${id}`;
+      if (!d.name || !d.skill) problems.push(`${at}: wants name and skill`);
+      if (!DEPTS.includes(d.collar)) problems.push(`${at}: collar "${d.collar}" is not a uniform (${DEPTS.join(', ')})`);
+      for (const p of d.posts ?? []) if (!posts.has(p)) problems.push(`${at}: post "${p}" is not a post on the watch bill (stations.json)`);
+      if (!(d.jobs?.length > 0)) problems.push(`${at}: no jobs (what a recruit with no post does)`);
+      for (const [s, n] of Object.entries(d.aboard ?? {})) {
+        if (!secs.has(s)) problems.push(`${at}: aboard.${s} is not a watch section (red, white, blue, day)`);
+        if (!(n >= 0)) problems.push(`${at}: aboard.${s} ${n}`);
+        counted += n;
+      }
+      if (!(d.complement > 0)) problems.push(`${at}: complement`);
+    }
+    const ids = new Set(), crafts = new Set(['red', 'blue', 'gold', 'green'].flatMap((f) => [1, 2, 3].map((n) => `${f}-${n}`)));
+    for (const [i, p] of (D.people ?? []).entries()) {
+      const at = `${CREW} people[${i}] (${p.id})`;
+      if (!p.id || ids.has(p.id)) problems.push(`${at}: no id, or one used twice`);
+      ids.add(p.id);
+      if (!p.name || !p.job || !p.history) problems.push(`${at}: wants name, job and history`);
+      if (!D.departments?.[p.dept]) problems.push(`${at}: dept "${p.dept}" is not a department`);
+      if (p.section && !secs.has(p.section) && p.section !== 'none') problems.push(`${at}: section "${p.section}" (red, white, blue, day or none)`);
+      const tr = p.traits ?? [];
+      if (tr.length !== 3) problems.push(`${at}: ${tr.length} traits (three each)`);
+      for (const t of tr) if (!TRAITS[t]) problems.push(`${at}: trait "${t}" is not in traits.mjs`);
+      for (const t of tr) if (TRAITS[t]?.opposite && tr.includes(TRAITS[t].opposite)) problems.push(`${at}: both ${t} and ${TRAITS[t].opposite}`);
+      if (p.person) {
+        if (!existsSync(path(`${PEOPLE}/${p.person}.json`))) problems.push(`${at}: person "${p.person}" has no ${PEOPLE}/${p.person}.json`);
+        careerPeople.add(p.person);
+      }
+      if (p.craft && !crafts.has(p.craft)) problems.push(`${at}: craft "${p.craft}" is not one of the map's fighters (fleet.mjs: red-1 to green-3)`);
+      if (p.post != null) {
+        const st = L.stations?.[p.post];
+        if (!st) problems.push(`${at}: post ${p.post} is not a station`);
+        else if (!(D.departments?.[p.dept]?.posts ?? []).includes(st.post)) problems.push(`${at}: post ${p.post} is "${st.post}", not a post of ${p.dept}`);
+        if (!['red', 'white', 'blue'].includes(p.section)) problems.push(`${at}: a post is stood in a watch (red, white or blue)`);
+      }
+      if (p.keeps && !kinds.has(p.keeps)) problems.push(`${at}: keeps "${p.keeps}", which is not a room you can buy`);
+      if (p.keeps && kinds.get(p.keeps)?.keeper?.who !== p.person) problems.push(`${at}: keeps ${p.keeps}, whose keeper is "${kinds.get(p.keeps)?.keeper?.who}"`);
+    }
+    for (const p of D.people ?? []) if (p.post != null && (D.people ?? []).filter((x) => x.post === p.post && x.section === p.section).length > 1) problems.push(`${CREW}: two people stand post ${p.post} in ${p.section} watch`);
+    const R = D.recruits;
+    if (!R?.ranks?.length || !R.names?.first?.length || !R.names?.last?.length || !R.from?.length || !R.pasts?.length || !(R.per > 0)) problems.push(`${CREW} recruits: wants ranks, names.first, names.last, from, pasts and per`);
+    // The sim, three days from a fresh crew: a room bought on the first, three recruits, one given a job.
+    try {
+      const sim = new CrewSim(D, { W, L, kinds, ship });
+      let t = 86400 + 8 * 3600;
+      sim.step(t);
+      const k0 = [...kinds.keys()][0], why = sim.buy(k0, sim.spares()[0].id);
+      if (why) problems.push(`crew sim: buying a ${k0}: ${why}`);
+      const got = sim.recruit();
+      const hired = sim.assign(got[0].id, got[0].suits);
+      if (typeof hired === 'string') problems.push(`crew sim: a recruit's job: ${hired}`);
+      for (let h = 0; h < 72; h += 3) sim.step((t += 3 * 3600));
+      const all = sim.needsAll();
+      for (const [k, v] of Object.entries(all)) if (!(v > 15 && v <= 100)) problems.push(`crew sim: after three days the crew's ${k} is ${Math.round(v)} (15 to 100 wanted: needs.mjs, offers.mjs)`);
+      for (const p of sim.named) {
+        const st = sim.s.people[p.id];
+        if (!st || NEED_IDS.some((k) => !(st.needs[k] >= 0 && st.needs[k] <= 100))) problems.push(`crew sim: ${p.id}'s needs are out of range`);
+        for (const m of st?.active ?? []) if (!MOODLETS[m]) problems.push(`crew sim: ${p.id} has moodlet "${m}", which needs.mjs does not have`);
+        if (st?.doing && !OFFERS.has(st.doing.offer)) problems.push(`crew sim: ${p.id} is doing "${st.doing.offer}", not an offer`);
+      }
+      const aboard = sim.aboard;
+      if (aboard !== counted + (D.people ?? []).filter((p) => !p.ship || p.ship === ship).length + 1) notes.push(`crew sim: ${aboard} aboard (counted ${counted}, named ${(D.people ?? []).length}, one hired)`);
+      counts.crew = aboard;
+    } catch (e) {
+      problems.push(`crew sim: ${e.stack ?? e}`);
+    }
   }
 
   // ---- the announcements ----
@@ -685,7 +810,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const ship = process.argv.slice(2).find((a) => !a.startsWith('--')) ?? 'carrier';
   const { problems, notes, counts } = await check({ ship });
   if (!quiet) {
-    console.log(`Checked ships/${ship}: ${counts.rooms} rooms, ${counts.berths ? `${counts.berths} berths, ` : ''}${counts.steps} career steps${counts.careers ? ` (and the player's career: ${counts.careerSteps} steps across ships)` : ''}, ${counts.people} people, ${counts.trades ? `${counts.trades} trades, ` : ''}${counts.life ? `${counts.life} rooms brought to life, ` : ''}${counts.calls ?? 0} announcements, ${counts.clips ?? 0} recorded clips.`);
+    console.log(`Checked ships/${ship}: ${counts.rooms} rooms, ${counts.berths ? `${counts.berths} berths, ` : ''}${counts.steps} career steps${counts.careers ? ` (and the player's career: ${counts.careerSteps} steps across ships)` : ''}, ${counts.people} people, ${counts.trades ? `${counts.trades} trades, ` : ''}${counts.life ? `${counts.life} rooms brought to life, ` : ''}${counts.bought ? `${counts.bought} rooms to buy, ` : ''}${counts.crew ? `a crew of ${counts.crew} (the sim run three days), ` : ''}${counts.calls ?? 0} announcements, ${counts.clips ?? 0} recorded clips.`);
     for (const n of notes) console.log(`  note: ${n}`);
   }
   if (problems.length) {
