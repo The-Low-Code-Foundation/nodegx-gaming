@@ -306,7 +306,7 @@ What is left:
 - Older paragraphs in `../CLAUDE.md` and `SHIP-DESIGN.md` still give the 314 m ship's numbers in places ("The carrier
   now" in `../CLAUDE.md` is current).
 
-### 6. The crew as Sims (after 3 and 5) [1.3, 7]
+### 6. The crew as Sims (after 3 and 5) [1.3, 7] **Done, 27 November 2026 (first cut)**
 
 Lift from the Life Sim game (`games/life-sim/src/game/`): `needs.mjs` (needs and moodlets), the free will in
 `life.mjs`, `actions.mjs` (what a thing offers), `traits.mjs`. Needs aboard: sleep, food, hygiene, company, fun,
@@ -316,6 +316,73 @@ the jobs board shows where the ship is short, and you assign them. **Rooms you b
 rooms. Build a gym (fitness, stress), a meditation room (stress), a training room (skills: gunnery, piloting, damage
 control, faster with an instructor), a chapel, a bar, a hydroponics bay (food, morale), a library. Each one is a room
 brought to life (`content/rooms/`) with its keeper, its day and its tasks, like the galley. Resources pay for them.
+
+**What was built.** The sim is `src/core/crew/` (no three.js, no DOM: `node tools/crew-sim.mjs` runs it headless, and
+`tools/check.mjs` runs it for three ship days): `needs.mjs` (the eight needs, their decay on and off watch, the
+moodlets, the emotions), `traits.mjs` (sixteen traits, three each), `offers.mjs` (what each room offers, by its use,
+its id or the kind you bought), `sim.mjs` (`CrewSim`: free will, the watch bill, room, the counted crew, recruits,
+rooms bought), `bought.mjs` (a kind of room as a room brought to life in a given spare room). The game's side is
+`src/carrier/crew-life.mjs` (the sim on the routine's clock, kept in the voyage, the rooms fitted out, names on the
+roster, your needs as the person you are in) and `crew-panel.mjs` (the crew panel and the card). The content is
+`content/crew/index.json` (departments, the named crew, the recruits' pools) and `content/rooms/bought/` (seven kinds).
+
+- **The crew**: 48 named (the 17 with person files, the cutter's three, the twelve fighter pilots, the nine who stand
+  the quartermaster's, engineer of the watch's and torpedo watch's posts in each section, and the seven keepers of the
+  rooms you can buy), each with needs, a mood, three traits, a skill and a history; 728 more counted in seven
+  departments (command, flight, engineering, weapons, supply, medical, marines) by watch section: how many, how tired,
+  how happy, how trained.
+- **Free will** is the Life Sim's (score by urge now less urge after, times how much their traits like it; one of the
+  best three, the best most often). The watch bill decides when they can choose: on watch (their section's, or day
+  work 0800 to 1700), at general quarters or flying, their needs fall at the watch's rates and they choose nothing.
+- **Room**: each room offers its needs to so many at once (`cap`). The counted crew off watch share their time out by
+  the same scores; where more want an offer than the ship has room for, each gets that share of it. So a department's
+  mood says which room the ship is short of, and the jobs board says so in words.
+- **The ship view**: C opens the crew panel (Departments, Jobs, Recruits, Rooms); a named person's card has their mood,
+  needs, moodlets, traits and history; a nameless one's, their department and section's numbers. R brings three
+  recruits aboard; on the Recruits tab you give each a department, a job (a post on the watch bill, or general duties)
+  and a section. On the Rooms tab you buy a kind into a spare room, from 1,500 resources.
+- **A room you buy** is a drum spare room fitted out: its name, use and furniture (`sets/bought-sets.mjs`, through
+  `drum.mjs`'s `C.furnish` as its segment is built, or at once with colliders if it is up), its keeper, day, tasks and
+  events (life.mjs, from `content/rooms/bought/<kind>.json` turned into that room's frame), and its offers in the sim.
+- **Going into someone** shows their needs (`#c-needs`); a drum room that offers something has a use for the best of it
+  for them now (eat, sleep, shower, work out, chat…), ten seconds held for an hour of it; a bought room's tasks carry
+  `gives` and `train` for the person you are in.
+
+**Decided on the way** (nobody to ask; each the sensible default, kept easy to change):
+
+- *Stress is shown as "Calm"*, where 100 is calm, so every bar reads full-is-good.
+- *Who is named.* The people with files, the pilots, the posts' holders and the keepers: those the player meets.
+  Anyone nameless you go into is named from then on (drawn from their group, which counts one fewer); a post's holder
+  is named for that post in that section. The same body stays the same person while you are in it.
+- *Named people with no body drawn* (the captain in free roam, the keepers of rooms not yet bought, posts' holders
+  in the sections off watch) are on the list and have a card, but can't be gone into: the card says why.
+- *A recruit given a post* names that post in that section; the nameless hand who stood it goes to general duties,
+  and the recruit is one more in the department.
+- *Kinds of room are templates* in drum terms (across, in from the back wall), instantiated for whichever spare room
+  you choose; only the first room of a kind has the named keeper.
+- *Keepers keep their room* 0800 to 1700 and through any period that `coach`es; a need at the bottom takes them off
+  it. Keeping, they get a quarter of what the room gives, and company.
+- *What a use is worth*: an hour of the offer (sleep: three hours), so a short hold matters without the person you are
+  in becoming the best-kept person aboard.
+- *Resources* start at 1,500, enough for three or four rooms; phase 7 pays them from missions.
+- *The shortages* are judged over the last day or so (a running average of want and got); the jobs board shows the
+  worst six, and what to buy for each.
+- *Nothing random but the sim's own dice*, kept in its state; no colliders unless you buy a room; so the scripted checks
+  keep their hashes (their pages start from a fresh voyage, nothing bought).
+
+**What is left**:
+
+- The sim's off-watch day is not drawn: a named person's body stays where the routine or the career puts it, and the
+  drums' hands (`hands.mjs`) are seeded on their own. Next: hands.mjs draws a room's people from the sim's shares for
+  it, and the named ones where the sim says they are.
+- The furniture for the bar, library, chapel, meditation and training rooms is plain blocks over parts; the gym uses
+  the existing gym fit. The keepers' lines are not recorded (subtitles only).
+- Training raises a group's or a person's `training`/`skill`, but nothing reads it yet: the guns, the helm and damage
+  control should (phase 7's missions are the place).
+- Recruits come only on R; phase 7 brings them between missions, and resources from salvage.
+- Health falls only slowly; hits do not injure the counted crew yet (the sick bay's TREAT is there for it).
+- The rest of the drums' spares could take more kinds (a cinema, a laundry, a barber); each is a file in
+  `content/rooms/bought/`, an entry in `offers.mjs` `BOUGHT`, and a set in `sets/bought-sets.mjs`.
 
 ### 7. Missions in patches of space (after 4)
 
