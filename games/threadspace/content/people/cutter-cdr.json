@@ -2,6 +2,7 @@
   "id": "cutter-cdr",
   "name": "Lieutenant Hart",
   "dept": "command",
+  "job": "Commander of the cutter",
   "body": "Female_Adult_12",
   "placeholder": "The name, the rank and the casting are working placeholders: the story bible settles them.",
   "cast": {

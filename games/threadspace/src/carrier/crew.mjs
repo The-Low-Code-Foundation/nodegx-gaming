@@ -290,6 +290,7 @@ export function placeCrew(C, s, k) {
     I.group.add(m.root);
     if (C.clipPlanes) m.root.traverse((o) => o.material && [o.material].flat().forEach((x) => (x.clippingPlanes = C.clipPlanes)));
     m.deck = room.deck;
+    m.spec = s; // the post they stand (roster.mjs: who they are, on a ship with no routine)
     floatIn(m, room); // a weightless room (floating.mjs)
     m.route = s.route ? s.route.map(([x, z]) => new THREE.Vector3(x, I.floorY, z)) : null;
     m.leg = 1;

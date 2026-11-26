@@ -2,6 +2,7 @@
   "id": "engineer",
   "name": "Engineer officer",
   "dept": "engineering",
+  "job": "Engineer officer",
   "cast": {
     "voiceId": "voice_wtxdmmbowidq",
     "design": "A brisk, precise woman in her mid-forties with a Singaporean English accent, quick and matter-of-fact.",

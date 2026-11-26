@@ -245,6 +245,7 @@ export class Routine {
   }
 
   man(p, you) {
+    if (p.m?.possessed) return; // you are in them (possess.mjs): their post waits until you let go
     const want = this.wanted(p);
     if (want === p.cur) return;
     if (p.cur !== undefined && p.m && this.seen(p.m.deck, p.s.at[0], p.s.at[1], you)) return;

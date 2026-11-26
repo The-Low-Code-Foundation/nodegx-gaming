@@ -2,6 +2,7 @@
   "id": "medical",
   "name": "Medical officer",
   "dept": "crew",
+  "job": "Medical officer",
   "cast": {
     "voiceId": "voice_4bwoukkohtst",
     "design": "A gentle, steady man in his late thirties with a Manila Filipino English accent, warm and reassuring.",

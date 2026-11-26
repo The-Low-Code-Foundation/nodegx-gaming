@@ -257,7 +257,7 @@ export class RoomLife {
       }, (e) => console.warn(`${K.who} could not come aboard`, e));
     }
     const m = k.m;
-    if (!m) return;
+    if (!m || m.possessed) return; // (possessed: you are in them, possess.mjs; their room waits until you let go)
     const seen = this.hands ? this.hands.roomSeen(s.I, s.R.id) : this.you?.room === s.R.id;
     // On the way out: gone once out of sight.
     if (k.out) {

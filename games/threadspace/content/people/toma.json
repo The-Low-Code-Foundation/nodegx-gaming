@@ -2,6 +2,7 @@
   "id": "toma",
   "name": "Leading Cook Toma",
   "dept": "crew",
+  "job": "Leading cook",
   "placeholder": "A trade's leading hand (content/professions/): the name, the rank and the casting are working placeholders for the story pass.",
   "cast": {
     "voiceId": null,

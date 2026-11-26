@@ -2,6 +2,7 @@
   "id": "captain",
   "name": "Captain",
   "dept": "command",
+  "job": "Captain",
   "cast": {
     "voiceId": "voice_10othgsdn3o3",
     "design": "A composed, grounded woman in her early fifties with a Nairobi Kenyan English accent, a low, warm voice, quietly certain, used to command.",

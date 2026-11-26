@@ -35,6 +35,10 @@
     <section id="c-stage">
       <canvas id="view"></canvas>
       <div id="c-labels" hidden></div>
+      <!-- The ship view (src/carrier/ship-view.mjs): the crew's dots, the list by department, and a person's card. -->
+      <div id="c-dots" hidden></div>
+      <div id="c-roster" hidden></div>
+      <div id="c-person" hidden></div>
       <canvas id="c-fhud"></canvas>
       <canvas id="c-ghud"></canvas>
       <canvas id="c-hhud"></canvas>
@@ -68,22 +72,23 @@
           <p class="sub" data-lacks="fighters">A prototype: a small warship, three or four crew on one weightless deck, with
             every station seconds away. Float from the flight deck to engineering, take the pilot's couch and fly her, man
             her turret, and open the cutaway to see what is behind every wall.</p>
-          <p class="sub" id="c-about" data-has="fighters career">A prototype: a 314 m carrier built like a warship, her crew living in two drums that spin
-            round a weightless spine for their gravity. She is home port: you serve on a cutter she carries in her hangar,
-            as the cutter's fourth and newest hand. Wake in your bunk, report to the cutter's commander, learn her stations,
-            ride a sortie, shoot under fire control's orders, qualify at the helm, and stand your watch back aboard. Or
-            roam free: ride a lift down into the drums, float along the spine, fly her on thrusters alone, and open the
-            cutaway to see what is behind every wall.</p>
+          <p class="sub" id="c-about" data-has="fighters">A prototype: a 314 m carrier built like a warship, her crew living in two drums that spin
+            round a weightless spine for their gravity. You are her command, not one of her crew. The ship view opens her
+            up deck by deck with every one of her people where they are: pick anyone, see their job, their watch and what
+            they are doing, and go into them. Take the helm as her helmsman, walk the passages as her coxswain, cross to
+            the cutter in her hangar and take its controls from its pilot. Let go, and they carry on by themselves.</p>
           <p class="sub">There are no shields and no artificial anything you could not build: armour, point defence
             cannons against torpedoes, <span id="c-arm">torpedo broadsides and railguns you fire by turning her side to the enemy</span>, heat that has to be radiated away,
             and reaction mass that runs out. At action stations the ship sets condition one: suit up before she vents.</p>
           <div class="row">
-            <button id="c-board" class="primary">Join as a new hand</button>
+            <button id="c-free" class="primary">Take command</button>
+            <!-- The deck hand's career, retired as the start (design/COMMAND.md phase 3): shown only with ?career=. -->
+            <button id="c-board" hidden>Join as a new hand</button>
             <button id="c-again" hidden>Start again</button>
-            <button id="c-free">Free roam</button>
           </div>
           <p class="back"><a href="index.html">Back to ThreadSpace</a></p>
-          <p class="keys"><b>walk</b> W A S D · <b>look</b> mouse · <b>use</b> E<span data-has="routine"> · <b>watch bill</b> B</span> · <b>cutaway</b> Tab<br />
+          <p class="keys"><b>walk</b> W A S D · <b>look</b> mouse · <b>use</b> E<span data-has="routine"> · <b>watch bill</b> B</span><br />
+            <b>The ship view</b> Tab: click anyone (or pick them from the list) for their card, <b>Go into them</b> to be them, <b>F</b> follow, <b>L</b> let go · <b>Tab</b> back to the person you are in · <b>Backspace</b> back to the last person you were in<br />
             <span data-has="drums">Outside the drums there is no weight:</span><span data-lacks="drums">Nothing has weight aboard her:</span> <b>W</b> pushes you off a hold, a wall, the deck or the deckhead where you look (a tap is a good push, held is harder, <b>Shift</b> W a big one), and holding on, <b>A D S</b> pull you along, hand over hand · <b>Space</b> takes a hold (the soft glow: one in reach, or one you look at a little further off)<span data-has="fighters"> · in the hangar you are clipped on: <b>Space</b> hauls you back in</span> · your suit's puffer is off: <b>P</b> switches it on for when you are stranded (<b>W A S D</b> puff, <b>Space</b> brakes; top it up with <b>E</b> at a cyan PUFFER GAS ring)<br />
             At the helm: <b>thrust</b> W S · <b>slide</b> A D R F · <b>turn</b> mouse · <b>roll</b> Z C · <b>flight assist</b> Space<span id="c-armclick"> · <b id="c-armkey">broadside</b> click</span><span id="c-railkey"> · <b>railgun</b> Q</span> · <b>radiators</b> G · <b>nav plot</b> N<span data-has="fighters"><br />
             In the hangar, climb into a fighter: hold <b>W</b> to launch; hold <b>W</b> to burn (<b>Shift</b> for a hard burn, if you can take the g), <b>S</b> the retro jet, the mouse aims and she turns to it with pops of her jets (<b>Space</b> hold on or off, <b>M</b> mouse as a stick); nothing stops her drift but flipping round and burning; land to refuel; hold the mouse button to fire her cannon.<br />

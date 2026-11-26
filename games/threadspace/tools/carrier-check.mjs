@@ -19,7 +19,7 @@
 //   carrier.html?at=bridge&voice=0&crew=0&dc=0&hold=1&seed=7     → run('float')
 //   carrier.html?at=bridge&voice=0&crew=0&dc=0&hold=1&seed=7     → run('brace')
 //   carrier.html?career=ship&voice=0&crew=0&dc=0&hold=1&seed=7 (start page)  → run('career')   (the carrier's own first week)
-//   carrier.html?voice=0&crew=0&dc=0&hold=1&seed=7 (start page)  → run('service')   (the player's career: three pages, see `runAll`)
+//   carrier.html?career=service&voice=0&crew=0&dc=0&hold=1&seed=7 (start page)  → run('service')   (the player's career: three pages, see `runAll`)
 //   carrier.html?ship=cutter&host=carrier&berth=berth-port&at=helm&voice=0&crew=0&dc=0&hold=1&seed=7   → run('berth')
 //   carrier.html?ship=cutter&host=carrier&berth=berth-port&at=helm&voice=0&crew=0&dc=0&hold=1&seed=7   → run('recover')
 //   carrier.html?ship=cutter&host=carrier&berth=berth-port&at=helm&voice=0&crew=0&dc=0&hold=1&seed=7   → run('bump')
@@ -1142,7 +1142,9 @@ export async function run(name) {
 const PAGES = {
   raid: 'at=bridge', hull: 'at=bridge', helm: 'at=helm', landing: 'at=fighter', repair: 'at=fighter', collide: 'at=fighter', bandits: 'at=fighter', missiles: 'at=fighter', walk: 'at=bridge', float: 'at=bridge', brace: 'at=bridge',
   career: 'career=ship', // the carrier's own first week (ships/carrier/career.json), not the player's career
-  service: '', // the player's career (content/careers/service.json): the start page, then a page per crossing
+  // The player's career (content/careers/service.json): the start page, then a page per crossing. Since the game opens
+  // as the ship's command (design/COMMAND.md phase 3), its start page offers the career only when asked: `career=service`.
+  service: 'career=service',
   // Another ship's folder (ships/cutter/). `career=ship`: as she was baselined, with no career aboard (she has no
   // career.json). Without it the player's career brings her three named crew aboard and the scenario's `has.career`
   // reads true; nothing else in its result changes.

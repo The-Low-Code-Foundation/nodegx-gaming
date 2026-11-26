@@ -2,6 +2,7 @@
   "id": "cox",
   "name": "Coxswain Hale",
   "dept": "command",
+  "job": "Coxswain",
   "cast": {
     "voiceId": "voice_p5jimz0zc72a",
     "design": "A gravelly, weathered man in his late fifties with a warm Cork Irish accent, low and dry, a smoker's rasp.",
