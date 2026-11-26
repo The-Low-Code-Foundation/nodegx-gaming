@@ -1,0 +1,18 @@
+{
+  "id": "contact-turnover",
+  "about": "The raider seen coming flips end for end to brake (weapons/raid.mjs flipNow, contacts.mjs turnover). Not yet recorded: a subtitle.",
+  "who": "ship",
+  "say": [
+    "CIC. Raider has turned over. It is braking.",
+    "Time to weapons range, {eta}."
+  ],
+  "slots": {
+    "eta": "contacts.mjs spokenTime (\"2 minutes 30 seconds\")"
+  },
+  "to": {
+    "bridge": "headset",
+    "gunners": "headset",
+    "flight": "radio"
+  },
+  "priority": 3
+}

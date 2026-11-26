@@ -91,6 +91,7 @@ import { GunSeat } from './seats/gun.mjs';
 import { CutawaySeat } from './seats/cutaway.mjs';
 import { Beacons } from './beacons.mjs';
 import { Deep } from './deep.mjs';
+import { Contacts } from './contacts.mjs';
 import { Aboard } from './aboard.mjs';
 import { glass as GLASS } from '../interiors.mjs';
 
@@ -281,6 +282,9 @@ const guns = new Weapons(C, world, {
     man: (t) => (career.allows('guns') ? fadeThen(() => gunSeat.man(t)) : career.refuse('guns'))
   }
 });
+// Seen coming (design/COMMAND.md phase 1): a raid starts as a contact far out (weapons/raid.mjs `farOff`), when the
+// layout's raider has an `approach`. `?near=1` keeps the old start, inside gun range (tools/carrier-check.mjs).
+guns.far = ship.far = q.get('near') !== '1' && !!L.weapons?.raider?.approach;
 // How her guns and the hits on her are heard and felt aboard: through the structure, and as the room swaying
 // (gunfeel.mjs); and a hit's shove on her body (weapons/projectiles.mjs `struck`). `ship.aboard`: set each frame.
 const feel = new Feel(sfx);
@@ -453,6 +457,9 @@ const hullRepair = (G.repair = ship.repair = parts ? new HullRepair(G, { crew: q
 walker.floater = new Floater(G); // weightless: the handholds, pushing off, drifting, the puffer (weightless.mjs)
 // The deep (deep.mjs): how far from home you are, and what that does to the light, the dust, the radio and the crew;
 // and the deep's events. The ship's small signs of life (aboard.mjs): the hull ticking in the sun, the lamps dipping.
+// The CIC's picture of a raid seen coming, general quarters (Y) and time compression (, .): contacts.mjs.
+const contacts = (G.contacts = new Contacts(G, { guns, ship, dc, el: document.getElementById('c-contact') }));
+helmSight.contacts = contacts;
 const deep = (G.deep = new Deep(G, {
   home: () => host?.obj ?? C.obj, world, view, ambience, announcer, sfx,
   crew: () => (orders?.crew ?? []).map((c) => ({ id: c.id, who: c.who }))
@@ -483,6 +490,7 @@ const arms = (G.arms = new Arms(scene, () => {
 input.onAction = (code) => {
   if (fading) return;
   if (code === 'Tab') return setMode(mode === 'cutaway' ? modeBefore : 'cutaway');
+  if (code === 'Period' || code === 'Comma' || code === 'KeyY') return contacts.key(code); // time compression, general quarters
   if (mode === 'cutaway') return cutSeat.key(code);
   if (orders?.key(code, mode)) return; // a small ship's crew: O, and with the card up its keys (crew-orders.mjs)
   if (rack?.open) return; // your locker is open: its card has the keys (rack.mjs)
@@ -539,7 +547,9 @@ let hostDoors = null, hostHangar = null; // the host's bay doors, worked from he
 function frame() {
   const now = performance.now();
   budget.frame((now - last) / 1000);
-  tick(Math.min(0.1, (now - last) / 1000));
+  // Time compression (contacts.mjs): the extra time as more steps of the simulation, and only the last one drawn.
+  const real = Math.min(0.1, (now - last) / 1000), steps = contacts.steps(real);
+  for (let i = 0; i < steps.length; i++) tick(steps[i], i === steps.length - 1, real);
   last = now;
   requestAnimationFrame(frame);
 }
@@ -562,7 +572,9 @@ function hostSound() {
   };
 }
 const _lurch = new THREE.Vector3();
-function tick(dt) {
+/** `draw` false: a step of time compression, which only the frame's last step draws. `real`: the wall clock's
+ *  seconds this frame (the subtitles keep to it). */
+function tick(dt, draw = true, real = dt) {
   time += dt;
   avgDt += (dt - avgDt) * 0.05;
   const f = input.frame();
@@ -615,6 +627,7 @@ function tick(dt) {
   bump?.frame(dt); // the ship you fly against her host (not while her berth carries her)
   if (fighter) guns.fly(fighter, mode === 'fighter' && !fading && f.trigger); // her cannon: the mouse button, out in space
   guns.frame(dt, mode === 'gun' ? f : IDLE, mode, camera);
+  contacts.frame(dt); // the CIC's picture of a raid seen coming, general quarters and time compression
   guns.fdmg?.frame(dt, { cockpit: mode === 'fighter' && !fading }); // her damage seen and heard: looks only
   repairs?.frame(dt, f, walker, mode); // the repair crews on the damaged fighters' pads; holds the one you are in
   hullRepair?.frame(dt, f, walker, mode); // the drones and damage control parties mending her, by priority
@@ -713,7 +726,7 @@ function tick(dt) {
   if (mode !== 'walk') routine.closeBill();
   career.frame(dt, { mode, deck: placeNow, seg: walk.drumNow?.seg, room: roomNow });
   guide.frame(career.on ? career.target() : null, mode, walk, camera);
-  announcer.frame(dt);
+  if (draw) announcer.frame(real); // the calls and their subtitles keep to the wall clock under time compression
   // The clock is kept with the career, now and then as well as at each order.
   if (career.on && (saveT -= dt) <= 0) (saveT = 15), career.save();
   helmSeat.after();
@@ -730,6 +743,7 @@ function tick(dt) {
     camera.updateProjectionMatrix();
   }
 
+  if (!draw) return; // a step of time compression: the frame's last step draws
   // The lighting for where you are (render.mjs), the lamps round you, night in the passages, and the render.
   const inside = mode === 'walk' || mode === 'gun' || bridgeView;
   view.light({ mode, dark: mode === 'walk' && !ship.power, inside, look: mode === 'walk' && roomNow ? lookOf(C.rooms.get(roomNow)) : null });
@@ -846,7 +860,7 @@ window.addEventListener('keydown', wake, { once: true });
 
 window.__carrier = {
   ship_id: SHIP_ID, HAS, world, C, L, K, W, crew, routine, hands, body, helm, thrusters, walker, renderer, camera, cut, fighter, dc, ship, guns, plant, helmSight, sfx, approach, cockpit, career, voices, announcer,
-  gas, carrierGas, puffs, blazes, feel, flightAudio, composer, bloom, ABOARD, ambience, status, input, G, seats, drive, doors, rescue, repairs, parts, hullRepair, deep, aboard, view,
+  contacts, gas, carrierGas, puffs, blazes, feel, flightAudio, composer, bloom, ABOARD, ambience, status, input, G, seats, drive, doors, rescue, repairs, parts, hullRepair, deep, aboard, view,
   TRADES, things, rack, whoCard, arms, life, you: () => you,
   mode: () => mode,
   tick: (n = 1, dt = 1 / 60) => {

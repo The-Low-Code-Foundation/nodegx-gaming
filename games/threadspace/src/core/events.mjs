@@ -12,6 +12,9 @@
 //   job-end    damage.mjs     it ended, done or lost                    { job, ok }
 //   raid       integrity.mjs  action stations for a raider: send one    { from }   (weapons.mjs answers it)
 //   condition  integrity.mjs  condition one set, or stood down          { on }
+//   raider-turnover weapons/raid.mjs  a raider seen coming flips to brake  { late }   (contacts.mjs calls it)
+//   raider-overshoot weapons/raid.mjs  it could not stop, and went past     { speed }  (m/s past her)
+//   raider-arrived weapons/raid.mjs  at its first pass point: the passes begin {}
 //   hit        integrity.mjs  a shell struck the ship                   { room, from, holed }
 //   breach     integrity.mjs  a hole in the plating                     { room, area }
 //   fire       weapons.mjs    a gun big enough to push her fired        { at, impulse }   (world position, N·s)

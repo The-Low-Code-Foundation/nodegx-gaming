@@ -1,0 +1,21 @@
+{
+  "id": "contact-overshoot",
+  "about": "A raider that turned over late could not stop and went past her (weapons/raid.mjs approachFrame, contacts.mjs overshoot). Not yet recorded: a subtitle.",
+  "who": "ship",
+  "say": [
+    "CIC. The {what} has overshot. It went past at {speed} and is braking to come back."
+  ],
+  "slots": {
+    "what": [
+      "raider",
+      "contact"
+    ],
+    "speed": "contacts.mjs spokenSpeed"
+  },
+  "to": {
+    "bridge": "headset",
+    "gunners": "headset",
+    "flight": "radio"
+  },
+  "priority": 3
+}

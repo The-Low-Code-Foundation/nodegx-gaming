@@ -76,7 +76,7 @@ export async function sims(count = 10, seed0 = 100, opts = {}) {
     const f = document.createElement('iframe');
     f.style.cssText = 'position:fixed;left:0;top:0;width:640px;height:360px;opacity:0;pointer-events:none';
     const base = new URL('../carrier.html', import.meta.url);
-    f.src = `${base}?at=bridge&voice=0&crew=0&dc=0&hold=1&seed=${seed0 + i}`;
+    f.src = `${base}?at=bridge&near=1&voice=0&crew=0&dc=0&hold=1&seed=${seed0 + i}`; // near: the raid itself, not its approach
     const loaded = new Promise((r) => f.addEventListener('load', r, { once: true }));
     document.body.append(f);
     await loaded;

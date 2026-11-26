@@ -1,0 +1,13 @@
+{
+  "id": "contact-weapons",
+  "about": "The raider seen coming is inside weapons range (contacts.mjs watch). Not yet recorded: a subtitle.",
+  "who": "ship",
+  "say": [
+    "CIC. Raider in weapons range."
+  ],
+  "to": {
+    "all": "tannoy",
+    "flight": "radio"
+  },
+  "priority": 4
+}

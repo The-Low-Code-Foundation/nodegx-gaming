@@ -48,8 +48,56 @@ export const banditParts = {
     if (!K || !n) return;
     this.bandits = this.bandits.filter((B) => !B.gone);
     for (let i = 0; i < n; i++) this.bandits.push(this.bandit(R, i));
+    // Seen coming: they ride the raider in on its clamps, and are called out when they cast off (`ride`).
+    if (R.approach && K.clamps) return this.bandits.forEach((B) => B.raider === R && this.clampOn(B));
     this.C.bus?.emit('call', { id: 'bandits', n });
     this.dc?.say(null, `Bandits: ${n} fighters escorting the raider.`, 0, 6);
+  },
+
+  /** Bandit `B` on its clamp on the raider's flank, for the approach. */
+  clampOn(B) {
+    const K = this.W.bandit, n = K.clamps.length;
+    B.state = 'ride';
+    B.clamp = new THREE.Vector3(...K.clamps[B.i % n]).add(new THREE.Vector3(0, 0, 14 * Math.floor(B.i / n)));
+    this.rideFrame(B);
+  },
+
+  /** On the raider's clamps: carried where it goes. False once it has cast off (it flies from this frame on). A
+   *  bandit on a raider that is destroyed goes with it. */
+  ride(B) {
+    const R = B.raider, K = this.W.bandit, fi = this.fighter;
+    if (R.dead || R.gone) {
+      if (R.dead) B.dead = true;
+      else B.gone = true;
+      B.obj.removeFromParent();
+      return true;
+    }
+    const near = R.obj.position.distanceTo(this.C.obj.position) < (K.castOff ?? 12000);
+    const you = fi?.flying && !this.crippled && fi.obj.position.distanceTo(R.obj.position) < K.engage;
+    if (R.approach && !near && !you) return this.rideFrame(B), true;
+    // Cast off: on its own drive from here, flying with the raider.
+    B.state = 'escort';
+    B.flight.reset(B.obj);
+    B.flight.online = true;
+    if (!R.castOff) {
+      R.castOff = true;
+      const n = this.bandits.filter((o) => o.raider === R && !o.dead && !o.gone).length;
+      this.C.bus?.emit('call', { id: 'bandits-launch', n: ['none', 'one', 'two', 'three', 'four'][n] ?? String(n) });
+      this.dc?.say(null, `Bandits: the raider is casting off ${n > 1 ? 'its' : 'an'} escort fighter${n > 1 ? 's' : ''}.`, 0, 6);
+    }
+    return false;
+  },
+
+  rideFrame(B) {
+    const R = B.raider;
+    R.obj.updateMatrixWorld(true);
+    B.obj.position.copy(B.clamp).applyMatrix4(R.obj.matrixWorld);
+    B.obj.quaternion.copy(R.obj.quaternion);
+    B.obj.visible = R.obj.visible;
+    B.body.vel.copy(R.v).add(this.body.vel);
+    B.v.copy(R.v);
+    setThrust(B.obj, 0);
+    B.obj.updateMatrixWorld(true);
   },
 
   /** One bandit, at its slot off the raider, flying with it. */
@@ -104,6 +152,8 @@ export const banditParts = {
     const R = this.raider;
     for (const B of this.bandits) {
       if (B.gone || B.dead) continue;
+      if (B.state === 'ride' && this.ride(B)) continue;
+      B.obj.visible = true;
       // What it is doing now.
       const raiderUp = R && R === B.raider && !R.gone && !R.dead;
       const dist = B.obj.position.distanceTo(this.C.obj.position);

@@ -1,0 +1,22 @@
+{
+  "id": "contact-closing",
+  "about": "The raider's time to weapons range passes one of approach.calls (contacts.mjs watch). Not yet recorded: a subtitle.",
+  "who": "ship",
+  "say": [
+    "CIC. Raider {bearing}, range {range}, closing at {closing}.",
+    "Time to weapons range, {eta}."
+  ],
+  "slots": {
+    "bearing": "contacts.mjs: the relative bearing, three figures (\"bearing 274\")",
+    "range": "contacts.mjs spokenRange (\"212 kilometres\")",
+    "closing": "contacts.mjs spokenSpeed (\"1.4 kilometres a second\")",
+    "eta": "contacts.mjs spokenTime (\"2 minutes 30 seconds\")"
+  },
+  "to": {
+    "bridge": "headset",
+    "gunners": "headset",
+    "flight": "radio"
+  },
+  "priority": 3,
+  "again": 20
+}

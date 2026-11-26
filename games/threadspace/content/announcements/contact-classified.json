@@ -1,0 +1,23 @@
+{
+  "id": "contact-classified",
+  "about": "The CIC classifies the contact as it closes (contacts.mjs watch): UNK DRIVE, then the raider. Not yet recorded: a subtitle.",
+  "who": "ship",
+  "say": [
+    "CIC. Bogey classified raider, {cls}. Hostile.",
+    "{bearing}, range {range}, closing at {closing}.",
+    "Time to weapons range, {eta}."
+  ],
+  "slots": {
+    "cls": "contacts.mjs CLASS (\"a Rook-class corvette\")",
+    "bearing": "contacts.mjs: the relative bearing, three figures (\"bearing 274\")",
+    "range": "contacts.mjs spokenRange (\"212 kilometres\")",
+    "closing": "contacts.mjs spokenSpeed (\"1.4 kilometres a second\")",
+    "eta": "contacts.mjs spokenTime (\"2 minutes 30 seconds\")"
+  },
+  "to": {
+    "bridge": "headset",
+    "gunners": "headset",
+    "flight": "radio"
+  },
+  "priority": 3
+}

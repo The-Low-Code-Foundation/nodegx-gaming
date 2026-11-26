@@ -99,6 +99,20 @@
 #c-duty .d-prog { font-family: var(--mono); font-size: 11px; color: var(--warn); margin-top: 5px; }
 #c-duty .d-msg { margin-top: 7px; padding-top: 6px; border-top: 1px solid var(--line); color: #ffe2a8; line-height: 1.45; }
 #c-duty .d-msg b { color: #ffc850; font-weight: 600; }
+/* A raid seen coming (contacts.mjs): the CIC's track, general quarters and time compression. */
+#c-contact { position: absolute; left: 50%; top: 46px; transform: translateX(-50%); width: min(420px, calc(100% - 32px)); background: rgba(14, 9, 9, 0.86); border: 1px solid var(--line); border-top: 3px solid #e0402a; border-radius: 8px; padding: 7px 12px; font-size: 12px; line-height: 1.5; color: var(--text); font-family: var(--mono); pointer-events: none; }
+#c-contact[hidden] { display: none; }
+#c-contact b { color: #fff; font-weight: 600; }
+#c-contact b.warn { color: #ffc24a; }
+#c-contact b.bad { color: #ff6a4a; }
+#c-contact .k-head { font-size: 11px; letter-spacing: 0.1em; color: var(--muted); }
+#c-contact .k-row { margin-top: 3px; }
+#c-contact .k-gq { color: var(--muted); }
+#c-contact .k-gq.on { color: #ff6a4a; letter-spacing: 0.08em; }
+#c-contact .k-time { margin-top: 3px; color: var(--muted); }
+#c-contact .k-time.on { color: #7dffb0; font-weight: 600; }
+#c-contact .k-time span { margin-left: 6px; font-weight: 400; }
+#c-contact kbd { font-family: var(--mono); font-size: 11px; color: var(--text); background: var(--panel-3); border-radius: 3px; padding: 0 4px; }
 #c-start .back { font-size: 12px; margin: -6px 0 14px; }
 #c-start .back a { color: var(--muted); }
 

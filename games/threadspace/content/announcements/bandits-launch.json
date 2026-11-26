@@ -1,0 +1,22 @@
+{
+  "id": "bandits-launch",
+  "about": "The escorts cast off the raider's clamps (weapons/bandits.mjs ride). Not yet recorded: a subtitle.",
+  "who": "ship",
+  "say": [
+    "CIC. Bandits. The raider is launching fighters, {n}.",
+    "Point defence will engage them as they close."
+  ],
+  "slots": {
+    "n": [
+      "one",
+      "two",
+      "three",
+      "four"
+    ]
+  },
+  "to": {
+    "all": "tannoy",
+    "flight": "radio"
+  },
+  "priority": 3
+}

@@ -322,6 +322,38 @@
      22
     ],
     "radius": 4
+   },
+   "approach": {
+    "about": "A raid seen coming (weapons/raid.mjs `approachFrame`, contacts.mjs). The raider is picked up `detect` m out (its drive plume), closing at `v0` m/s, on the line to its first pass point. It burns at `accel` m/s² to `vMax` m/s, coasts, turns end for end at `turn` rad/s, and brakes to arrive at the point at the passes' `speed`; it flips when its stopping distance (the flip, then the burn at 85% of `accel`, and `short` m) reaches the range, except that `late.chance` of raiders misjudge it by `late.k` (it flips when that fraction of its stopping distance reaches the range) and overshoot. Stopped short or gone past, it plans again from where it is; gone past and braked to the passes' speed inside `rejoin` m of the point, it starts its passes from there. The CIC classifies it inside `classify` m or after `classifyT` s of track (UNK DRIVE, then RAIDER), and calls it each time its time to `weapons` m (weapons range: the longest reach either side has, the tubes') passes one of `calls` s. With nobody having called general quarters, the captain does `gq` s out.",
+    "detect": [
+     150000,
+     280000
+    ],
+    "v0": [
+     300,
+     600
+    ],
+    "accel": 25,
+    "vMax": 1500,
+    "turn": 0.12,
+    "short": 600,
+    "rejoin": 12000,
+    "late": {
+     "chance": 0.25,
+     "k": [
+      0.8,
+      0.9
+     ]
+    },
+    "classify": 120000,
+    "classifyT": 40,
+    "weapons": 9000,
+    "gq": 60,
+    "calls": [
+     120,
+     60,
+     30
+    ]
    }
   },
   "target": {
@@ -418,7 +450,7 @@
    "shellMass": 4
   },
   "bandit": {
-   "about": "The raider's escort fighters (weapons/bandits.mjs): Rook fighters flown on the same `Flight` as yours (the layout's `fighter`: mass, thrust, tanks, jets) by an AI pilot. `count` come with each raid, in `slots` (metres in the raider's frame; a third and fourth go twice as far out). `hull` (the cannon does `fighter.damage` a round) and the hit ellipsoid `size` about `centre`. Once the raider is on its firing passes and the carrier is inside `start` m they strafe her point defence: runs along her side `pass` m out, at `run` m/s past her (closing on the line at up to `close` m/s, `gain` per metre off it), each started `fire` + `lead` m short of the gun, firing from `fire` m, turning for the next `extend` m past the gun; `look` s ahead they keep `clearance` m off her hull. The nearest to your fighter inside `engage` m (and any you have hit) fights you, holding at about `stand` m. With a target in reach it only turns away to burn when its velocity is `shootSlack` m/s off what it wants; less than that its side jets take out. `bingo` (a fraction of either tank, the drive's or the jets') sends one back to the raider; at `clear` m from the carrier, leaving, it is gone. `jink`: inside `near` m of the carrier or your fighter, a `pop` s random pop on the side jets every `every` s (the jets' tank is small: held, they would empty it in a minute). Shooting, the side jets take out more than `trim` m/s of the velocity it wants across the nose. `gun`: rounds at `shell` m/s on top of its own velocity, one every `every` s in bursts of `burst` s with `pause` s between, `spread` per round and `err` (radians) per burst, gone after `range` m; a round within `radius` m of your fighter does `damage`, within `pdcRadius` m of a point defence gun takes `pdcDamage` off its 100, and through a spread radiator hurts it by `radiator`; the nose must be within `cone` radians of the lead to fire. `missiles`: heat-seekers it carries (the layout's `missile`), the first not before `missileFirst` s into its fight, then one every `missileEvery` s at most, fired at your fighter when the seeker on its nose has locked her inside `missileRange` m.",
+   "about": "The raider's escort fighters (weapons/bandits.mjs): Rook fighters flown on the same `Flight` as yours (the layout's `fighter`: mass, thrust, tanks, jets) by an AI pilot. `count` come with each raid, in `slots` (metres in the raider's frame; a third and fourth go twice as far out). `hull` (the cannon does `fighter.damage` a round) and the hit ellipsoid `size` about `centre`. Once the raider is on its firing passes and the carrier is inside `start` m they strafe her point defence: runs along her side `pass` m out, at `run` m/s past her (closing on the line at up to `close` m/s, `gain` per metre off it), each started `fire` + `lead` m short of the gun, firing from `fire` m, turning for the next `extend` m past the gun; `look` s ahead they keep `clearance` m off her hull. The nearest to your fighter inside `engage` m (and any you have hit) fights you, holding at about `stand` m. With a target in reach it only turns away to burn when its velocity is `shootSlack` m/s off what it wants; less than that its side jets take out. `bingo` (a fraction of either tank, the drive's or the jets') sends one back to the raider; at `clear` m from the carrier, leaving, it is gone. `jink`: inside `near` m of the carrier or your fighter, a `pop` s random pop on the side jets every `every` s (the jets' tank is small: held, they would empty it in a minute). Shooting, the side jets take out more than `trim` m/s of the velocity it wants across the nose. `gun`: rounds at `shell` m/s on top of its own velocity, one every `every` s in bursts of `burst` s with `pause` s between, `spread` per round and `err` (radians) per burst, gone after `range` m; a round within `radius` m of your fighter does `damage`, within `pdcRadius` m of a point defence gun takes `pdcDamage` off its 100, and through a spread radiator hurts it by `radiator`; the nose must be within `cone` radians of the lead to fire. `missiles`: heat-seekers it carries (the layout's `missile`), the first not before `missileFirst` s into its fight, then one every `missileEvery` s at most, fired at your fighter when the seeker on its nose has locked her inside `missileRange` m. `clamps`: on a raid seen coming (`raider.approach`) they ride the raider in on clamps at these points in its frame (a third and fourth further aft), and cast off when it reaches its first pass, when your fighter comes inside `engage` m of it, or when it is inside `castOff` m of the carrier.",
    "count": 2,
    "hull": 90,
    "size": [
@@ -500,7 +532,20 @@
     600,
     3500
    ],
-   "missileEvery": 8
+   "missileEvery": 8,
+   "clamps": [
+    [
+     -9,
+     2,
+     8
+    ],
+    [
+     9,
+     -2,
+     8
+    ]
+   ],
+   "castOff": 12000
   },
   "heat": {
    "about": "How bright each thing is in the infrared, for the heat-seekers (weapons/missiles.mjs heatSources). A fighter (yours or a bandit): `base`, plus `drive` × its main drive's power, plus `jets` while any side jet fires. The raider: `base`, plus `drive` while it burns on its passes. The carrier: `base`, plus `radiators` × how far her radiators are spread × (0.3 + the heat in her sinks), plus `drive` × her push. A torpedo while its motor burns: `torpedo`. A seeker sees I / r², r in km.",

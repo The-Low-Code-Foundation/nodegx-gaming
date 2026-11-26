@@ -1,0 +1,21 @@
+{
+  "id": "contact-new",
+  "about": "The CIC picks up a raid's drive plume far out (contacts.mjs begin; weapons/raid.mjs farOff). Not yet recorded: a subtitle.",
+  "who": "ship",
+  "say": [
+    "CIC. New contact, bogey, {bearing}, range {range}, closing at {closing}.",
+    "Unknown drive. Classifying."
+  ],
+  "slots": {
+    "bearing": "contacts.mjs: the relative bearing, three figures (\"bearing 274\")",
+    "range": "contacts.mjs spokenRange (\"212 kilometres\")",
+    "closing": "contacts.mjs spokenSpeed (\"1.4 kilometres a second\")"
+  },
+  "to": {
+    "bridge": "headset",
+    "gunners": "headset",
+    "flight": "radio"
+  },
+  "priority": 3,
+  "delay": 0.5
+}

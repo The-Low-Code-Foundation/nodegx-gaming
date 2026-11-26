@@ -68,7 +68,7 @@ Three things to be careful about:
 
 Each is one to three sessions. 1, 2 and 3 can run side by side now. The rest wait for them.
 
-### 1. Seen coming (independent, now) [play-test 4]
+### 1. Seen coming (independent, now) [play-test 4] — done 26 November 2026
 
 A raid starts as a contact far out (the drive plume, picked up at 150 to 300 km), on the plot and called by the CIC.
 The raider burns toward the carrier, flips, and brakes to match her speed. It is in gun range only after two to four
@@ -79,6 +79,17 @@ that firms up as they close (UNK DRIVE, then the class), ETA and closing speed o
 CIC's calls (new contact, bearing, range, closing, time to weapons range), and time compression while nothing is in
 range, so the wait is a choice and not a chore. The scripted checks' raids keep a `?near=1` start so their hashes
 can stay as they are.
+
+**Built** (CLAUDE.md, "A raid seen coming"): the raid starts 150 to 280 km out as a drive plume on the nav plot, the
+helm's sight and the CIC's plot table, UNK DRIVE until classified RAIDER; it burns, coasts, flips and brakes to its
+first pass point, reaching it about two and a half to three and a half minutes after it is seen, its bandits riding clamps until they
+cast off; a quarter of raiders flip late and overshoot, brake off their overrun and start their passes from there.
+The CIC calls new contact, classified, turned over, closing (time to weapons range at two minutes, one minute and thirty
+seconds), overshot and in weapons range (subtitles; not recorded). Y is general quarters on your order (the captain
+calls it a minute out otherwise); , and . step time compression up to ×20, which drops back by itself near weapons
+range. `?near=1` is the old close start, which every scripted check but the new `approach` keeps. **Not yet**: cutters
+away from the carrier's page (a cutter launches only from her own page: phase 4's one world), a raider matching a
+carrier under way (it brakes to her frame, not to her course), the CIC's voice recorded.
 
 ### 2. A crew that lives (independent, now, art heavy) [play-test 3]
 

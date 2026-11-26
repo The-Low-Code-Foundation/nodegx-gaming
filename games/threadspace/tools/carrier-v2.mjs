@@ -541,6 +541,31 @@ weapons.bandit = {
   missileEvery: 8,
 };
 weapons.bandit.about += ' `missiles`: heat-seekers it carries (the layout\'s `missile`), the first not before `missileFirst` s into its fight, then one every `missileEvery` s at most, fired at your fighter when the seeker on its nose has locked her inside `missileRange` m.';
+// Seen coming (design/COMMAND.md phase 1, weapons/raid.mjs `approachFrame`): a raid starts as a drive plume picked up
+// 150 to 280 km out, already closing, and the raider flies a real plan to its first pass: burn to `vMax`, coast, flip,
+// brake to the passes' own speed. At 2.5 g and 1.5 km/s that puts it in weapons range two to three and a half minutes
+// after it is seen (tools/carrier-check.mjs keeps `?near=1`, the old start inside gun range, for its baselines).
+weapons.raider.approach = {
+  about: 'A raid seen coming (weapons/raid.mjs `approachFrame`, contacts.mjs). The raider is picked up `detect` m out (its drive plume), closing at `v0` m/s, on the line to its first pass point. It burns at `accel` m/s² to `vMax` m/s, coasts, turns end for end at `turn` rad/s, and brakes to arrive at the point at the passes\' `speed`; it flips when its stopping distance (the flip, then the burn at 85% of `accel`, and `short` m) reaches the range, except that `late.chance` of raiders misjudge it by `late.k` (it flips when that fraction of its stopping distance reaches the range) and overshoot. Stopped short or gone past, it plans again from where it is; gone past and braked to the passes\' speed inside `rejoin` m of the point, it starts its passes from there. The CIC classifies it inside `classify` m or after `classifyT` s of track (UNK DRIVE, then RAIDER), and calls it each time its time to `weapons` m (weapons range: the longest reach either side has, the tubes\') passes one of `calls` s. With nobody having called general quarters, the captain does `gq` s out.',
+  detect: [150000, 280000],
+  v0: [300, 600],
+  accel: 25,
+  vMax: 1500,
+  turn: 0.12,
+  short: 600,
+  rejoin: 12000,
+  late: { chance: 0.25, k: [0.8, 0.9] },
+  classify: 120000,
+  classifyT: 40,
+  weapons: 9000,
+  gq: 60,
+  calls: [120, 60, 30],
+};
+// Fighters can't make that approach on their own tanks (about 3 km/s of Δv), so the escorts ride clamps on the
+// raider's flanks and cast off when it has braked (weapons/bandits.mjs `ride`).
+weapons.bandit.clamps = [[-9, 2, 8], [9, -2, 8]];
+weapons.bandit.about += ' `clamps`: on a raid seen coming (`raider.approach`) they ride the raider in on clamps at these points in its frame (a third and fourth further aft), and cast off when it reaches its first pass, when your fighter comes inside `engage` m of it, or when it is inside `castOff` m of the carrier.';
+weapons.bandit.castOff = 12000;
 // Heat-seekers and flares (ROADMAP phase 7, weapons/missiles.mjs). A seeker sees I / r² and locks above `sense`
 // (I in these units over r² in km²): a fighter coasting (I 8) only inside about 2.8 km, burning (68) from 8 km; the
 // raider from 14 km; the carrier, radiators out, from 25 km or more. A fighter's flare (50) outshines her coasting, not

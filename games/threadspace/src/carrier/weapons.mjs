@@ -84,6 +84,7 @@ export class Weapons {
     this.shells = [];
     this.fx = [];
     this.raider = null;
+    this.far = false; // main.mjs: a raid is seen coming from far out (weapons/raid.mjs `farOff`), not started in gun range
     this.bandits = []; // the raider's escort fighters (weapons/bandits.mjs)
     this.missiles = []; // heat-seekers in flight, either side's (weapons/missiles.mjs)
     this.flares = []; // flares burning, anyone's
@@ -226,6 +227,7 @@ export class Weapons {
     // (`bandit`) or no heat-seekers (`missile`) skips their frames.
     const W = this.W, fi = !!this.fighter;
     this.raiderFrame(dt);
+    if (this.far) this.plumeFrame(camera);
     if (W.bandit) this.banditsFrame(dt);
     this.tubesFrame(dt);
     this.broadsideFrame(dt);

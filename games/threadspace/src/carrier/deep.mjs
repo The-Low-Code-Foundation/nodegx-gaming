@@ -330,7 +330,7 @@ export class Deep {
 }
 
 /** A soft round point: a hot white core in a blue-violet glow (a drive's flame, a very long way off). */
-function softDot() {
+export function softDot() {
   const c = document.createElement('canvas');
   c.width = c.height = 32;
   const g = c.getContext('2d');

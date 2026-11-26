@@ -601,6 +601,8 @@ export async function check({ root = ROOT, ship = 'carrier' } = {}) {
     // Calls made by a name the code builds (damage-<kind>, an endRaid's id).
     for (const k of Object.keys(L.damage?.kinds ?? {})) made.add(`damage-${k}`);
     made.add('raider-off').add('splash');
+    // The CIC's calls on a raid seen coming go through its own `say` (src/carrier/contacts.mjs).
+    if (existsSync(path('src/carrier/contacts.mjs'))) for (const m of readFileSync(path('src/carrier/contacts.mjs'), 'utf8').matchAll(/this\.say\('([\w-]+)'/g)) made.add(m[1]);
     for (const id of made) if (!calls.has(id) && !/^damage-/.test(id)) problems.push(`the code makes the call "${id}", which has no ${CALLS}/${id}.json`);
     for (const k of Object.keys(L.damage?.kinds ?? {})) if (!calls.has(`damage-${k}`)) problems.push(`damage kind "${k}" has no call: ${CALLS}/damage-${k}.json`);
     for (const id of calls.keys()) if (!made.has(id)) notes.push(`${CALLS}/${id}.json: no code makes this call`);

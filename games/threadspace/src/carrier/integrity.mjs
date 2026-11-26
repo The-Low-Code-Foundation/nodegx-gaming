@@ -133,6 +133,8 @@ export class Integrity {
     // A damage control job done mends the room it was in.
     C.bus?.on('job-end', ({ job, ok }) => ok && this.mended(job.room.id));
     this.auto = auto && !!this.N?.attack;
+    this.far = false; // main.mjs: a raid starts far out and is seen coming (`attack`); `?near=1` keeps the old start
+    this.inbound = null; // a raid seen coming, not yet over: { from, side }
     this.rand = mulberry(seed % 2147483647);
     this.time = 0;
     const A = this.N.air;
@@ -815,6 +817,14 @@ export class Integrity {
     from ??= ['port', 'starboard', 'above', 'below'][Math.floor(this.rand() * 4)];
     const n = A.hits[0] + Math.floor(this.rand() * (A.hits[1] - A.hits[0] + 1));
     const side = { port: 'to port', starboard: 'to starboard', above: 'from above', below: 'from below' }[from];
+    if (this.far && this.C.bus?.has('raid')) {
+      // Seen coming (design/COMMAND.md phase 1): a contact far out, closing. Not general quarters yet: you call it
+      // (`quarters`), or the captain does before it is in weapons range (contacts.mjs).
+      this.wait = A.between[0] + this.rand() * (A.between[1] - A.between[0]);
+      this.inbound = { from, side };
+      this.C.bus.emit('raid', { from });
+      return 0;
+    }
     this.stations = true;
     for (const l of this.links) (l.open = false), (l.hold = 0);
     this.wait = A.between[0] + this.rand() * (A.between[1] - A.between[0]);
@@ -839,8 +849,23 @@ export class Integrity {
     return n;
   }
 
+  /** General quarters for the raid seen coming (`inbound`): battle stations, the pressure doors shut, condition one.
+   *  `by` says who called it ('you', or 'captain' from contacts.mjs). False if the ship is there already. */
+  quarters(by = 'captain') {
+    if (this.stations) return false;
+    const side = this.inbound?.side ?? 'to port';
+    this.stations = true;
+    for (const l of this.links) (l.open = false), (l.hold = 0);
+    this.setCondition();
+    this.C.bus?.emit('call', { id: 'gq-raider', side });
+    this.dc?.say(null, `General quarters${by === 'you' ? ', on your order' : ''}: a raider closing ${side}. Gun crews to their turrets; all pressure doors closing.`, 0, 6);
+    this.standAt = this.inbound ? Infinity : this.time + this.N.attack.stand;
+    return true;
+  }
+
   /** The raider is gone (destroyed or breaking off): stand down `attack.stand` seconds from now. */
   raidOver() {
+    this.inbound = null;
     if (this.stations) this.standAt = this.time + this.N.attack.stand;
   }
 
@@ -992,7 +1017,7 @@ export class Integrity {
       else this.events.push(e);
     }
     if (this.stations && !this.events.length && this.time > this.standAt) this.standDown();
-    if (this.auto && !this.stations) (this.wait -= dt), this.wait <= 0 && this.attack();
+    if (this.auto && !this.stations && !this.inbound) (this.wait -= dt), this.wait <= 0 && this.attack();
     // The air, in small steps (a big hole empties a room in a few seconds).
     this.breached = this.zone();
     const steps = Math.max(1, Math.ceil(dt / (1 / 60)));

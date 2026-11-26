@@ -85,6 +85,13 @@
     "fighter-drive-offline",
     "fighter-drive-restored",
     "fighter-leak",
-    "fighter-jets"
+    "fighter-jets",
+    "contact-new",
+    "contact-classified",
+    "contact-turnover",
+    "contact-closing",
+    "contact-overshoot",
+    "contact-weapons",
+    "bandits-launch"
   ]
 }

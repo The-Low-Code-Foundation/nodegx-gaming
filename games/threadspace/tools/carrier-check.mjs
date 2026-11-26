@@ -7,25 +7,28 @@
 //
 // Or one, on its own page (each wants a fresh load), in the console:
 //
-//   carrier.html?at=bridge&voice=0&crew=0&dc=0&hold=1&seed=7     → (await import('./tools/carrier-check.mjs')).run('raid')
-//   carrier.html?at=bridge&voice=0&crew=0&dc=0&hold=1&seed=7     → run('hull')
-//   carrier.html?at=helm&voice=0&crew=0&dc=0&hold=1&seed=7       → run('helm')
-//   carrier.html?at=fighter&voice=0&crew=0&dc=0&hold=1&seed=7    → run('landing')
-//   carrier.html?at=fighter&voice=0&crew=0&dc=0&hold=1&seed=7    → run('repair')
-//   carrier.html?at=fighter&voice=0&crew=0&dc=0&hold=1&seed=7    → run('collide')
-//   carrier.html?at=fighter&voice=0&crew=0&dc=0&hold=1&seed=7    → run('bandits')
-//   carrier.html?at=fighter&voice=0&crew=0&dc=0&hold=1&seed=7    → run('missiles')
-//   carrier.html?at=bridge&voice=0&crew=0&dc=0&hold=1&seed=7     → run('walk')
-//   carrier.html?at=bridge&voice=0&crew=0&dc=0&hold=1&seed=7     → run('float')
-//   carrier.html?at=bridge&voice=0&crew=0&dc=0&hold=1&seed=7     → run('brace')
-//   carrier.html?career=ship&voice=0&crew=0&dc=0&hold=1&seed=7 (start page)  → run('career')   (the carrier's own first week)
-//   carrier.html?voice=0&crew=0&dc=0&hold=1&seed=7 (start page)  → run('service')   (the player's career: three pages, see `runAll`)
-//   carrier.html?ship=cutter&host=carrier&berth=berth-port&at=helm&voice=0&crew=0&dc=0&hold=1&seed=7   → run('berth')
-//   carrier.html?ship=cutter&host=carrier&berth=berth-port&at=helm&voice=0&crew=0&dc=0&hold=1&seed=7   → run('recover')
-//   carrier.html?ship=cutter&host=carrier&berth=berth-port&at=helm&voice=0&crew=0&dc=0&hold=1&seed=7   → run('bump')
-//   carrier.html?ship=cutter&host=carrier&berth=berth-port&at=helm&voice=0&crew=0&dc=0&hold=1&seed=7   → run('pilot')
-//   carrier.html?ship=cutter&at=bridge&career=ship&voice=0&crew=0&dc=0&hold=1&seed=7   → run('cutter')   (another ship: ships/cutter/)
+//   carrier.html?at=bridge&voice=0&crew=0&dc=0&hold=1&seed=7             → (await import('./tools/carrier-check.mjs')).run('approach')
+//   carrier.html?at=bridge&near=1&voice=0&crew=0&dc=0&hold=1&seed=7     → run('raid')
+//   carrier.html?at=bridge&near=1&voice=0&crew=0&dc=0&hold=1&seed=7     → run('hull')
+//   carrier.html?at=helm&near=1&voice=0&crew=0&dc=0&hold=1&seed=7       → run('helm')
+//   carrier.html?at=fighter&near=1&voice=0&crew=0&dc=0&hold=1&seed=7    → run('landing')
+//   carrier.html?at=fighter&near=1&voice=0&crew=0&dc=0&hold=1&seed=7    → run('repair')
+//   carrier.html?at=fighter&near=1&voice=0&crew=0&dc=0&hold=1&seed=7    → run('collide')
+//   carrier.html?at=fighter&near=1&voice=0&crew=0&dc=0&hold=1&seed=7    → run('bandits')
+//   carrier.html?at=fighter&near=1&voice=0&crew=0&dc=0&hold=1&seed=7    → run('missiles')
+//   carrier.html?at=bridge&near=1&voice=0&crew=0&dc=0&hold=1&seed=7     → run('walk')
+//   carrier.html?at=bridge&near=1&voice=0&crew=0&dc=0&hold=1&seed=7     → run('float')
+//   carrier.html?at=bridge&near=1&voice=0&crew=0&dc=0&hold=1&seed=7     → run('brace')
+//   carrier.html?career=ship&near=1&voice=0&crew=0&dc=0&hold=1&seed=7 (start page)  → run('career')   (the carrier's own first week)
+//   carrier.html?near=1&voice=0&crew=0&dc=0&hold=1&seed=7 (start page)  → run('service')   (the player's career: three pages, see `runAll`)
+//   carrier.html?ship=cutter&host=carrier&berth=berth-port&at=helm&near=1&voice=0&crew=0&dc=0&hold=1&seed=7   → run('berth')
+//   carrier.html?ship=cutter&host=carrier&berth=berth-port&at=helm&near=1&voice=0&crew=0&dc=0&hold=1&seed=7   → run('recover')
+//   carrier.html?ship=cutter&host=carrier&berth=berth-port&at=helm&near=1&voice=0&crew=0&dc=0&hold=1&seed=7   → run('bump')
+//   carrier.html?ship=cutter&host=carrier&berth=berth-port&at=helm&near=1&voice=0&crew=0&dc=0&hold=1&seed=7   → run('pilot')
+//   carrier.html?ship=cutter&at=bridge&career=ship&near=1&voice=0&crew=0&dc=0&hold=1&seed=7   → run('cutter')   (another ship: ships/cutter/)
 //
+// `?near=1` starts a raid the old way, its raider already inside gun range (no approach from far out: weapons/raid.mjs
+// `farOff`, contacts.mjs), so the raids measured here are the raids the baselines were measured on.
 // `?hold=1` keeps the page from running frames of its own and `?seed=` seeds every random number (carrier.html,
 // main.mjs), so the frame steps are the script's alone. `run` also stops rendering and mutes the sound, and returns a
 // plain object (positions rounded to the millimetre). The career scenario uses the save in localStorage and puts back
@@ -380,6 +383,28 @@ const scenarios = {
     out.raid = { t: run_(c, 200, () => c.guns.raider?.gone), ...n, raiderDead: !!c.guns.raider?.dead, raiderHull: r3(c.guns.raider?.hull ?? 0) };
     out.end = snap(c);
     return out;
+  },
+
+  /** A raid seen coming (the page without `near`: weapons/raid.mjs `farOff`, contacts.mjs), from port, nobody doing
+   *  anything, in steps of a tenth of a second (time compression's): where it was picked up, when the CIC classified it,
+   *  when it turned over, when it was in weapons range and at its first pass point, and what the CIC called. */
+  async approach(c) {
+    const g = c.guns, A0 = g.W.raider.approach, at = {};
+    c.ship.attack('port');
+    const R = g.raider, seen = r3(R.obj.position.distanceTo(c.C.obj.position)), late = r3(R.approach.late);
+    let t = 0, was = null;
+    const ph = [];
+    while (t < 420 && R.approach && !R.dead) {
+      t += run_(c, 1, () => false, 0.1);
+      const T = c.contacts.track;
+      if (T?.known && at.known == null) at.known = r3(t);
+      if (R.approach && was !== R.approach.ph) ph.push(`${(was = R.approach.ph)}@${Math.round(t)}`);
+      if (at.weapons == null && R.obj.position.distanceTo(c.C.obj.position) <= A0.weapons) at.weapons = r3(t);
+      if (c.ship.stations && at.gq == null) at.gq = r3(t);
+    }
+    at.arrived = R.approach ? null : r3(t);
+    const calls = c.announcer.log.map((e) => e.id).filter((id) => /^contact-|^gq-|^bandits/.test(id));
+    return { seen, late, ...at, phases: ph.join(' '), calls: calls.join(' '), bandits: g.bandits.map((B) => B.state).join(' '), ...snap(c) };
   },
 
   /** A raid from port with nobody at the guns: the point defence, the CIC's broadside, the recoil. */
@@ -1140,6 +1165,7 @@ export async function run(name) {
 }
 
 const PAGES = {
+  approach: 'at=bridge&near=0', // a raid seen coming: `near=0` comes before the `near=1` every page gets, so it wins
   raid: 'at=bridge', hull: 'at=bridge', helm: 'at=helm', landing: 'at=fighter', repair: 'at=fighter', collide: 'at=fighter', bandits: 'at=fighter', missiles: 'at=fighter', walk: 'at=bridge', float: 'at=bridge', brace: 'at=bridge',
   career: 'career=ship', // the carrier's own first week (ships/carrier/career.json), not the player's career
   service: '', // the player's career (content/careers/service.json): the start page, then a page per crossing
@@ -1169,7 +1195,7 @@ export async function runAll(names = Object.keys(PAGES), seed = 7) {
       const f = document.createElement('iframe');
       f.style.cssText = 'position:fixed;left:0;top:0;width:640px;height:360px;opacity:0;pointer-events:none';
       const base = new URL('../carrier.html', import.meta.url);
-      f.src = `${base}?${page}&voice=0&crew=0&dc=0&hold=1&seed=${seed}`;
+      f.src = `${base}?${page}&near=1&voice=0&crew=0&dc=0&hold=1&seed=${seed}`;
       const loaded = new Promise((r) => f.addEventListener('load', r, { once: true }));
       document.body.append(f);
       await loaded;

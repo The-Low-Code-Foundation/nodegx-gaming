@@ -619,13 +619,14 @@ class Screens {
     const add = (p, kind, label) => p && dots.push({ l: _w.subVectors(p, pos).applyQuaternion(inv).clone(), kind, label });
     if (G.berth?.H?.obj) add(G.berth.H.obj.position, 'host', 'HOST');
     const R = G.guns?.raider;
-    if (R && !R.gone && !R.dead) add(R.obj.position, 'hostile', R.target ? 'SLED' : 'RAIDER');
-    for (const B of G.guns?.bandits ?? []) if (!B.gone && !B.dead) add(B.obj?.position, 'bandit', '');
+    // A raid seen coming (contacts.mjs) is UNK DRIVE until the CIC has classified it.
+    if (R && !R.gone && !R.dead) add(R.obj.position, R.label === 'UNK DRIVE' ? 'unknown' : 'hostile', R.target ? 'SLED' : R.label);
+    for (const B of G.guns?.bandits ?? []) if (!B.gone && !B.dead && B.state !== 'ride') add(B.obj?.position, 'bandit', '');
     for (const tp of G.guns?.torps ?? []) if (!tp.dead) add(tp.pos, tp.side === 'theirs' ? 'torp' : 'ours', '');
     if (N) add(N.at, 'wpt', N.name);
     for (const c of G.deep?.contacts() ?? []) add(c.pos, 'unknown', c.label); // what the deep shows (deep.mjs)
     const far = Math.max(400, ...dots.map((d) => Math.hypot(d.l.x, d.l.z)));
-    const scale = [500, 1000, 2000, 5000, 10000, 20000, 50000, 100000].find((s) => s >= far * 1.05) ?? far * 1.1;
+    const scale = [500, 1000, 2000, 5000, 10000, 20000, 50000, 100000, 200000, 300000].find((s) => s >= far * 1.05) ?? far * 1.1;
     const R0 = 118, cx = 20 + R0, cy = 40 + R0 + 4;
     g.strokeStyle = GRID;
     g.lineWidth = 1;

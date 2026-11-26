@@ -178,6 +178,38 @@
     ],
     "radius": 4
    },
+   "approach": {
+    "about": "A raid seen coming (weapons/raid.mjs `approachFrame`, contacts.mjs). The raider is picked up `detect` m out (its drive plume), closing at `v0` m/s, on the line to its first pass point. It burns at `accel` m/s² to `vMax` m/s, coasts, turns end for end at `turn` rad/s, and brakes to arrive at the point at the passes' `speed`; it flips when its stopping distance (the flip, then the burn at 85% of `accel`, and `short` m) reaches the range, except that `late.chance` of raiders misjudge it by `late.k` (it flips when that fraction of its stopping distance reaches the range) and overshoot. Stopped short or gone past, it plans again from where it is; gone past and braked to the passes' speed inside `rejoin` m of the point, it starts its passes from there. The CIC classifies it inside `classify` m or after `classifyT` s of track (UNK DRIVE, then RAIDER), and calls it each time its time to `weapons` m (weapons range: the longest reach either side has, the tubes') passes one of `calls` s. With nobody having called general quarters, the captain does `gq` s out.",
+    "detect": [
+     150000,
+     280000
+    ],
+    "v0": [
+     300,
+     600
+    ],
+    "accel": 25,
+    "vMax": 1500,
+    "turn": 0.12,
+    "short": 600,
+    "rejoin": 12000,
+    "late": {
+     "chance": 0.25,
+     "k": [
+      0.8,
+      0.9
+     ]
+    },
+    "classify": 120000,
+    "classifyT": 40,
+    "weapons": 9000,
+    "gq": 60,
+    "calls": [
+     120,
+     60,
+     30
+    ]
+   },
    "fixed": true
   },
   "target": {

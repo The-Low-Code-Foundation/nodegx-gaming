@@ -38,6 +38,7 @@ export class HelmSight {
     this.lightDelay = null; // main.mjs: seconds before the main drive would light if asked now
     this.dock = null; // main.mjs: the recovery lane of a ship out from a berth (recovery.mjs), which draws its display here
     this.pilot = null; // pilot.mjs: the crew's pilot, when the ship has one (the sight says who has the helm)
+    this.contacts = null; // contacts.mjs: the CIC's track of a raid seen coming
   }
 
   /** Lays the waypoint in at the world point `at` (a career's or a mission's own point, not the navigator's pick). */
@@ -137,7 +138,7 @@ export class HelmSight {
         for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) g.moveTo(p.x + sx * b, p.y + sy * (b - 6)), g.lineTo(p.x + sx * b, p.y + sy * b), g.lineTo(p.x + sx * (b - 6), p.y + sy * b);
         g.stroke();
         g.fillStyle = RED;
-        const label = `${R.label} ${km(R.range)}${R.hull != null ? ` · hull ${Math.round(R.hull * 100)}%` : ''}`;
+        const label = `${R.label} ${km(R.range)}${R.hull != null && R.label !== 'UNK DRIVE' ? ` · hull ${Math.round(R.hull * 100)}%` : ''}`; // nothing known of an unclassified contact's hull
         const lw = g.measureText(label).width;
         g.fillText(label, Math.max(8, Math.min(w - lw - 8, p.x + b + 6)), Math.max(16, Math.min(h - 8, p.y - 4)));
       }
@@ -241,6 +242,26 @@ export class HelmSight {
         g.textAlign = 'left';
         g.font = '12px ui-monospace, Menlo, monospace';
       }
+    }
+    // A raid seen coming (contacts.mjs): the CIC's numbers on the panel, and an arrow at the edge while it is off the
+    // view (on it, the bracket above marks it).
+    const T = this.contacts?.track;
+    if (T) {
+      const at = T.R.obj.position;
+      if (!project(at)) {
+        const vv = _a.copy(at).applyMatrix4(camera.matrixWorldInverse);
+        const ang = Math.atan2(-vv.y, vv.x);
+        const ex = w / 2 + Math.cos(ang) * Math.min(w, h) * 0.42, ey = h / 2 + Math.sin(ang) * Math.min(w, h) * 0.42;
+        g.fillStyle = RED;
+        g.beginPath();
+        g.moveTo(ex + Math.cos(ang) * 14, ey + Math.sin(ang) * 14);
+        g.lineTo(ex + Math.cos(ang + 2.5) * 10, ey + Math.sin(ang + 2.5) * 10);
+        g.lineTo(ex + Math.cos(ang - 2.5) * 10, ey + Math.sin(ang - 2.5) * 10);
+        g.fill();
+        g.fillText(`${T.R.label} ${km(T.range)}`, ex - 40, ey + (Math.sin(ang) > 0 ? -16 : 24));
+      }
+      const eta = T.range <= (this.guns.W.raider.approach?.weapons ?? 0) ? 'IN WEAPONS RANGE' : T.eta != null ? `weapons range in ${Math.floor(T.eta / 60)}:${String(Math.floor(T.eta % 60)).padStart(2, '0')}` : 'weapons range: —';
+      panel.unshift([`CIC ${T.R.label}  brg ${T.brg}  ${km(T.range)}  closing ${km(Math.abs(T.closing))}/s  ${T.doing}`, T.known ? RED : AMBER], [eta, T.eta != null && T.eta < 60 ? RED : AMBER]);
     }
     // Out from a berth: the docking display (recovery.mjs).
     if (this.dock) {

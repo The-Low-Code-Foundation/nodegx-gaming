@@ -23,7 +23,15 @@
     { "term": "splash", "means": "a target destroyed (splash one: the first)" },
     { "term": "bingo fuel", "means": "only enough propellant left to get home" },
     { "term": "Winchester", "means": "out of ammunition" },
-    { "term": "brace, brace, brace", "means": "an impact is coming: hold on" }
+    { "term": "brace, brace, brace", "means": "an impact is coming: hold on" },
+    { "term": "new contact", "means": "something the sensors have just picked up (a bogey until it is classified)" },
+    { "term": "bearing", "means": "which way a contact lies from the bow, three figures round to starboard: bearing 090 is the starboard beam" },
+    { "term": "closing", "means": "how fast the range is falling" },
+    { "term": "classified", "means": "what the CIC has made a contact out to be" },
+    { "term": "turned over", "means": "flipped end for end to brake on her drive" },
+    { "term": "weapons range", "means": "the range at which either side can start shooting" },
+    { "term": "time to weapons range", "means": "how long until a contact is in weapons range, if it flies as the CIC expects" },
+    { "term": "overshot", "means": "went past, too fast to stop" }
   ],
   "avoid": [
     { "not": "action stations", "say": "general quarters" },
@@ -41,6 +49,8 @@
     { "not": "tannoy", "say": "the broadcast, the speakers" },
     { "not": "me hearties", "say": "anything else" },
     { "not": "avast", "say": "stop, hold" },
-    { "not": "shiver me", "say": "anything else" }
+    { "not": "shiver me", "say": "anything else" },
+    { "not": "blip", "say": "contact" },
+    { "not": "enemy ship", "say": "raider (a fighter: bandit)" }
   ]
 }

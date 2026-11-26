@@ -1,7 +1,8 @@
 // The raider (a Rook corvette) and the gunnery drill's towed target: sending them, flying their passes, their guns
 // and torpedo salvos, hits on them, and the raid's end. Part of `Weapons` (weapons.mjs).
 
-import { THREE, corvette, setThrust, metal, at, box, clamp, _a, _b, _c, _d, _q, _m, intercept, sled } from './shared.mjs';
+import { THREE, corvette, setThrust, metal, at, box, clamp, _a, _b, _c, _d, _e, _f, _g, _q, _m, intercept, sled } from './shared.mjs';
+import { softDot } from '../deep.mjs';
 
 const _wpo = new THREE.Vector3(); // her frame's place, for `wpWorld` (its own: callers hand it the shared ones)
 
@@ -68,8 +69,181 @@ export const raidParts = {
       kind: 'raider', label: 'RAIDER', centre: new THREE.Vector3(0, 1, -6), hull: R.hull,
       torpLeft: R.torpedo?.stock ?? 0, torpT: 3 + this.rand() * 3, pdcT: 0, pdcAim: null
     });
+    if (this.far && R.approach) this.farOff(raider);
     this.escorts(raider, escorts);
     return raider;
+  },
+
+  // --- seen coming (design/COMMAND.md phase 1) -----------------------------------------------------------------------
+  //
+  // With `far` (main.mjs: the layout's `raider.approach`, and no `?near=1`), the raider is picked up a long way out by
+  // its drive plume, already closing, and flies a real plan to its first pass point, `wps[0]`: turn, burn, coast, flip,
+  // brake (the crew pilot's legs, pilot.mjs `stretch`, flown by a ship with one drive and no helm). It arrives there at
+  // the passes' own speed and the passes take over (`R.approach` goes null). A raider that misjudges its flip
+  // (`approach.late`) cannot stop in time: it goes past, brakes, and comes back on a new plan. Nothing here is a cheat:
+  // its velocity changes only by what its drive and jets push, and its drive only pushes along its nose.
+
+  /** Moves raider `R` out to where it is first seen, on the line to its first pass point, closing. */
+  farOff(R) {
+    const A = R.K.approach, r = this.rand;
+    const c = this.C.obj.position, P = this.wpWorld(R, R.wps[0].p, new THREE.Vector3());
+    // From the side it comes from, its line a little off that bearing and above or below her.
+    const up = new THREE.Vector3(0, 1, 0).applyQuaternion(this.C.obj.quaternion);
+    const out = P.clone().sub(c).normalize().applyAxisAngle(up, (r() - 0.5) * 0.7);
+    out.addScaledVector(up, (r() - 0.5) * 0.35).normalize();
+    const D = A.detect[0] + r() * (A.detect[1] - A.detect[0]);
+    R.obj.position.copy(c).addScaledVector(out, D);
+    R.rel.subVectors(P, R.obj.position).setLength(A.v0[0] + r() * (A.v0[1] - A.v0[0]));
+    R.v.copy(R.rel);
+    _m.lookAt(_a.copy(R.obj.position), _b.copy(R.obj.position).add(R.rel), up);
+    R.obj.quaternion.setFromRotationMatrix(_m);
+    R.obj.updateMatrixWorld(true);
+    R.obj.visible = false; // a point of light out there (`plumeFrame`), until it is near enough to see
+    const late = r() < A.late.chance ? A.late.k[0] + r() * (A.late.k[1] - A.late.k[0]) : 1;
+    R.label = 'UNK DRIVE';
+    R.approach = { ph: 'burn', t: 0, late, flipT: Math.PI / A.turn + 3, thrust: 1, overs: 0, flips: 0, plans: 1, seen: D };
+  },
+
+  /** One frame of the approach: where the drive points and whether it burns, from the range to the first pass point
+   *  and how fast it is closing on it. In place of the passes' steering in `raiderFrame`. */
+  approachFrame(R, dt) {
+    const A = R.approach, K = R.K.approach, vEnd = R.K.speed;
+    A.t += dt;
+    const pos = R.obj.position, rel = R.rel;
+    const P = this.wpWorld(R, R.wps[0].p, _a);
+    const rhat = _b.subVectors(P, pos), d = rhat.length();
+    rhat.multiplyScalar(1 / Math.max(d, 1e-6));
+    const vc = rel.dot(rhat), sp = rel.length();
+    const across = _c.copy(rel).addScaledVector(rhat, -vc);
+    // What stopping costs from here: the flip (coasting), the burn at a little under full, and a margin.
+    const stop = vc > vEnd ? vc * A.flipT + (vc * vc - vEnd * vEnd) / (2 * K.accel * 0.85) + K.short : 0;
+    const face = _d, nose = _e.set(0, 0, -1).applyQuaternion(R.obj.quaternion);
+    let drive = 0; // the drive's push wanted, m/s² along `face`
+    if (A.ph === 'burn') {
+      face.copy(rhat).multiplyScalar(K.vMax).sub(rel); // the change of velocity it wants: closing at vMax
+      const need = face.length();
+      if (need < 2) A.ph = 'coast';
+      else drive = Math.min(K.accel, need / dt);
+      face.normalize();
+      if (stop * A.late >= d) this.flipNow(R);
+    } else if (A.ph === 'coast') {
+      face.copy(nose);
+      if (stop * A.late >= d) this.flipNow(R);
+    } else {
+      face.copy(rel).negate().normalize(); // tail first
+      if (A.ph === 'flip') {
+        if (nose.angleTo(face) < 0.06) A.ph = vc < 0 ? 'over' : 'brake';
+      } else if (A.ph === 'brake') {
+        drive = clamp((vc * vc - vEnd * vEnd) / (2 * Math.max(d - K.short, 1)), 0, K.accel);
+        if (vc < 0 && sp > vEnd * 1.5) {
+          // Gone past: it could not stop in time. Brake hard, then come back.
+          A.ph = 'over';
+          A.overs++;
+          this.C.bus?.emit('raider-overshoot', { speed: sp });
+        } else if (vc <= vEnd + 1) {
+          if (d < 2500) return this.arrived(R);
+          A.ph = 'burn'; // stopped short: a new plan from here
+          A.plans++;
+        }
+      }
+      if (A.ph === 'over') {
+        drive = K.accel;
+        if (sp <= vEnd) {
+          // Its overrun taken off: near enough, it starts its passes from here (a flip and burn would only overrun again).
+          if (d < K.rejoin) return this.arrived(R);
+          A.ph = 'burn';
+          A.plans++;
+        }
+      }
+    }
+    // The nose turns at its rate onto where it wants to push; the drive pushes only along the nose.
+    _m.lookAt(_f.set(0, 0, 0), face, _g.set(0, 1, 0).applyQuaternion(this.C.obj.quaternion));
+    _q.setFromRotationMatrix(_m);
+    R.obj.quaternion.rotateTowards(_q, K.turn * dt);
+    nose.set(0, 0, -1).applyQuaternion(R.obj.quaternion);
+    const on = nose.angleTo(face) < 0.15;
+    A.thrust = on ? drive / K.accel : 0;
+    if (on && drive > 0) rel.addScaledVector(nose, drive * dt);
+    // Its jets take out the drift across the line, a metre a second each second at most.
+    if (A.ph !== 'burn' && across.lengthSq() > 0.01) rel.addScaledVector(across, -Math.min(1, dt / Math.max(1, across.length())));
+    setThrust(R.obj, A.thrust);
+    R.weave.set(0, 0, 0);
+    R.v.copy(rel);
+    pos.addScaledVector(R.v, dt).addScaledVector(this.body.vel, dt);
+    R.obj.visible = pos.distanceTo(this.C.obj.position) < 30000;
+    R.obj.updateMatrixWorld(true);
+  },
+
+  flipNow(R) {
+    const A = R.approach;
+    A.ph = 'flip';
+    A.flips++;
+    this.C.bus?.emit('raider-turnover', { late: A.late < 1 });
+  },
+
+  /** At its first pass point, at the passes' speed: the passes take over (`raiderFrame`). */
+  arrived(R) {
+    R.approach = null;
+    R.obj.visible = true;
+    setThrust(R.obj, 1);
+    this.C.bus?.emit('raider-arrived');
+  },
+
+  /** When the CIC reckons raider `R` will be inside `range` m of her, and at its first pass point, if it flies the
+   *  usual plan from here (on time: the CIC cannot know it will flip late). Seconds: { weapons, arrive }, 0 once there. */
+  approachEta(R, range) {
+    const A = R.approach, K = R.K.approach, vEnd = R.K.speed;
+    const P = this.wpWorld(R, R.wps[0].p, _a);
+    let d = P.distanceTo(R.obj.position);
+    const off = R.obj.position.distanceTo(this.C.obj.position) - d; // her range less the point's
+    if (!A) return { weapons: d + off <= range ? 0 : null, arrive: 0 };
+    let v = R.rel.dot(_b.subVectors(P, R.obj.position).normalize()), ph = A.ph === 'over' ? 'over' : A.ph, t = 0, tw = d + off <= range ? 0 : null;
+    let flip = ph === 'flip' ? _c.set(0, 0, -1).applyQuaternion(R.obj.quaternion).angleTo(_d.copy(R.rel).negate()) / K.turn : 0;
+    const step = 1;
+    for (let i = 0; i < 900; i++) {
+      const stop = v > vEnd ? v * A.flipT + (v * v - vEnd * vEnd) / (2 * K.accel * 0.85) + K.short : 0;
+      let a = 0;
+      if (ph === 'burn') {
+        a = Math.min(K.accel, (K.vMax - v) / step);
+        if (stop >= d) (ph = 'flip'), (flip = A.flipT), (a = 0);
+      } else if (ph === 'coast') {
+        if (stop >= d) (ph = 'flip'), (flip = A.flipT);
+      } else if (ph === 'flip') {
+        if ((flip -= step) <= 0) ph = v < 0 ? 'over' : 'brake';
+      } else if (ph === 'brake') {
+        a = -clamp((v * v - vEnd * vEnd) / (2 * Math.max(d - K.short, 1)), 0, K.accel);
+        if (v <= vEnd + 1) return { weapons: tw ?? t, arrive: t };
+      } else if (ph === 'over') {
+        a = K.accel;
+        if (v >= -vEnd) {
+          if (d < K.rejoin) return { weapons: tw ?? t, arrive: t };
+          ph = 'burn';
+        }
+      }
+      v += a * step;
+      d -= v * step;
+      t += step;
+      if (tw == null && d + off <= range) tw = t;
+    }
+    return { weapons: tw, arrive: null };
+  },
+
+  /** The raider seen from far off: its drive is a point of light (it is too small to see past a few kilometres),
+   *  bright while it burns and brightest braking, when its plume points at her; nothing while it coasts. */
+  plumeFrame(camera) {
+    const R = this.raider;
+    const p = (this.plume ??= plumePoint(this.scene));
+    const range = R && !R.gone && !R.dead && camera ? R.obj.position.distanceTo(camera.position) : 0;
+    if (!range || range < 3000) return void (p.visible = false);
+    const toUs = _a.subVectors(camera.position, R.obj.position).normalize();
+    const nose = _b.set(0, 0, -1).applyQuaternion(R.obj.quaternion);
+    const thrust = R.approach ? R.approach.thrust : 1;
+    const aspect = 0.5 + 0.5 * Math.max(0, -nose.dot(toUs)); // the plume, out of its tail, toward us
+    const k = thrust * aspect * clamp(Math.sqrt(80000 / range), 0.55, 1) * clamp((range - 3000) / 4000, 0, 1);
+    p.visible = k > 0.02;
+    p.position.copy(camera.position).addScaledVector(toUs, -3000);
+    p.material.opacity = Math.min(1, 1.6 * k * (0.85 + 0.15 * Math.sin(this.time * 21) * Math.sin(this.time * 6.3)));
+    p.material.size = 5 + 7 * k;
   },
 
   /** A gunnery drill: a tug streams a target sled down the side `from` on straight, steady passes (the layout's
@@ -96,32 +270,10 @@ export const raidParts = {
     const K = R.K;
     if (R.dead) return;
     // Steer for the next waypoint, which is in the carrier's frame (it moves and turns with her; `fixedQ`: it only moves).
+    // Seen coming, it is still on its way in: the approach flies it (`approachFrame`).
     const wp = R.wps[R.wi];
-    const target = this.wpWorld(R, wp.p, _a);
-    const to = _b.subVectors(target, R.obj.position);
-    if (to.length() < 160 && R.wi < R.wps.length - 1) R.wi++;
-    const want = _c.copy(to).normalize().multiplyScalar(K.speed * (wp.leave ? 1.6 : 1));
-    const dv = _d.subVectors(want, R.rel);
-    const step = K.accel * dt;
-    if (dv.length() > step) dv.setLength(step);
-    R.rel.add(dv);
-    // Jinking: a sideways push that changes every second or two, so a long shot (seconds in flight) misses and a close
-    // one does not.
-    if ((R.jinkT -= dt) <= 0) {
-      R.jinkT = 1.2 + this.rand() * 1.6;
-      R.jink.set(this.rand() - 0.5, this.rand() - 0.5, this.rand() - 0.5);
-      R.jink.addScaledVector(R.rel, -R.jink.dot(R.rel) / Math.max(1, R.rel.lengthSq())).setLength(K.jink ?? 0);
-      if (R.weave.dot(R.jink) > 0 && this.rand() < 0.6) R.jink.negate(); // weave back and forth, not off in a line
-    }
-    R.weave.addScaledVector(R.jink, dt).multiplyScalar(1 - Math.min(1, dt * 0.4));
-    if (R.weave.length() > 45) R.weave.setLength(45);
-    R.v.copy(R.rel).add(R.weave); // its whole velocity past her: what a gun has to lead
-    R.obj.position.addScaledVector(R.v, dt).addScaledVector(this.body.vel, dt);
-    // Nose along its way past her, banking into the turn.
-    _m.lookAt(_a.copy(R.obj.position), _b.copy(R.obj.position).add(R.rel), _c.copy(this.C.obj.up).applyQuaternion(this.C.obj.quaternion));
-    _q.setFromRotationMatrix(_m);
-    R.obj.quaternion.slerp(_q, Math.min(1, dt * 2.5));
-    R.obj.updateMatrixWorld(true);
+    if (R.approach) this.approachFrame(R, dt);
+    else this.passFrame(R, wp, dt);
     R.sinceHit += dt;
     // Its turrets track the carrier.
     const centre = this.C.obj.position;
@@ -169,6 +321,36 @@ export const raidParts = {
       _a.set((this.rand() - 0.5) * 16, 4, (this.rand() - 0.2) * 40).applyMatrix4(R.obj.matrixWorld);
       this.flash(_a, 2 + this.rand() * 3, '#ff8a30', 0.5);
     }
+  },
+
+  /** One frame of the firing passes: steer for waypoint `wp` (the steering, the jinking, the move and the nose). */
+  passFrame(R, wp, dt) {
+    const K = R.K;
+    const target = this.wpWorld(R, wp.p, _a);
+    const to = _b.subVectors(target, R.obj.position);
+    if (to.length() < 160 && R.wi < R.wps.length - 1) R.wi++;
+    const want = _c.copy(to).normalize().multiplyScalar(K.speed * (wp.leave ? 1.6 : 1));
+    const dv = _d.subVectors(want, R.rel);
+    const step = K.accel * dt;
+    if (dv.length() > step) dv.setLength(step);
+    R.rel.add(dv);
+    // Jinking: a sideways push that changes every second or two, so a long shot (seconds in flight) misses and a close
+    // one does not.
+    if ((R.jinkT -= dt) <= 0) {
+      R.jinkT = 1.2 + this.rand() * 1.6;
+      R.jink.set(this.rand() - 0.5, this.rand() - 0.5, this.rand() - 0.5);
+      R.jink.addScaledVector(R.rel, -R.jink.dot(R.rel) / Math.max(1, R.rel.lengthSq())).setLength(K.jink ?? 0);
+      if (R.weave.dot(R.jink) > 0 && this.rand() < 0.6) R.jink.negate(); // weave back and forth, not off in a line
+    }
+    R.weave.addScaledVector(R.jink, dt).multiplyScalar(1 - Math.min(1, dt * 0.4));
+    if (R.weave.length() > 45) R.weave.setLength(45);
+    R.v.copy(R.rel).add(R.weave); // its whole velocity past her: what a gun has to lead
+    R.obj.position.addScaledVector(R.v, dt).addScaledVector(this.body.vel, dt);
+    // Nose along its way past her, banking into the turn.
+    _m.lookAt(_a.copy(R.obj.position), _b.copy(R.obj.position).add(R.rel), _c.copy(this.C.obj.up).applyQuaternion(this.C.obj.quaternion));
+    _q.setFromRotationMatrix(_m);
+    R.obj.quaternion.slerp(_q, Math.min(1, dt * 2.5));
+    R.obj.updateMatrixWorld(true);
   },
 
   /** One shell from the raider, aimed into a compartment chosen by size, led for how it and the carrier are moving. */
@@ -312,3 +494,16 @@ export const raidParts = {
     this.endRaid('splash', 'Splash one: the raider is destroyed.');
   }
 };
+
+
+/** The far raider's drive: one soft point that rides with the camera, as the stars do (`plumeFrame`). */
+function plumePoint(scene) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(3), 3));
+  const p = new THREE.Points(g, new THREE.PointsMaterial({ map: softDot(), color: '#ffd2a8', size: 6, sizeAttenuation: false, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
+  p.frustumCulled = false;
+  p.renderOrder = -6;
+  p.name = 'raider-plume';
+  scene.add(p);
+  return p;
+}
