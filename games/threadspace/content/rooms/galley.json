@@ -1,0 +1,213 @@
+{
+  "id": "galley",
+  "ship": "carrier",
+  "kind": "galley",
+  "job": "Cooks three meals a day and the night watch's soup for the whole ship's company, and sends them round the ring in hot cabinets to the messes.",
+  "trade": "galley",
+  "voice": "Cook",
+  "keeper": {
+    "who": "toma",
+    "body": 1,
+    "dept": "crew",
+    "spots": {
+      "pass": { "at": [-1.0, -66.2], "yaw": 3.1416, "pose": "lookAround" },
+      "island": { "at": [1.6, -66.75], "yaw": 0, "pose": "workTable" },
+      "sinks": { "at": [-3.0, -68.4], "yaw": 1.5708, "pose": "workTable" }
+    }
+  },
+  "day": [
+    {
+      "id": "breakfast-on", "hours": ["05:00", "06:30"], "menu": "breakfast",
+      "doing": "Breakfast on: the ranges lit, the porridge in the boiler.",
+      "keeper": "pass",
+      "hands": { "n": [3, 3], "poses": ["workTable"], "depts": ["crew"] },
+      "show": ["hobs", "steam", "oven"],
+      "say": ["Morning. Bacon's on, porridge is on, and nobody's touched my stock pot. Keep it that way.", "Breakfast is {menu}. Hot cabinets out at half past."],
+      "tasks": ["stock"]
+    },
+    {
+      "id": "breakfast-out", "hours": ["06:30", "08:00"], "menu": "breakfast",
+      "doing": "Breakfast served: the hot cabinets gone round to the messes.",
+      "keeper": "pass",
+      "hands": { "n": [2, 2], "poses": ["workTable"], "depts": ["crew"] },
+      "show": ["hobs", "steam"],
+      "say": ["Breakfast's out. If the mess wants more toast, they can ask nicely.", "Go and help on the servery in the mess if you've nothing in your hands."],
+      "tasks": []
+    },
+    {
+      "id": "clean-am", "hours": ["08:00", "09:30"],
+      "doing": "Cleaning down after breakfast.",
+      "keeper": "sinks",
+      "hands": { "n": [2, 2], "poses": ["workTable"], "depts": ["crew"] },
+      "show": ["washing"],
+      "say": ["Clean as you go, and clean when you've gone. Every pan, every surface.", "A dirty galley sinks a ship faster than a torpedo. Ask anyone who's had the runs in a spin drum."],
+      "tasks": ["scrub", "dishes"]
+    },
+    {
+      "id": "dinner-on", "hours": ["09:30", "11:30"], "menu": "dinner",
+      "doing": "Dinner on: veg prepped on the island, the stock pot on.",
+      "keeper": "island",
+      "hands": { "n": [3, 3], "poses": ["workTable"], "depts": ["crew"] },
+      "show": ["hobs", "steam", "oven", "veg"],
+      "say": ["Dinner is {menu}. A whole ship's company, give or take the ones who skip it.", "Watch your fingers on the island. I've no time to fill in an injury report."],
+      "tasks": ["veg", "stock"]
+    },
+    {
+      "id": "dinner-out", "hours": ["11:30", "13:30"], "menu": "dinner",
+      "doing": "Dinner served.",
+      "keeper": "pass",
+      "hands": { "n": [2, 2], "poses": ["workTable"], "depts": ["crew"] },
+      "show": ["hobs", "steam"],
+      "say": ["Dinner's out. The messes have it.", "If you're not busy here, the mess servery could use you."],
+      "tasks": []
+    },
+    {
+      "id": "clean-pm", "hours": ["13:30", "14:30"],
+      "doing": "Cleaning down after dinner.",
+      "keeper": "sinks",
+      "hands": { "n": [2, 2], "poses": ["workTable"], "depts": ["crew"] },
+      "show": ["washing"],
+      "say": ["Pans first, then the line. I want to see my face in it."],
+      "tasks": ["scrub", "dishes"]
+    },
+    {
+      "id": "supper-on", "hours": ["14:30", "17:00"], "menu": "supper",
+      "doing": "Supper on, and tomorrow's bread proving.",
+      "keeper": "island",
+      "hands": { "n": [3, 3], "poses": ["workTable"], "depts": ["crew"] },
+      "show": ["hobs", "steam", "oven", "veg", "dough"],
+      "say": ["Supper is {menu}. And the bread for the morning's proving, so nobody slam that door.", "This is the best hour in the galley. Smell that."],
+      "tasks": ["veg", "stock"]
+    },
+    {
+      "id": "supper-out", "hours": ["17:00", "19:30"], "menu": "supper",
+      "doing": "Supper served.",
+      "keeper": "pass",
+      "hands": { "n": [2, 2], "poses": ["workTable"], "depts": ["crew"] },
+      "show": ["hobs", "steam"],
+      "say": ["Supper's going round. Last cabinets at seven.", "Go and get something to eat yourself before it's gone. That's an order."],
+      "tasks": []
+    },
+    {
+      "id": "clean-eve", "hours": ["19:30", "21:00"],
+      "doing": "The last clean down; the galley shuts for the night.",
+      "keeper": "sinks",
+      "hands": { "n": [1, 2], "poses": ["workTable"], "depts": ["crew"] },
+      "show": ["washing"],
+      "say": ["Last clean of the day. Do it properly and we all go to bed.", "The duty cook has the galley tonight. The soup's at a quarter to midnight."],
+      "tasks": ["scrub", "dishes"]
+    },
+    {
+      "id": "shut-eve", "hours": ["21:00", "22:30"],
+      "doing": "Shut for the night; the stock pot on low.",
+      "keeper": null,
+      "hands": null,
+      "show": ["steam"],
+      "say": [],
+      "tasks": []
+    },
+    {
+      "id": "soup", "hours": ["22:30", "23:45"], "menu": "soup",
+      "doing": "The duty cook making the night watch's soup.",
+      "keeper": null,
+      "hands": { "n": [1, 1], "poses": ["workTable"], "depts": ["crew"] },
+      "show": ["hobs", "steam"],
+      "say": [],
+      "tasks": ["soup"]
+    },
+    {
+      "id": "shut-night", "hours": ["23:45", "05:00"],
+      "doing": "Shut for the night.",
+      "keeper": null,
+      "hands": { "n": [0, 1], "poses": ["workTable"], "depts": ["crew"] },
+      "show": [],
+      "say": [],
+      "tasks": []
+    }
+  ],
+  "periods": [
+    {
+      "id": "secured", "doing": "Secured for general quarters: ranges off, the gas isolated, nobody here.",
+      "keeper": null, "hands": null, "show": [], "say": [], "tasks": []
+    },
+    {
+      "id": "out", "doing": "Cleared: the ranges off and everyone out.",
+      "keeper": null, "hands": null, "show": [], "say": [], "tasks": []
+    },
+    {
+      "id": "ranges-off", "doing": "The ranges turned off till damage control has dealt with it.",
+      "keeper": "pass",
+      "hands": { "n": [1, 2], "poses": ["workTable"], "depts": ["crew"] },
+      "show": [], "say": ["Ranges stay off till damage control say otherwise. Nobody lights a thing."], "tasks": []
+    },
+    {
+      "id": "action-messing", "menu": "action",
+      "doing": "Action messing: sandwiches and soup for a ship that has been at her stations.",
+      "keeper": "island",
+      "hands": { "n": [3, 3], "poses": ["workTable"], "depts": ["crew"] },
+      "show": ["hobs", "steam", "sandwiches"],
+      "say": ["Sandwiches and soup, as fast as you can cut them. They've been at their stations, they'll be starving.", "Never mind what the clock says. When the ship's been at general quarters, we feed her."],
+      "tasks": ["sandwiches"]
+    }
+  ],
+  "tasks": {
+    "veg": {
+      "label": "Prep the veg", "doing": "Prepping the veg", "at": [0.7, -68.3], "r": 1.3, "secs": 20,
+      "trade": "galley", "needs": "knife-roll",
+      "lacks": "Your knife roll's in {where}, hand. Go and get it. Nobody preps veg with the galley's blunt ones.",
+      "ask": "Veg for {menu}, hand. The island, and use your own knives.",
+      "done": "You top, tail and chop a crate of veg with your own knives. They are still sharp.",
+      "says": "That's a tidy dice. Into the tubs and onto the line."
+    },
+    "stock": {
+      "label": "Mind the stock pot", "doing": "Minding the stock pot", "at": [-1.4, -64.95], "r": 1.3, "secs": 12,
+      "trade": "galley",
+      "ask": "Skim the stock pot and give it a stir. Gently.",
+      "done": "You skim the stock, stir it and turn it down a notch.",
+      "says": "Good. That pot's been going since we left the yard."
+    },
+    "scrub": {
+      "label": "Scrub the line", "doing": "Scrubbing the line", "at": [2.3, -64.95], "r": 1.3, "secs": 18,
+      "trade": "galley",
+      "ask": "The line wants scrubbing. Hobs, fronts, the hood's filters.",
+      "done": "You scrub the hobs, the fronts and the hood's filters until they shine.",
+      "says": "I can see my face in it. Shame about the face."
+    },
+    "dishes": {
+      "label": "Load the dishwasher", "doing": "Loading the dishwasher", "at": [-3.45, -66.5], "r": 1.2, "secs": 15,
+      "trade": "galley",
+      "ask": "Pans and trays to the sinks, and keep that dishwasher fed.",
+      "done": "You rack the trays and the pans and start the dishwasher.",
+      "says": "Lovely. Next load in twenty."
+    },
+    "soup": {
+      "label": "Make the night watch's soup", "doing": "Making the soup", "at": [2.3, -64.95], "r": 1.3, "secs": 25,
+      "trade": "galley", "needs": "recipe-card",
+      "lacks": "You'll want the leading cook's recipe card for the soup. It's in {where}.",
+      "done": "You make the night watch's soup from the leading cook's card: {menu}. It goes round to the messes at a quarter to midnight."
+    },
+    "sandwiches": {
+      "label": "Cut sandwiches", "doing": "Cutting sandwiches", "at": [0.7, -68.3], "r": 1.3, "secs": 15,
+      "trade": "galley", "needs": "knife-roll",
+      "lacks": "Knife roll, hand. It's in {where}. Quick as you like.",
+      "ask": "Sandwiches, hand. Your knives, the island, as many as you can.",
+      "done": "You cut and wrap three trays of sandwiches.",
+      "says": "That's the way. Get those out to the messes."
+    }
+  },
+  "events": {
+    "stations": { "period": "secured", "say": "General quarters! Ranges off, gas isolated. Galley secured. Go!", "clear": true },
+    "fire-here": { "period": "out", "say": "Fire in the galley! Ranges off, everyone out, shut the door behind you!", "clear": true },
+    "fire": { "period": "ranges-off", "say": "Hear that? A fire somewhere. Ranges off till damage control have it." },
+    "breach-here": { "period": "out", "mins": 15, "say": "That's a breach in this drum! Everything off, everybody out!", "clear": true },
+    "breach": { "period": "ranges-off", "mins": 10, "say": "Hull breach somewhere aboard. Ranges off till we hear more." },
+    "stand-down": { "period": "action-messing", "mins": 60, "say": "Right, they've secured. Action messing: sandwiches and soup. Move!" }
+  },
+  "menus": {
+    "breakfast": ["bacon, eggs, beans and toast", "porridge, fried bread and tomatoes", "sausages, scrambled egg and toast", "porridge and kippers", "bacon rolls and beans", "eggs any way and hash browns", "porridge, toast and marmalade"],
+    "dinner": ["roast chicken, potatoes and greens", "beef stew and dumplings", "fish, chips and peas", "lamb curry and rice", "pie, mash and gravy", "chilli and rice", "pork chops, mash and cabbage"],
+    "supper": ["cottage pie and peas", "pasta bake and salad", "sausage and mash", "chicken and vegetable soup with fresh bread", "omelettes and chips", "macaroni cheese", "curry, rice and naan"],
+    "soup": ["leek and potato", "tomato and lentil", "chicken and barley", "pea and ham", "minestrone", "mushroom", "beef and vegetable"],
+    "action": ["sandwiches and soup", "bacon rolls and tea", "cheese sandwiches and soup"]
+  }
+}

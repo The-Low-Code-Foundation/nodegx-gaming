@@ -1,0 +1,14 @@
+{
+  "id": "quill",
+  "name": "Leading Hand Quill",
+  "dept": "crew",
+  "placeholder": "A trade's leading hand (content/professions/): the name, the rank and the casting are working placeholders for the story pass.",
+  "cast": {
+    "voiceId": null,
+    "design": "A precise, dry man in his fifties with a soft West Country accent.",
+    "gender": "male",
+    "language": "en-GB",
+    "style": "Unhurried and exact; everything is a number on a list.",
+    "sample": "If it isn't tagged, it isn't aboard. Tag it."
+  }
+}

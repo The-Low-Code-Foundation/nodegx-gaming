@@ -472,7 +472,7 @@ export class WalkSeat {
     // Weightless rooms (`float` in the layout: the spin-drum carrier's spine, crew tunnel and trunks): by the handholds
     // (weightless.mjs, `walker.floater`).
     if (walking) walker.float = !this.drumNow && !this.hubNow && !this.climb && !!roomAt(C, this.deckNow, walker.pos.x, walker.pos.z)?.float;
-    if (walking) walker.frame(f, dt, { canMove: !this.G.fading && !routine.billOpen && !this.ride && !this.swing && !this.climb });
+    if (walking) walker.frame(f, dt, { canMove: !this.G.fading && !routine.billOpen && !this.G.rack?.open && !this.ride && !this.swing && !this.climb });
     if (walking && !walker.float) {
       walker.floater?.idle(dt); // where there is weight the suit's puffer tops up
       // Floated into a room with weight (or off a ladder): your feet back on its deck.

@@ -636,6 +636,9 @@ gain, so it isn't recommended; the events and the folders above get most of the 
 
 ## The new course (21 November 2026)
 
+> **Superseded on 26 November 2026 by [`COMMAND.md`](COMMAND.md)**: the player as the ship's command, with the space
+> map, the ship view and possession, instead of the deck hand's career. What this course built is reused there.
+
 ### What play-testing found
 
 The carrier is a good place and a poor game. Three things, in the player's words and in the code:
@@ -990,14 +993,154 @@ the levels of the new layers want the player's ears.
 
 Next in this series (agreed 25 November 2026):
 
-1. **Who you are** ([`WHO-YOU-ARE.md`](WHO-YOU-ARE.md), the next session): choose a trade (a low-level rating's job
+1. **Who you are** ([`WHO-YOU-ARE.md`](WHO-YOU-ARE.md), done 25 November 2026: below): choose a trade (a low-level rating's job
    aboard the carrier, each tied to real rooms), woman or man and skin tone, then wake at a rack that is yours, with
    your own things in a locker you stow in and take from.
-2. Your own arms in first person, from the body chosen there: hands on holds, the helm and the turret's grips.
-3. Deeper interior surfaces: lit materials, relief and wear where people go, stencils that say true things.
-4. Rooms brought to life a few at a time: each with a job for the ship, someone with a reason to be there, a use for
-   you, and a reaction to events. Your trade's rooms first; then the cutter's eight and the five boat rooms over the
-   berths.
+2. **Your own arms** in first person ([`ARMS.md`](ARMS.md), done 25 November 2026: below), from the body chosen there:
+   hands on holds, the helm and the turret's grips.
+3. **Deeper interior surfaces** ([`SURFACES.md`](SURFACES.md), done 26 November 2026: below): lit materials, relief
+   and wear where people go, stencils that say true things.
+4. Rooms brought to life a few at a time ([`ROOMS.md`](ROOMS.md), started 25 November 2026 with the galley hand's
+   three: below): each with a job for the ship, someone with a reason to be there, a use for you, and a reaction to
+   events. Your trade's rooms first; then the cutter's eight and the five boat rooms over the berths.
+
+### Who you are (25 November 2026)
+
+Built from [`WHO-YOU-ARE.md`](WHO-YOU-ARE.md), tasks 1 to 5, with the player's three answers: seven trades in the first
+card (damage control, deck and hangar, stores, galley, mechanic's mate, hydroponics, environmental); woman or man, then
+one of three faces, then the skin; no name (the plate says your trade, the voices "hand").
+
+1. **The trades as content** (`content/professions/`, `src/core/trade.mjs`): each sets your part of ship, your muster
+   (room, line, leading hand, the way out), your rack, your trade's things and the line you wake to; the career's
+   words follow it (`{start}`, `{trade}`, `{part}`, `{muster}`, `{bunk}`, `{leading}`). Damage control is exactly the
+   old watch-bill line, so free roam and every `?at=` page are as they were. Six new leading hands
+   (`content/people/`), placeholder names, cast but not recorded.
+2. **The card** (`src/carrier/you.mjs`): on a fresh career, before you wake; a turning figure in the duty suit with
+   the trade's collar, the skin tinted by the wardrobe's `tone`.
+3. **Your rack** (`src/carrier/rack.mjs`): a drum's berths room now has a plan (`quartersPlan`), so a trade's bunk is a
+   real rack with a real locker. Yours has the plate, your blanket, a reading lamp and a shelf; the other racks have
+   lived-in odds (an own blanket, a photo, a thing on the shelf) and curtains half drawn on the bottom berths.
+4. **Your things** (`content/things.json`, `src/core/things.mjs`): personal things picked by your seed and your
+   trade's things, in your pockets, your locker, on your shelf, or in your stowage at the cutter's fourth bunk, saved
+   in the voyage so they cross ships and survive a reload. The locker card takes, stows and shelves.
+5. **The first order** is now `stow` (put one thing in your locker and take one out) before the cutter's commander;
+   `tools/check.mjs` checks the trades and the things, and every career line filled with each trade's words.
+
+Checked in the browser with the sound muted: the card, a galley hand waking in Berths 4 (plate, blanket, lamp, the
+paperback put on the shelf), the locker card by mouse and keys, the stow order, a reload, the cutter's stowage and back.
+The `service` check was re-baselined (the new step, the card, the seed): see CLAUDE.md.
+
+**Left for later**: the leading hands' lines recorded (`node tools/voices.mjs`); a use for each thing (the living-rooms
+work: the knife roll in the galley, the torch in the dark); ~~your own arms, from the body chosen here~~ (done: below); a muster the
+player has watched for each drum trade with the hands drawn; the plate is small to read from the passage; the card on
+a phone has not been tried.
+
+### Your own arms (25 November 2026)
+
+Built from [`ARMS.md`](ARMS.md), tasks 1 to 7, overnight with nobody to ask (its last section lists what was decided).
+
+1. **The rig** (`src/carrier/arms.mjs`): you, dressed as the crew are, in what you are wearing, cut down at load to
+   forearms and hands (by the bone each triangle hangs from, so any of the six bodies and any outfit), the hands toned
+   to your skin, a cuff ring on the duty suit's wrists, gloves only with your helmet shut. Hung on the camera, the
+   torso following a quarter of your look; each arm a two-bone solve, a hand frame for any bar, fingers curled. Three
+   draw calls while drawn; nothing when not.
+2. **Weightless**: a hand on the hold you have; hand over hand along a rail (the free hand takes the new grip, the
+   other lets go); adrift, the nearer hand reaches toward the hold you would take; the torso leans toward a hold out of
+   reach (the floater keeps your eye further from the hand than an arm).
+3. **The guide line**: hand over hand, a pull each, reaching ahead and pulling in to the chest. The line itself is
+   still not drawn.
+4. **The helm**: the couch's control arms (`sets/parts.mjs` `helmGrips`) carry the throttle and the side stick in
+   reach on both bridges; the cutter's console lost its old ones (out of reach) and the carrier's helm gets them for the
+   first time. Both hands on them.
+5. **The turret**: both hands on the cab's spade grips (`turret-cab.mjs` `grips`), hidden zoomed and on the way in.
+6. **Walking** where there is weight the hands hang and swing with your step (seen when you look down); at a use, a
+   card or a fade they are lowered; on a ladder, a lift, a hub and strapped in they are not drawn.
+
+Checked in the browser with the sound muted: a weightless rail on the bridge (and hand over hand along it), the
+carrier's helm, a dorsal turret (and the zoom), the cutter's helm, the hangar's guide line, walking in the sick bay's
+drum; as a man with dark skin (galley) and a woman with light skin (deck: the flight department's cuff, and the
+gloves in the airless hangar). `runAll` keeps every baseline (`brace` fails
+while the straps are parked, as before); `node tools/check.mjs` and `node tools/check.mjs cutter` pass.
+
+**Left for later**: hands on a ladder's rungs and a lift's rail (hidden there now); a hand flat on a wall as you push
+off it; the stick and throttle moving with the helm's commands; the trigger finger on a shot; a fighter's cockpit; a
+thing from your locker in your hand; your legs and body when you look down; drawing the guide line; the backs of the
+hands read dark in the turret cab's baked light (the arms are lit by the scene's lamps, the cab is not).
+
+### Rooms brought to life (25 November 2026)
+
+Built from [`ROOMS.md`](ROOMS.md), overnight with nobody to ask (its last section lists what was decided): the galley
+hand's rooms in the forward drum, the galley, the mess and the senior rates' mess. The pattern is data
+(`content/rooms/`, one file a room, checked by `tools/check.mjs`); the props are code.
+
+1. **The day**: each room's periods by the ship's clock. The galley's: breakfast on from 05:00 and out at 06:30, the
+   forenoon's clean-up, dinner on and out at 11:30, supper, the evening's clean-up, the ranges shut, and the night
+   watch's soup at 22:30 served at 23:45. The messes follow it: a servery manned, diners, the dirty trays, the soup.
+2. **What shows**: the hobs glowing with pans on them, steam off the pots and the urn, the oven's window, veg and dough
+   on the counters, washing up, the servery's food in its trays (coloured by the meal), sandwiches, dirty trays and
+   mugs on the tables, a menu board drawn live (the meal, the time, what the galley is doing).
+3. **Leading Cook Toma** runs the galley: at the pass at breakfast, the island at dinner, the sinks after; she walks
+   between them round the furniture while you watch (a grid path), and out at general quarters. Talk to her: to a
+   galley hand, the job still to do; to anyone else, the period's lines.
+4. **A galley hand's work**: hold E at the place for its seconds. Prep the veg (needs the knife roll), the stock, the
+   scrub, the dishes, the night soup (needs the recipe card), action sandwiches; in the messes, serve and clear (and,
+   for anyone, take a meal or the soup). A thing you lack is named where it is (your locker, your shelf, the cutter).
+   Done is kept for that period of that day in the voyage; nothing is a career step.
+5. **Events**: at general quarters the galley is secured and both messes empty; a fire in the galley clears it, a
+   fire elsewhere turns its ranges off; a breach in the forward drum clears it for a quarter of an hour; after the
+   stand-down, an hour of action messing (sandwiches, the urn).
+
+Checked in the browser with the sound muted: a fresh career as a galley hand; the galley at 10:00, 12:10, 17:00, 23:00
+and 23:50; the knife roll refused from the cutter's stowage then fetched; each task done; Toma's lines; general
+quarters, the stand-down, fires and breaches here and elsewhere; the muster hiding her. `node tools/check.mjs` and
+`node tools/check.mjs cutter` pass; `runAll` keeps every baseline (`brace` fails while the straps are parked, as before).
+
+**Left for later**: the lines recorded (they are subtitles); a steward in the senior rates' mess; the servery's hands
+stand in front of the counter, so they read as a queue more than as cooks behind it; no galley sounds (the ranges, the
+pans, the clatter of a meal); no sit-down meal for you; the guide's marker does not point at a task; each other
+trade's first room (ROOMS.md, "Next"); the cutter's eight rooms (a `when` beside `hours`: the cutter has no day's
+routine); the five boat rooms over the berths.
+
+### Deeper interior surfaces (26 November 2026)
+
+Built from [`SURFACES.md`](SURFACES.md), overnight with nobody to ask (its last section lists what was decided). All
+drawn in code at load; no downloads, nothing for `CREDITS.md`.
+
+1. **Relief and lit materials** (`sets/relief.mjs`): a normal map per wall, deck and deckhead finish, drawn to the plan
+   of its colour texture (panel insets, kick plates, rails, rivets, louvres, quilted pads, tile grout, tread bars and
+   dots, plate seams), on Phong with a small sheen per finish (`LIT`).
+2. **Wear and grime** (`sets/wear.mjs`), placed from the layout: in the drums a worn lane round the ring corridor,
+   thresholds through every door, trails from a room's door into it and a worn patch at every seat and work place; in
+   the weightless hull hand smudges behind every hold, boot marks round the deck and deckhead handles, push-off scuffs
+   either side of every door; grease at the galley's work places and on the splashback they face; oil, streaks and rust
+   in the machinery spaces; a passage dirtier by a door into one.
+3. **Stencils** (`sets/stencils.mjs`): the compartment's number and name beside each door (`AO-85-17-L / GALLEY`),
+   the pipe's system on bands round the passages' deckhead pipes with a flow arrow on the propellant toward the drive,
+   the deck at each ladder's foot (`▲ DECK 3 · …`), the segment and the spin in the ring corridors
+   (`SEG 17 · SPINWARD ▶`).
+
+The five spots, before and after (the browser pane hidden, 1280 × 720 at pixel ratio 2, `composer.render()` then
+`readPixels`, median of 30):
+
+| Spot | Before | After | What changed |
+|---|---|---|---|
+| Fixed-hull passage (deck 2) | 233 draws, 32.3 ms | 235 draws, 34.9 ms (31.1 on a second load) | The deck's tread dots and the louvres and rails read in relief; COOLANT and PROPELLANT bands on the pipes, the propellant's arrow toward the drive; boot scuffs either side of the doors. |
+| The bridge | 366 draws, 32.2 ms | 367 draws, 31.9 ms | The deck plate's seams and rivets catch the lamps; boot marks round the deck handles by the consoles. |
+| A drum's berths room (quarters B) | 139 draws, 25.3 ms | 22.9 ms (other hands in view) | Quilted padding in relief; the stencil AI-85-0-L / QUARTERS B by the door; the worn trail in from the door and patches at the racks. |
+| The galley (10:00) | 72 draws, 22.3 ms | 22.5 ms | Tile grout in relief with a slight glaze; grease on the deck at the work places and up the splashback; AO-85-17-L / GALLEY; the threshold worn. |
+| The cutter's crew space | 110 draws, 24.6 ms | 111 draws, 25.9 ms | Deck and padded walls in relief; push-off scuffs at the door. No compartment number: the puffer panel and the lockers flank its door. |
+
+A same-scene A/B (swapping the Phong surfaces back to Lambert and hiding the decals, in turn, on one page) put the
+cost at 2 to 3 ms at pixel ratio 2 (passage 30.2 → 33.0, bridge 27.6 → 30.8, berths 22.9 → 25.2); a second run on
+the bridge was all inside the noise, and the GPU timer was too noisy with the pane hidden to say more. The frame
+budget (`budget.mjs`) still has its pixel ratio to step down. `?surfaces=flat` brings back the old look, for a slow
+machine or a comparison.
+
+Checked in the browser with the sound muted. `node tools/check.mjs` and `node tools/check.mjs cutter` pass. `runAll` keeps every baseline (`brace` fails while the straps are parked, as before).
+
+**Left for later**: measure again with the pane in view (the hidden pane's times swing by 5 ms); wear on the hangar's
+deck and gangway; stencils on the hatches' lids and the kit lockers; a sheen that varies across a surface (a specular map), if the flat sheen
+reads as plastic; decals on the drum's lift cars and the hub rings.
 
 ### What comes over from the first ThreadSpace (for phases 15 and 16)
 

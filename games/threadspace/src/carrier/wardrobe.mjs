@@ -1,6 +1,7 @@
 // Copied from the Life Sim game (games/life-sim/src/wardrobe.mjs): the carrier's crew use its outfit borrowing and
 // clothes recolouring (crew.mjs dresses each person in a soldier's clothes, recoloured as the duty suit or the
-// uniform). Hair borrowing comes along unused. One addition here, not in Life Sim's: a lender marked `plain`
+// uniform). Hair borrowing comes along unused. Two additions here, not in Life Sim's: `tone` (a person's skin to
+// another tone, for the player's own body), and a lender marked `plain`
 // (`mesh.userData.plain` on its body) has its clothes taken by body region rather than by colour (a camouflage print
 // looks like skin to the colour test), and their print flattened out (`wFlat`), leaving folds and seams to the normal
 // map. Keep the two copies otherwise in step by hand if either changes.
@@ -30,7 +31,8 @@ export function uniformsOf(material) {
     UNIFORMS.set(material, (u = {
       wInset: { value: 0 }, wFillSkin: { value: new THREE.Color() }, wAxisAt: { value: new THREE.Vector3() }, wAxis: { value: new THREE.Vector3(0, 0, 1) }, wNeckK: { value: 1 },
       wMask: { value: BLANK }, wAll: { value: 0 }, wCut: { value: 0 }, wFlat: { value: 0 }, wOn: { value: new THREE.Vector3() }, wLum: { value: new THREE.Vector3(1, 1, 1) },
-      wCol0: { value: new THREE.Color() }, wCol1: { value: new THREE.Color() }, wCol2: { value: new THREE.Color() }, wSkin: { value: new THREE.Color(1, 1, 1) }
+      wCol0: { value: new THREE.Color() }, wCol1: { value: new THREE.Color() }, wCol2: { value: new THREE.Color() }, wSkin: { value: new THREE.Color(1, 1, 1) },
+      wTone: { value: new THREE.Color(1, 1, 1) }, wToneRef: { value: new THREE.Color(0.5, 0.35, 0.3) }, wToneOn: { value: 0 }
     }));
   return u;
 }
@@ -61,7 +63,7 @@ transformed = wAxisAt + wAlong + ( wRel - wAlong ) * mix( 1.0, wNeckK, wNeckW.y 
 transformed -= normal * wInset;
 #endif`);
   shader.fragmentShader = shader.fragmentShader
-    .replace('#include <common>', '#include <common>\nuniform sampler2D wMask;\nuniform float wAll, wCut, wFlat;\nuniform vec3 wOn, wLum, wCol0, wCol1, wCol2, wSkin, wFillSkin;\n#ifdef W_FILL\nvarying vec4 vFill;\n#endif')
+    .replace('#include <common>', '#include <common>\nuniform sampler2D wMask;\nuniform float wAll, wCut, wFlat, wToneOn;\nuniform vec3 wOn, wLum, wCol0, wCol1, wCol2, wSkin, wFillSkin, wTone, wToneRef;\n#ifdef W_FILL\nvarying vec4 vFill;\n#endif')
     .replace(
       '#include <map_fragment>',
       `#include <map_fragment>
@@ -78,6 +80,12 @@ transformed -= normal * wInset;
   c = mix( c, fill / max( 1e-3, dot( vFill, vec4( 1.0 ) ) ), wm.r );
 #else
   c = mix( c, c * wSkin, wm.a );
+  if ( wToneOn > 0.5 ) {
+    // A face's skin to another tone (\`tone\`): the texels the colour of its cheeks, not its hair, eyes or brows.
+    vec3 wch = c / max( 1e-4, c.r + c.g + c.b ), wrh = wToneRef / max( 1e-4, wToneRef.r + wToneRef.g + wToneRef.b );
+    float wk = ( 1.0 - smoothstep( 0.03, 0.085, distance( wch, wrh ) ) ) * ( 1.0 - max( wm.r, wm.g ) ) * smoothstep( 0.01, 0.05, l );
+    c = mix( c, c * wTone, wk );
+  }
   c = mix( c, wCol0 * pow( clamp( mix( l, wLum.x, wFlat ) / wLum.x, 0.0, 3.0 ), 0.8 ), wm.r * wOn.x );
   c = mix( c, wCol1 * pow( clamp( mix( l, wLum.y, wFlat ) / wLum.y, 0.0, 3.0 ), 0.8 ), wm.g * wOn.y );
   c = mix( c, wCol2 * pow( clamp( mix( l, wLum.z, wFlat ) / wLum.z, 0.0, 3.0 ), 0.8 ), wm.b * wOn.z );
@@ -1086,6 +1094,35 @@ export async function dress(body, look, donorOf) {
   });
   body.outer.scale.setScalar(look.height ?? 1);
   return { ms: performance.now() - t0, fabrics: info.fabrics, bald: head?.bald ?? true };
+}
+
+// Skin tone (design/WHO-YOU-ARE.md): one person's skin, all of it, to another tone, keeping the photo's own light and
+// shade, so the face keeps its features. For the player's own body only: a crew member keeps the face they have.
+// `target` is a colour ('#hex', sRGB), or null for their own. The arms and hands are the clothes' skin channel (their
+// `wSkin`, which already matches a borrowed outfit's hands to this person), the borrowed neck its fill, the face the
+// texels the colour of the cheeks (`wTone`). Returns this person's own skin (a THREE.Color, linear).
+const TONE_BASE = new WeakMap();
+export function tone(body, target) {
+  const s = stateOf(body), head = s.parts.head && analyse(s.parts.head);
+  const own = head?.skin ?? (s.parts.body ? analyse(s.parts.body).skin : new THREE.Color(0.5, 0.35, 0.3));
+  const want = target ? new THREE.Color(target) : own.clone();
+  const k = ['r', 'g', 'b'].map((c) => Math.min(4, Math.max(0.25, want[c] / Math.max(1e-3, own[c]))));
+  const base = (u, key) => (TONE_BASE.get(u[key]) ?? (TONE_BASE.set(u[key], u[key].value.clone()), TONE_BASE.get(u[key])));
+  const scaled = (u, key) => u[key].value.copy(base(u, key)).multiply(new THREE.Color(...k));
+  const clothes = s.grafts.outfit?.[0] ?? s.parts.body, neck = s.grafts.outfit?.[1];
+  if (clothes) scaled(uniformsOf(clothes.material), 'wSkin');
+  if (neck) {
+    const u = uniformsOf(neck.material);
+    scaled(u, 'wSkin');
+    scaled(u, 'wFillSkin');
+  }
+  if (s.parts.head) {
+    const u = uniformsOf(s.parts.head.material);
+    u.wTone.value.setRGB(...k);
+    u.wToneRef.value.copy(own);
+    u.wToneOn.value = target ? 1 : 0;
+  }
+  return own;
 }
 
 // What a person offers: their fabrics (for the colour pickers), whether they have hair to lend (`lendsHair`: not bald,

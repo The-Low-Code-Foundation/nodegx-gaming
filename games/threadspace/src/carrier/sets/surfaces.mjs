@@ -1,8 +1,10 @@
 // A room's walls, deck and deckhead (sets.mjs `roomSurfaces`): the canvas textures, with grime low down, and `LOOK`,
-// which kind of room gets what finish and how it is lit.
+// which kind of room gets what finish and how it is lit. The finishes are lit materials with relief (relief.mjs);
+// wear and stencils go on top as decals (wear.mjs, stencils.mjs). design/SURFACES.md.
 
 import * as THREE from 'three';
 import { mulberry } from '../../util.mjs';
+import { reliefOf, LIT } from './relief.mjs';
 
 // --- surfaces ------------------------------------------------------------------------------------------------------
 
@@ -283,21 +285,35 @@ const ROOM = {
 export const lookKey = (c) => ROOM[c.id] ?? (c.drum && c.system === 'corridor' ? 'ring' : BY_SYSTEM[c.system]) ?? 'corridor';
 export const lookOf = (c) => LOOK[lookKey(c)];
 
+/** `?surfaces=flat`: the room surfaces as they were before relief and wear (design/SURFACES.md). */
+export const FLAT = new URLSearchParams(globalThis.location?.search ?? '').get('surfaces') === 'flat';
+
 const surfCache = new Map();
 /** The room's surfaces (walls, deck, deckhead, trim), shaped as decor.mjs `surfaces` so `Interior` builds with them. */
 export function roomSurfaces(c) {
   const L = lookOf(c);
   const key = `${L.wall}|${L.floor}|${L.tint}|${L.deck}|${L.ceil}|${L.trim}`;
   if (surfCache.has(key)) return surfCache.get(key);
-  const m = (color, map, uv) => {
-    const x = new THREE.MeshLambertMaterial({ color, map, flatShading: true });
+  // Lit: Phong with the finish's relief as a normal map and its own sheen (relief.mjs `LIT`). Flat shading stays: the
+  // tangent frame comes from screen-space derivatives, so the baked, world-mapped uv needs no tangents. `?surfaces=flat`
+  // keeps the old flat Lambert finish (and no wear: wear.mjs), for a slow machine or to compare.
+  const m = (color, map, uv, part, kind) => {
+    if (FLAT) {
+      const x = new THREE.MeshLambertMaterial({ color, map, flatShading: true });
+      x.userData.uv = uv;
+      return x;
+    }
+    const lit = part === 'ceil' ? LIT.ceil : LIT[part][kind];
+    const normalMap = reliefOf(part, kind);
+    const x = new THREE.MeshPhongMaterial({ color, map, normalMap, flatShading: true, specular: new THREE.Color().setScalar(lit.spec), shininess: lit.shine });
+    x.normalScale.setScalar(lit.depth);
     x.userData.uv = uv;
     return x;
   };
   const wall = tex(`w|${L.wall}`, 256, 512, (g, w, h) => WALLS[L.wall](g, w, h, mulberry(L.wall.length * 31)));
   const floor = tex(`f|${L.floor}`, 256, 256, (g, w, h) => FLOORS[L.floor](g, w, h, mulberry(L.floor.length * 17)));
   const ceil = tex('c', 256, 256, ceilTex);
-  const s = { wall: m(L.tint, wall, [1.5, 3]), floor: m(L.deck, floor, L.floor === 'nonskid' ? [2, 2] : [2, 2]), ceil: m(L.ceil, ceil, [1.5, 1.5]), trim: new THREE.MeshLambertMaterial({ color: L.trim, flatShading: true }) };
+  const s = { wall: m(L.tint, wall, [1.5, 3], 'wall', L.wall), floor: m(L.deck, floor, [2, 2], 'floor', L.floor), ceil: m(L.ceil, ceil, [1.5, 1.5], 'ceil'), trim: new THREE.MeshLambertMaterial({ color: L.trim, flatShading: true }) };
   surfCache.set(key, s);
   return s;
 }

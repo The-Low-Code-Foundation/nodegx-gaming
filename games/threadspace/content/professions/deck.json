@@ -1,0 +1,23 @@
+{
+  "id": "deck",
+  "title": "Deck hand, hangar crew",
+  "pitch": "The hangar: fighters, cradles, tethers and the gangway.",
+  "blurb": "The hangar crew work the airless hangar in heavy suits: the fighters on their pads, the cutters on their cradles, the tethers, the gangway and the boat crews' gear. Between sorties you are out there clipped on, or in the gear rooms checking what the boats will need.",
+  "dept": "flight",
+  "part": "Hangar crew",
+  "muster": {
+    "room": "boat-gear",
+    "at": [9.3, 82.2],
+    "line": [[9.3, 73.8], [9.3, 75.4], [9.3, 77.0], [9.3, 78.6], [9.3, 80.2]],
+    "face": 1.5708,
+    "leader": {"at": [7.4, 78.0], "yaw": -1.5708},
+    "out": [[5, 76.8], [1.2, 76.8], [0.4, 72.0]]
+  },
+  "bunk": {"room": "quarters-a", "at": [2.2, -83.2]},
+  "wake": {"at": [1.2, -82.2], "yaw": 0},
+  "rooms": ["hangar", "hangar-lock", "boat-gear", "flight-equip"],
+  "items": ["tether-clips", "tally-board"],
+  "kit": [],
+  "leading": "marsh",
+  "start": "You wake in your rack in quarters A, in the forward drum: a deck hand, Blue watch, in Leading Hand Marsh's hangar crew, mustering in the boat crews' gear room."
+}

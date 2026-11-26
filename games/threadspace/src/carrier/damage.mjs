@@ -23,6 +23,7 @@ import { box, cyl, at, mat, mulberry } from '../util.mjs';
 import { drawSign } from '../decor.mjs';
 import { frameOf, sideOf, clear, xz } from './wayfinding.mjs';
 import { fireTick, sprayTick, weldTick, jetTick, zapTick } from './hitfx.mjs';
+import { firstAid } from './weightless.mjs';
 
 // --- build time: where the kit is kept -------------------------------------------------------------------------------
 
@@ -102,6 +103,8 @@ export function drumLockers(C, I, corr, seg) {
     I.use(`kit-${k}-${corr.id}-${seg}`, `Take ${kit.name}`, x, wz + inward * 0.6, () => C.hooks.kit?.(k), { r: 2 });
   };
   if (kits[0] && seg % 2 === 0) put(kits[0], false, -2.9, true);
+  // A first aid box on the fore wall every fourth segment, between the extinguisher and the doorway (weightless.mjs).
+  if (seg % 4 === 2) firstAid(C, I, corr, new THREE.Vector3(-1.6, I.floorY + 1.45, corr.z[0] + 0.12), new THREE.Vector3(0, 0, 1));
   const rest = kits.slice(1);
   if (rest.length && seg % 5 === 1) put(rest[Math.floor(seg / 5) % rest.length], true, 2.9, false);
 }

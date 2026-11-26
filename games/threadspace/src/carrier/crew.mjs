@@ -139,7 +139,8 @@ export async function crewMember(nameOrIndex, dept = 'crew', { suit: suited = fa
   // Always a copy: borrowed clothes and hard parts hang on the bones, and a copy of a dressed template would carry them.
   const outer = SkeletonUtils.clone(T.outer);
   const O = OUTFITS[outfit] ?? OUTFITS.duty, gender = genderOf(name), colour = DEPTS[dept] ?? DEPTS.crew;
-  await dress({ outer }, { outfit: { from: O.from?.[gender] ?? null, colours: O.colours(colour) }, hair: { style: null } }, donorOf);
+  const body = { outer }; // the wardrobe's handle on this person (wardrobe.mjs `tone`: your own skin)
+  await dress(body, { outfit: { from: O.from?.[gender] ?? null, colours: O.colours(colour) }, hair: { style: null } }, donorOf);
   if (O.parts === 'duty') dutyParts(outer, dept, gender);
   else if (O.parts === 'vac') vacParts(outer, dept);
   const root = new THREE.Group();
@@ -157,7 +158,7 @@ export async function crewMember(nameOrIndex, dept = 'crew', { suit: suited = fa
   let current = null;
   const floats = () => (T.fclips ??= floatClips(T.rig, T.clips));
   const m = {
-    name, dept, outfit, root, lean, mixer, clips: T.clips, rig: T.rig, float: false, pose: null,
+    name, dept, outfit, root, lean, mixer, body, clips: T.clips, rig: T.rig, float: false, pose: null,
     /** Stands (or, weightless, holds) them in `pose`: one of the captured clips' names (crew.mjs `CLIPS`), which in a
      *  weightless room becomes its `FLOATING` clip. */
     play(pose, fade = 0.4) {

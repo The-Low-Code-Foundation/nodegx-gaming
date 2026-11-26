@@ -5,6 +5,7 @@ import { box, cyl, at, mat, glow, mulberry } from '../../util.mjs';
 import { screen } from '../../decor.mjs';
 import { P, G, desk, rack, locker, messTable, place } from './parts.mjs';
 import { poster } from './paper.mjs';
+import { quartersPlan } from '../../core/trade.mjs';
 
 // --- the drum's sets ----------------------------------------------------------------------------------------------
 //
@@ -14,20 +15,22 @@ import { poster } from './paper.mjs';
 
 /** The room's frame for a drum set: `Z(v)` the z `v` metres in from the back wall, `R(ry)` a turn for something drawn
  *  facing +z (toward the doorway in a fore-row room), `D` the depth from the back wall to the door's. */
-function drumFrame(c) {
+export function drumFrame(c) {
   const fore = c.row !== 'aft', [z1, z2] = c.z;
   return { fore, Z: (v) => (fore ? z1 + v : z2 - v), R: (ry) => (fore ? ry : Math.PI - ry), D: z2 - z1, x1: c.x[0], x2: c.x[1] };
 }
 
 /** Berths: three racks three high (two on the back wall, one on a side wall), lockers down the other side wall, a
- *  table and stools in the middle. Bunk 1 (the back wall's starboard rack, bottom berth) is where `watches.you.bunk`
- *  puts yours: (2.2, 1.3 m in from the back). */
+ *  table and stools in the middle, laid out by src/core/trade.mjs `quartersPlan` (which a trade's `bunk` is checked
+ *  against). Every rack carries a little of whoever sleeps in it (parts.mjs `rack`, `lived`); yours is dressed on top
+ *  of that, live (carrier/rack.mjs). The back wall's starboard rack's bottom berth is the usual one for a trade: (2.2,
+ *  1.3 m in from the back). */
 export function drumQuarters(C, I, c) {
-  const { Z, R, D, x1, x2 } = drumFrame(c);
-  const seed = [...c.id].reduce((a, ch) => a + ch.charCodeAt(0), 0);
-  for (const [k, x] of [[0, -2.2], [1, 2.2]]) place(I, rack(seed + k * 7), x, Z(0.5), { ry: R(0) });
-  place(I, rack(seed + 21), x1 + 0.5, Z(3.6), { ry: R(Math.PI / 2) }); // along the port wall, facing in
-  for (let v = 1.6; v < D - 1.4; v += 0.66) place(I, locker(0.6), x2 - 0.3, Z(v), { ry: R(-Math.PI / 2) });
+  const { Z, R, x1 } = drumFrame(c);
+  const seed = [...c.id].reduce((a, ch) => a + ch.charCodeAt(0), 0), Q = quartersPlan(c);
+  for (const k of [0, 1]) place(I, rack(seed + k * 7, { lived: true, capLow: 0.5 }), Q.racks[k].x, Q.racks[k].z, { ry: Q.racks[k].ry });
+  place(I, rack(seed + 21, { lived: true }), Q.racks[2].x, Q.racks[2].z, { ry: Q.racks[2].ry }); // along the port wall, facing in
+  for (const l of Q.lockers) place(I, locker(0.6), l.x, l.z, { ry: l.ry });
   place(I, messTable(2.0, 2, { stoolMat: P.pad }), 0.4, Z(4.6), { ry: R(Math.PI / 2) });
   I.screen('text', x1 + 0.14, 1.8, Z(6.6), R(Math.PI / 2), '#ffb070', 1.0, 0.6);
   poster(C, I, 'quiet', 1.1, 0.5, 0, 2.55, Z(0.12), R(0));

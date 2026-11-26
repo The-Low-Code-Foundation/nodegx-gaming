@@ -1,0 +1,23 @@
+{
+  "id": "galley",
+  "title": "Galley hand",
+  "pitch": "Three hot meals a day for a ship's company, in the drum.",
+  "blurb": "The galley feeds the ship: three meals a day and the night watch's soup, for the whole company. You prepare, cook, serve and clean in the drum's galley and messes, and you know before anyone else what the ship is talking about.",
+  "dept": "crew",
+  "part": "Galley",
+  "muster": {
+    "room": "galley",
+    "at": [3.6, -70.3],
+    "line": [[-2.4, -70.3], [-1.2, -70.3], [0, -70.3], [1.2, -70.3], [2.4, -70.3]],
+    "face": 3.1416,
+    "leader": {"at": [-1.8, -68.7], "yaw": 0},
+    "out": [[0, -71.8], [0, -74]]
+  },
+  "bunk": {"room": "ai-01a", "at": [2.2, -64.8]},
+  "wake": {"at": [1.2, -65.8], "yaw": 3.1416},
+  "rooms": ["galley", "mess", "senior-mess"],
+  "items": ["knife-roll", "recipe-card"],
+  "kit": [],
+  "leading": "toma",
+  "start": "You wake in your rack in Berths 4, in the forward drum: a galley hand, Blue watch, under Leading Cook Toma in the galley."
+}

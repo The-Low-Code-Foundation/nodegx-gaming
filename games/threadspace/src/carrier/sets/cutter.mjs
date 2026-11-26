@@ -24,6 +24,7 @@ export function crewSpace(C, I, c, hooks, open = { n: [], s: [], w: [], e: [] })
     g.rotation.y = ry;
     I.group.add(g);
     if (i) I.group.add(at(box(0.5, 2.3, 0.05, mat('#7a828c')), wx + s * 0.3, y + 1.2, z1 + 0.3 + (len * i) / n)); // a privacy fin between bunks
+    if (i === n - 1) C.stowAt = { room: c.id, x: wx + s * 0.12, z, ry }; // the fourth hand's: yours (carrier/rack.mjs, your stowage)
   }
   for (let k = 0; k < 2; k++) place(I, locker(0.6), (doorE ? x2 : x1) - s * (0.75 + k * 0.64), z1 + 0.32, 0);
   for (let k = 0; k < 2; k++) place(I, locker(0.6), (doorE ? x2 : x1) - s * (0.75 + k * 0.64), z2 - 0.32, Math.PI);

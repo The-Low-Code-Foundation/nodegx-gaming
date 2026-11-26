@@ -63,7 +63,14 @@ import { Mend } from './mend.mjs';
 import { CrewOrders } from './crew-orders.mjs';
 import { Berths, berthKey } from './berths.mjs';
 import { Upkeep } from './upkeep.mjs';
-import { setShip, goAboard, arrived } from '../core/voyage.mjs';
+import { setShip, goAboard, arrived, loadVoyage } from '../core/voyage.mjs';
+import { loadTrades, youOf, applyTrade, leadingHands } from '../core/trade.mjs';
+import { Things } from '../core/things.mjs';
+import { WhoYouAre } from './you.mjs';
+import { YourRack } from './rack.mjs';
+import { RoomLife } from './life.mjs';
+import { loadRooms, keepersOf } from '../core/life.mjs';
+import { Arms } from './arms.mjs';
 import { Collisions, ShipCollisions } from './collide.mjs';
 import { berthedOthers } from './berthed.mjs';
 import { FighterDamage } from './fighter-damage.mjs';
@@ -103,9 +110,18 @@ const optional = (f) => fetchJson(`${SHIP}/${f}`).catch(() => null);
 // `?career=ship` this ship's own career.json (the carrier's first week). Without one she is free roam only.
 const K = await loadCareer({ q, ship: SHIP_ID, dir: SHIP, L, read: fetchJson });
 const W = await optional('watches.json'); // the ship's routine: clock, watches, muster (watch.mjs)
+// Who you are (design/WHO-YOU-ARE.md): the trades (content/professions/, src/core/trade.mjs) and your things
+// (content/things.json, src/core/things.mjs). Your trade, body and skin are the voyage's (`voyage.career.you`), chosen
+// on a fresh career's card (you.mjs); until then, and in free roam, the defaults.
+const TRADES = await loadTrades(fetchJson).catch((e) => (console.warn('no trades', e), null));
+const TH = await fetchJson('content/things.json').catch(() => null);
+// The rooms brought to life (design/ROOMS.md, content/rooms/, life.mjs): her rooms' days, keepers, tasks and events.
+const LIFE = await loadRooms(fetchJson, SHIP_ID).catch((e) => (console.warn('no rooms brought to life', e), null));
+let you = youOf(loadVoyage().career?.you, TRADES);
 // The officers and leading hands are people (content/people/): the ship's files say where they stand, and their own
-// files who they are.
-joinPeople(K ?? {}, W ?? {}, await loadPeople(peopleNamed(K ?? {}, W ?? {}), fetchJson));
+// files who they are. Every trade's leading hand comes aboard with them (the card may choose any).
+const PEOPLE = await loadPeople([...new Set([...peopleNamed(K ?? {}, W ?? {}), ...(TRADES ? leadingHands(TRADES) : []), ...(LIFE ? keepersOf(LIFE) : [])])], fetchJson);
+joinPeople(K ?? {}, W ?? {}, PEOPLE);
 // The ship's calls (content/announcements/, src/core/announcer.mjs), who speaks for her (voices.json), and the people
 // who speak on her broadcast without standing a post (the captain, the engineer officer, the medical officer).
 // Without one, the two voices that are not people (the ship's automated voice and the bridge's talker) keep their
@@ -343,7 +359,13 @@ const helmSight = new HelmSight(C, { body, helm, thrusters: thrusterList, rcs: t
 // `?at=` or `?view=`, or the start screen's button) has everything open.
 // A ship with no career.json gets an empty one (`Career.none`): no officers, no orders, everything open.
 if (SHIP_ID !== 'carrier') Career.key = `threadspace.${SHIP_ID}.career`; // each ship's career saves under its own key
+// Your trade, put into the career's start and words and your line on the watch bill (src/core/trade.mjs), before
+// anything reads them.
+const tradeOf = (y) => TRADES?.byId.get(y.trade) ?? null;
+const putTrade = (y) => tradeOf(y) && applyTrade(K, W, tradeOf(y), { roomName: (id) => C.rooms.get(id)?.name, people: PEOPLE, ship: SHIP_ID });
+putTrade(you);
 const career = new Career(C, K ?? Career.none, { dc, ship, guns, fighter, obj: C.obj, body, sfx, voices, G });
+if (loadVoyage().career?.you) career.you = you;
 
 // The ship's routine (watch.mjs): the clock and the bells, the watches, the crew at their posts by watch, the watch
 // bill, your bunk and your section's muster. ?crew=0 leaves the crew ashore (the officers still come aboard).
@@ -372,6 +394,11 @@ routine.onTurnIn = (go) => {
   }, 500);
 };
 routine.onMuster = (present, leader, line) => career.musterCalled(present, leader, line);
+// Your things and your berth (src/core/things.mjs, rack.mjs): your rack and locker in your trade's quarters aboard the
+// carrier, your stowage at the fourth bunk on the cutter.
+const things = TH && TRADES ? new Things(TH, tradeOf(you), you.seed, { bus: C.bus }) : null;
+const rack = (G.rack = things ? new YourRack(C, { things, dc, input: { lock: () => input.lock(), unlock: () => input.unlock() }, tell: (t) => routine.note(t, 4) }) : null);
+rack?.place({ bunk: W?.you?.bunk, trade: tradeOf(you), you });
 // The off-watch hands in the drums (hands.mjs): in the rooms by the routine, at the lifts at the change of watch, up
 // the spokes at action stations. Only round you, and only out of your sight.
 const hands = C.drums && W?.drum && q.get('crew') !== '0' ? new Hands(C, W.drum, { routine, ship, sfx, camera }) : null;
@@ -385,6 +412,13 @@ const announcer = new Announcer(C, CALLS, {
   airOf: (id) => ship.airOf(id), unsafe: L.integrity.air.unsafe
 });
 const SEAT_NET = { helm: 'bridge', gun: 'gunners', fighter: 'flight' };
+// The rooms brought to life (life.mjs): each room's day by the clock, its keeper, your tasks there, and what it does at
+// general quarters, a fire or a breach. Its people are drawn with the drums' hands (`hands.life`).
+const life = (G.life = LIFE?.size ? new RoomLife(C, LIFE, {
+  routine, ship, dc, things, hands, announcer, crew: q.get('crew') !== '0',
+  trade: () => tradeOf(you), nameOf: (id) => PEOPLE.get(id)?.name ?? id
+}) : null);
+if (hands) hands.life = life;
 announcer.you = () => {
   const depts = new Set(career.on ? career.nets : DEPTS);
   if (SEAT_NET[mode]) depts.add(SEAT_NET[mode]);
@@ -431,12 +465,27 @@ const gunSeat = new GunSeat(G);
 const cutSeat = new CutawaySeat(G);
 const seats = { walk, helm: helmSeat, ...(fighterSeat ? { fighter: fighterSeat } : {}), gun: gunSeat, cutaway: cutSeat };
 walk.goDeck(L.spawn.deck, L.spawn.at[0], L.spawn.at[1], L.spawn.yaw);
+// Your own arms in first person (arms.mjs, design/ARMS.md): your body and skin from the card, in what you are wearing,
+// on the hold, the helm's grips or the turret's. It reads what you are doing and writes nothing but its own bones.
+const _grip = (I, g) => g && { p: g.p.clone().applyMatrix4(I.group.matrixWorld), axis: g.axis.clone().transformDirection(I.group.matrixWorld), r: g.r };
+const arms = (G.arms = new Arms(scene, () => {
+  const hg = C.grips?.helm, hI = hg && C.decks.get(hg.deck), cab = mode === 'gun' ? guns.cab : null;
+  cab?.yoke.updateMatrixWorld(); // placed on the sight this frame (turret-cab.mjs `frame`), drawn only at the render
+  return {
+    mode, outlook: helmSeat.outlook, fading, walk, walker, floater: walker.floater,
+    cards: { start: !document.getElementById('c-start').hidden || !!whoCard?.isOpen, up: !!(rack?.open || routine.billOpen || orders?.open) },
+    use: mode === 'walk' && !walker.float && !!walker.nearestUse(),
+    helmGrips: mode === 'helm' && hI ? { L: _grip(hI, hg.L), R: _grip(hI, hg.R) } : null,
+    gun: mode === 'gun' ? { seated: guns.seated, zoom: guns.zoom, grips: cab?.grips && cab.yoke.visible ? cab.grips.map((g) => ({ p: g.p.clone().applyMatrix4(cab.yoke.matrixWorld), axis: g.axis.clone().transformDirection(cab.yoke.matrixWorld), r: g.r })) : null } : null
+  };
+}));
 
 input.onAction = (code) => {
   if (fading) return;
   if (code === 'Tab') return setMode(mode === 'cutaway' ? modeBefore : 'cutaway');
   if (mode === 'cutaway') return cutSeat.key(code);
   if (orders?.key(code, mode)) return; // a small ship's crew: O, and with the card up its keys (crew-orders.mjs)
+  if (rack?.open) return; // your locker is open: its card has the keys (rack.mjs)
   if (routine.billOpen) {
     // The watch bill is up: E or B puts it away.
     if (code === 'KeyE' || code === 'KeyB') routine.closeBill();
@@ -605,6 +654,7 @@ function tick(dt) {
   const drawnDeck = (d) => (C.isDrum(d) ? mode === 'walk' && walk.drumNow?.I.deck.id === d : C.decks.get(d).group.visible);
   tickCrew(crew, dt, drawnDeck);
   if (hands) tickCrew(hands.crew, dt, drawnDeck);
+  if (life) tickCrew(life.crew, dt, drawnDeck);
   if (repairs) tickCrew(repairs.crew, dt, drawnDeck);
   if (hullRepair) tickCrew(hullRepair.crew, dt, drawnDeck);
   career.tickPeople(dt, (p) => drawnDeck(p.deck) && (!C.isDrum(p.deck) || p.I.group.visible));
@@ -659,6 +709,7 @@ function tick(dt) {
   routine.rankName = career.on ? career.rank : null;
   routine.frame(dt, { mode, deck: placeNow, seg: walk.drumNow?.seg, room: roomNow, x: walker.pos.x, z: walker.pos.z });
   hands?.frame(dt, { mode, drum: walk.drumNow, ride: walk.ride, room: roomNow, x: walker.pos.x, z: walker.pos.z });
+  life?.frame(dt, { mode, drum: walk.drumNow, room: roomNow, x: walker.pos.x, z: walker.pos.z });
   if (mode !== 'walk') routine.closeBill();
   career.frame(dt, { mode, deck: placeNow, seg: walk.drumNow?.seg, room: roomNow });
   guide.frame(career.on ? career.target() : null, mode, walk, camera);
@@ -699,6 +750,9 @@ function tick(dt) {
   carrierGas.setView(camera, renderer.domElement.height);
   blazes.setView(camera, renderer.domElement.height);
   puffs.flush();
+  // Your arms, on the camera as it is now (arms.mjs): what you wear, then where your hands are.
+  arms.wear({ you, dept: tradeOf(you)?.dept ?? 'crew', outfit: ship.suit === false ? 'uniform' : 'duty', helmet: !!ship.helmet });
+  arms.frame(dt, camera);
   view.draw({ mode, inside });
 }
 
@@ -745,7 +799,8 @@ if (saved?.i) {
   boardBtn.textContent = `Carry on as ${saved.rank.toLowerCase()}`;
   againBtn.hidden = false;
 }
-/** Off the start screen: into the career (fresh or carried on), or free roam. */
+/** Off the start screen: into the career (fresh or carried on), or free roam. A fresh player's career (nothing saved
+ *  against these steps, or Start again) asks who you are first (you.mjs). */
 function go(how) {
   startEl.hidden = true;
   sfx.start(); // sound needs a click to start
@@ -753,12 +808,29 @@ function go(how) {
   ambience.start();
   if (how === 'free') career.free();
   else {
-    const at = career.begin(how === 'fresh');
-    if (at.aboard) return goAboard(at.aboard, at.params, at.line ? { line: at.line } : {}); // the career is in hand aboard another ship
-    walk.goDeck(at.deck, at.x, at.z, at.yaw, at.seg);
+    const fresh = how === 'fresh' || !Career.saved(K);
+    if (fresh && whoCard && career.voy && K.start.ship === SHIP_ID) return whoCard.open(loadVoyage().career?.you ?? null);
+    begin(fresh);
   }
   if (mode !== 'cutaway') input.lock();
 }
+function begin(fresh) {
+  const at = career.begin(fresh);
+  if (at.aboard) return goAboard(at.aboard, at.params, at.line ? { line: at.line } : {}); // the career is in hand aboard another ship
+  walk.goDeck(at.deck, at.x, at.z, at.yaw, at.seg);
+}
+/** Who you are, chosen: your trade into the career and the bill, your rack and your things, then the career begins. */
+function chosen(y) {
+  you = youOf({ ...y, seed: 1 + Math.floor(Math.random() * 1e9) }, TRADES);
+  putTrade(you);
+  routine.setYou?.();
+  career.you = you;
+  things?.set(tradeOf(you), you.seed, true);
+  rack?.place({ bunk: W?.you?.bunk, trade: tradeOf(you), you });
+  begin(true);
+  if (mode !== 'cutaway') input.lock();
+}
+const whoCard = TRADES && TH ? new WhoYouAre({ T: TRADES, TH, roomName: (id) => C.rooms.get(id)?.name, done: chosen, back: () => (startEl.hidden = false) }) : null;
 boardBtn.addEventListener('click', () => go('carry-on'));
 againBtn.addEventListener('click', () => go('fresh'));
 document.getElementById('c-free').addEventListener('click', () => go('free'));
@@ -775,6 +847,7 @@ window.addEventListener('keydown', wake, { once: true });
 window.__carrier = {
   ship_id: SHIP_ID, HAS, world, C, L, K, W, crew, routine, hands, body, helm, thrusters, walker, renderer, camera, cut, fighter, dc, ship, guns, plant, helmSight, sfx, approach, cockpit, career, voices, announcer,
   gas, carrierGas, puffs, blazes, feel, flightAudio, composer, bloom, ABOARD, ambience, status, input, G, seats, drive, doors, rescue, repairs, parts, hullRepair, deep, aboard, view,
+  TRADES, things, rack, whoCard, arms, life, you: () => you,
   mode: () => mode,
   tick: (n = 1, dt = 1 / 60) => {
     for (let i = 0; i < n; i++) tick(dt);

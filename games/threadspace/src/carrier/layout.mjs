@@ -18,6 +18,8 @@ import { roomSurfaces, roomLights, dressRoom, dressHangar, SETS, messTable, desk
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { buildDrums } from './drum.mjs';
 import { dressHolds, net, strap } from './weightless.mjs';
+import { wearRoom } from './sets/wear.mjs';
+import { stencilRoom, ladderStencil } from './sets/stencils.mjs';
 
 const H = 3; // room height unless the layout says otherwise
 const GAP = 1.5; // two rooms whose walls are closer than this can share a door
@@ -188,6 +190,9 @@ function buildDeck(C, deck, hooks) {
     dressRoom(C, I, c, open.get(c.id));
     // Weightless: handholds on every surface (weightless.mjs). The airless hangar's are its gangway (sets/hangar.mjs).
     if (c.float && !c.vacuum) dressHolds(C, I, c, open.get(c.id));
+    // Wear where people go and stencils that say where you are (design/SURFACES.md): decals, after the holds.
+    wearRoom(C, I, c, open.get(c.id));
+    stencilRoom(C, I, c, open.get(c.id));
     floorOverlay(C, c, deck.floor);
   }
   I.s = roomSurfaces({ system: 'corridor' });
@@ -777,6 +782,7 @@ function ladder(C, I, l, end, hooks) {
     return q.deck === p.deck && floorOf(o.deck) < floorOf(q.deck) && Math.hypot(q.at[0] - x, q.at[1] - z) < 2.4;
   }));
   if (up && !downNear) g.add(at(box(1.3, 0.03, 1.3, hazardMat()), 0, 0.02, 0));
+  ladderStencil(C, g, up, C.L.decks.find((d) => d.id === other.deck)); // the deck it goes to, on the deck at its foot
   g.position.set(x, I.floorY, z);
   g.rotation.y = p.yaw ?? 0;
   I.group.add(g);

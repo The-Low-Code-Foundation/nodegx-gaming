@@ -824,9 +824,12 @@ export class TurretCab {
     // The spade grips on their bar: rubber sleeves, the firing trigger under the right thumb, the safety under the left.
     bx(y, 0.05, 0.3, 0.05, m.dark, 0, -0.4, -0.41);
     bx(y, 0.26, 0.028, 0.032, m.frame, 0, -0.245, -0.42);
+    // Where your hands take them (arms.mjs): each grip's middle and its axis, in the yoke's frame, left then right.
+    this.grips = [];
     for (const sx of [-1, 1]) {
       const grip = cy(y, 0.02, 0.12, m.rubber, sx * 0.105, -0.19, -0.42);
       grip.rotation.x = -0.25;
+      this.grips.push({ p: grip.position.clone(), axis: new THREE.Vector3(0, 1, 0).applyEuler(grip.rotation), r: 0.02 });
       cy(y, 0.024, 0.012, m.frame, sx * 0.105, -0.25, -0.405);
       bx(y, 0.03, 0.03, 0.03, m.frame, sx * 0.105, -0.13, -0.435);
     }

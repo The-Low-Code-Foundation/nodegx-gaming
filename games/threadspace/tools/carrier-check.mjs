@@ -891,7 +891,11 @@ const scenarios = {
     const K = c.career, q = new URLSearchParams(location.search), log = [];
     if (q.has('host')) for (let i = 0; i < 300 && !c.berth; i++) await wait(200); // the host is built after the ship
     if (q.has('at') || q.has('berth')) for (let i = 0; i < 100 && !K.on; i++) await wait(200); // came through an airlock: the career is picked up
-    else document.getElementById('c-board').click();
+    else {
+      document.getElementById('c-board').click();
+      // A fresh career asks who you are (you.mjs): the defaults, the first trade and the first face.
+      if (!document.getElementById('c-you').hidden) document.getElementById('c-you-go').click();
+    }
     if (!K.on) return { error: 'the career did not begin', ship: c.ship_id };
     const first = K.i, where = (i) => K.i === i;
     const seat = async () => {
@@ -911,6 +915,16 @@ const scenarios = {
       switch (st.do) {
         case 'talk': if (c.mode() !== 'walk') c.setMode('walk'); K.talked(st.who); break;
         case 'suit': c.ship.don(); break;
+        case 'stow': {
+          // Your locker (rack.mjs): opened, the first thing you carry put away, a thing of your trade's taken out.
+          c.rack.show('locker');
+          const put = c.things.in('on')[0];
+          c.things.move(put, 'locker');
+          c.things.move(c.things.in('locker').find((id) => id !== put && c.things.thing(id).kind === 'trade'), 'on');
+          c.rack.close();
+          log.push(`${i} stow: ${c.things.in('on').join(' ')} on you · ${c.things.in('locker').join(' ')} in the locker`);
+          break;
+        }
         case 'rounds': if (c.mode() !== 'walk') c.setMode('walk'); for (const r of st.rooms) { c.go(r); run_(c, 0.2); } break;
         case 'drill': {
           run_(c, 3, () => !!c.dc.job);

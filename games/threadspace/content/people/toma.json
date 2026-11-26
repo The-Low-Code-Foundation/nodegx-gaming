@@ -1,0 +1,14 @@
+{
+  "id": "toma",
+  "name": "Leading Cook Toma",
+  "dept": "crew",
+  "placeholder": "A trade's leading hand (content/professions/): the name, the rank and the casting are working placeholders for the story pass.",
+  "cast": {
+    "voiceId": null,
+    "design": "A warm, loud woman in her forties with a London accent, a voice that cuts through a busy galley.",
+    "gender": "female",
+    "language": "en-GB",
+    "style": "Cheerful, bossy, fond of the new hands and hard on them.",
+    "sample": "Hands washed, hair back, and nobody touches my stock pot."
+  }
+}

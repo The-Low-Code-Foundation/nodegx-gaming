@@ -127,6 +127,20 @@ export class Routine {
     return !this.onWatch && this.nextOwn().start - this.you.shake * 60 <= this.t;
   }
 
+  /** Your leading hand, who musters your party: your trade's (src/core/trade.mjs, `you.leading`), or your section's. */
+  get leader() {
+    return this.you.leading ?? this.mine.leader;
+  }
+
+  /** Your line on the bill changed (a trade chosen on the card, src/core/trade.mjs `applyTrade`, which fills `W.you`
+   *  and `W.muster` in place): your section again, and the bunk's use moved to your new rack. */
+  setYou() {
+    this.you = this.W.you;
+    this.mine = this.W.sections.find((s) => s.id === this.you.section);
+    if (this.bunkUse) this.bunkUse.I.interactables = this.bunkUse.I.interactables.filter((u) => u !== this.bunkUse.u);
+    this.bunk();
+  }
+
   get onWatch() {
     return this.watchAt().section === this.mine;
   }
@@ -269,7 +283,7 @@ export class Routine {
       const present = you.mode === 'walk' && you.room === this.you.muster;
       const line = this.fill(present ? this.W.pipes.present : this.W.pipes.adrift, m.x);
       // The career may have more to add (your next order); if it says it, it says this too.
-      if (!this.onMuster?.(present, this.mine.leader, line)) this.tell(this.mine.leader, line, 7);
+      if (!this.onMuster?.(present, this.leader, line)) this.tell(this.leader, line, 7);
     }
     for (const f of m.figs) {
       if (f.m?.arrived && f.face !== undefined) f.m.root.rotation.y = f.face;
@@ -312,7 +326,7 @@ export class Routine {
       const f = { face: sp.yaw, wait: walkIn ? 0.01 + j * 1.3 : 0 };
       m.figs.push(f);
       const from = walkIn ? M.out[M.out.length - 1] : sp.at;
-      placeCrew(this.C, { room: room.id, at: from, yaw: sp.yaw, pose: 'idle', dept: j === spots.length - 1 ? this.mine.leader.dept : 'crew' }, si * 7 + j + 3).then(
+      placeCrew(this.C, { room: room.id, at: from, yaw: sp.yaw, pose: 'idle', dept: j === spots.length - 1 ? this.leader.dept : 'crew' }, si * 7 + j + 3).then(
         (fig) => {
           if (this.muster !== m || m.phase === 'out') return removeCrew(fig), (f.failed = true);
           f.m = fig;
@@ -392,11 +406,12 @@ export class Routine {
     if (!room) return;
     const I = this.C.interiorOf(room, b.seg ?? room.seg);
     this.bunkAt = { deck: room.deck, seg: b.seg ?? room.seg, x: b.at[0], z: b.at[1] };
-    I.use('bunk', 'Turn in: you are called for your watch', b.at[0], b.at[1], () => {
+    const u = I.use('bunk', 'Turn in: you are called for your watch', b.at[0], b.at[1], () => {
       const why = this.cantSleep();
       if (why) return this.tell(null, why, 6);
       this.onTurnIn?.(() => this.sleep());
     }, { r: 1.6 });
+    this.bunkUse = { I, u };
   }
 
   /** Why you cannot turn in now, or null. */
@@ -416,7 +431,7 @@ export class Routine {
     this.setTime(x.start - this.you.shake * 60);
     // The posts change while you sleep: put everyone where the new time wants them, out of sight or not.
     for (const p of this.posts) this.man(p, null);
-    this.tell(this.mine.leader, this.fill(this.W.pipes.shake, x), 9);
+    this.tell(this.leader, this.fill(this.W.pipes.shake, x), 9);
     // You turned in out of your duty suit: it is in the lockers by the lift (drum.mjs `suitLockers`).
     if (this.ship?.suit) (this.ship.suit = false), (this.ship.helmet = false);
     return x;
@@ -441,7 +456,7 @@ export class Routine {
       <table><tr><th></th><th></th><th>Today</th><th>Tomorrow</th></tr>${rows}</table>
       <div class="b-sec"><b>Kept every watch</b> ${posts('on')}</div>
       <div class="b-sec"><b>Day workers, 0800–1700</b> ${posts('day')}</div>
-      <div class="b-you" style="--c:${this.mine.color}"><b>${this.rankName ?? 'You'}</b> · ${this.mine.name} · ${this.you.part} · muster at the ${muster.toLowerCase()} at the change of watch · mustered by ${this.mine.leader.name}<br>
+      <div class="b-you" style="--c:${this.mine.color}"><b>${this.rankName ?? 'You'}</b> · ${this.mine.name} · ${this.you.part} · muster at the ${muster.toLowerCase()} at the change of watch · mustered by ${this.leader.name}<br>
         ${this.onWatch ? `On watch until ${fmt(this.watchAt().end)}.` : `Next on: the ${x.w.name.toLowerCase()} watch at ${fmt(x.start)}.`} Turned in, you are called ${this.you.shake} minutes before.</div>
       <div class="b-close">E or B to put it away</div>`;
     el.hidden = false;

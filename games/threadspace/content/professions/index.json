@@ -1,0 +1,9 @@
+{
+  "about": {
+    "what": "The trades a new hand can choose on a fresh career (src/carrier/you.mjs, the card 'Who you are'): a low-level rating's job aboard the carrier, between sorties on the cutter. One file per trade, listed in `trades` in the order the card shows them; the first is the default (free roam, and a save from before the card). src/core/trade.mjs applies one to the career and the watch bill; tools/check.mjs checks them.",
+    "fields": "`title`, `pitch` (the card's one line), `blurb` (what the job is). `dept`: the collar's colour (crew.mjs DEPTS). `part`: your part of ship on the watch bill. `muster`: where your party musters at the change of your watch: `room`, `at` (the spot you are shown), the hands' `line` and the way they `face`, the leading hand's spot (`leader`), the way they march `out` (as watches.json `muster`). `bunk`: your rack, a room of use `berths` and `at` a rack's bottom berth (src/core/trade.mjs `quartersPlan`); `wake`: where you stand when you wake there. `rooms`: the rooms the trade works in, the first the living-rooms work brings to life for you. `items`: trade things in your locker (content/things.json); `kit`: things you start carrying. `leading`: your leading hand, a person in content/people/. `start`: the line you wake to (the career's `start.say` puts it first: `{start}`).",
+    "draft": "WORKING DRAFT, like the career: plain words, for the story pass to replace."
+  },
+  "default": "dc",
+  "trades": ["dc", "deck", "stores", "galley", "mech", "garden", "air"]
+}

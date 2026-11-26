@@ -90,6 +90,34 @@
             To land, fly down the lane of rings off the bay, slowing as each ring asks, or press <b>E</b> near the bay.</span></p>
         </div>
       </div>
+      <!-- Who you are (src/carrier/you.mjs): on a fresh career, before the first order. -->
+      <div id="c-you" class="screen" hidden>
+        <div class="card y-card">
+          <h1>WHO YOU ARE</h1>
+          <p class="sub">A new hand, the lowest rating aboard. Between sorties on the cutter you work a trade aboard the carrier: your watch, your muster, your leading hand, and the rooms you will come to know first.</p>
+          <div class="y-cols">
+            <div class="y-col">
+              <div class="y-h">Your trade</div>
+              <div id="c-you-trades" role="listbox" aria-label="Your trade"></div>
+            </div>
+            <div class="y-col y-me">
+              <div class="y-h">You</div>
+              <canvas id="c-you-view"></canvas>
+              <div class="y-row" id="c-you-gender"></div>
+              <div class="y-row" id="c-you-faces"></div>
+              <div class="y-row" id="c-you-skins"></div>
+            </div>
+          </div>
+          <p class="y-blurb" id="c-you-blurb"></p>
+          <div class="row">
+            <button id="c-you-back">Back</button>
+            <button id="c-you-go" class="primary">Report aboard</button>
+          </div>
+          <p class="keys"><b>trade</b> ↑ ↓ · <b>face</b> ← → · <b>skin</b> [ ] · drag the figure to turn it · <b>report aboard</b> Enter · <b>back</b> Esc</p>
+        </div>
+      </div>
+      <!-- Your locker, or your stowage on the cutter (src/carrier/rack.mjs): what is in it and what you carry. -->
+      <div id="c-locker" hidden></div>
     </section>
     <script>
       // ?seed=N: every Math.random from the first module on comes from one seed, so a scripted run repeats exactly

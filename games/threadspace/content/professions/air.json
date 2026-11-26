@@ -1,0 +1,23 @@
+{
+  "id": "air",
+  "title": "Environmental hand",
+  "pitch": "Air and water: the fans, the filters, the laundry.",
+  "blurb": "The environmental hands keep the air moving and the water clean: the fan rooms, the scrubbers and filters, the water plant, and the drum's laundry. Nobody notices your work until it stops.",
+  "dept": "engineering",
+  "part": "Environmental party",
+  "muster": {
+    "room": "fan-mid",
+    "at": [9.3, 46.2],
+    "line": [[9.3, 37.8], [9.3, 39.4], [9.3, 41.0], [9.3, 42.6], [9.3, 44.2]],
+    "face": 1.5708,
+    "leader": {"at": [7.4, 42.0], "yaw": -1.5708},
+    "out": [[5, 40.8], [1.2, 40.8], [0.4, 36.0]]
+  },
+  "bunk": {"room": "ai-02a", "at": [2.2, -64.8]},
+  "wake": {"at": [1.2, -65.8], "yaw": 3.1416},
+  "rooms": ["fan-mid", "fan-fwd", "laundry"],
+  "items": ["filter-gauge", "spare-filter"],
+  "kit": [],
+  "leading": "nakai",
+  "start": "You wake in your rack in Berths 6, in the forward drum: an environmental hand, Blue watch, in Leading Hand Nakai's party at the midships fan room."
+}

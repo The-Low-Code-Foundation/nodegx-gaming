@@ -1,0 +1,116 @@
+{
+  "id": "mess",
+  "ship": "carrier",
+  "kind": "mess",
+  "job": "Where the junior hands eat: the galley's food served from the servery at every meal, the urn always on, and the night watch's soup at a quarter to midnight.",
+  "trade": "galley",
+  "meals": "galley",
+  "voice": "Mess hand",
+  "keeper": null,
+  "day": [
+    {
+      "id": "night", "hours": ["00:30", "06:30"],
+      "doing": "Quiet: the lights low, a hand or two off the middle watch.",
+      "hands": { "n": [0, 1], "poses": ["sitChair"], "depts": ["crew", "engineering"] },
+      "show": ["menu"], "tasks": []
+    },
+    {
+      "id": "breakfast", "hours": ["06:30", "08:00"], "menu": "breakfast",
+      "doing": "Breakfast served.",
+      "hands": { "n": [5, 8], "first": ["workTable", "workTable"], "poses": ["sitChair", "sitChair", "sitChair", "talk"], "depts": ["crew", "crew", "engineering", "flight"] },
+      "show": ["food", "urn", "trays", "menu"], "tasks": ["serve", "meal"]
+    },
+    {
+      "id": "clean-am", "hours": ["08:00", "09:30"],
+      "doing": "Cleaning down after breakfast.",
+      "hands": { "n": [0, 2], "poses": ["sitChair", "talk"], "depts": ["crew", "engineering"] },
+      "show": ["dirty", "urn", "menu"], "tasks": ["clear"]
+    },
+    {
+      "id": "forenoon", "hours": ["09:30", "11:30"],
+      "doing": "Between meals: the urn on, a hand or two with a brew.",
+      "hands": { "n": [0, 2], "poses": ["sitChair", "talk"], "depts": ["crew", "engineering", "flight"] },
+      "show": ["urn", "menu"], "tasks": []
+    },
+    {
+      "id": "dinner", "hours": ["11:30", "13:30"], "menu": "dinner",
+      "doing": "Dinner served.",
+      "hands": { "n": [6, 9], "first": ["workTable", "workTable"], "poses": ["sitChair", "sitChair", "sitChair", "talk"], "depts": ["crew", "crew", "engineering", "flight"] },
+      "show": ["food", "urn", "trays", "menu"], "tasks": ["serve", "meal"]
+    },
+    {
+      "id": "clean-pm", "hours": ["13:30", "14:30"],
+      "doing": "Cleaning down after dinner.",
+      "hands": { "n": [0, 2], "poses": ["sitChair", "talk"], "depts": ["crew", "engineering"] },
+      "show": ["dirty", "urn", "menu"], "tasks": ["clear"]
+    },
+    {
+      "id": "afternoon", "hours": ["14:30", "17:30"],
+      "doing": "Between meals.",
+      "hands": { "n": [0, 2], "poses": ["sitChair", "talk"], "depts": ["crew", "engineering", "flight"] },
+      "show": ["urn", "menu"], "tasks": []
+    },
+    {
+      "id": "supper", "hours": ["17:30", "19:30"], "menu": "supper",
+      "doing": "Supper served.",
+      "hands": { "n": [6, 9], "first": ["workTable", "workTable"], "poses": ["sitChair", "sitChair", "sitChair", "talk"], "depts": ["crew", "crew", "engineering", "flight"] },
+      "show": ["food", "urn", "trays", "menu"], "tasks": ["serve", "meal"]
+    },
+    {
+      "id": "clean-eve", "hours": ["19:30", "21:00"],
+      "doing": "Cleaning down after supper.",
+      "hands": { "n": [1, 3], "poses": ["sitChair", "talk"], "depts": ["crew", "engineering"] },
+      "show": ["dirty", "urn", "menu"], "tasks": ["clear"]
+    },
+    {
+      "id": "evening", "hours": ["21:00", "23:45"],
+      "doing": "The evening: cards, letters home, the urn.",
+      "hands": { "n": [1, 3], "poses": ["sitChair", "talk"], "depts": ["crew", "engineering", "flight"] },
+      "show": ["urn", "menu"], "tasks": []
+    },
+    {
+      "id": "soup", "hours": ["23:45", "00:30"], "menu": "soup",
+      "doing": "The night watch's soup: the middle watch going on, the first coming off.",
+      "hands": { "n": [2, 4], "poses": ["sitChair", "sitChair", "talk"], "depts": ["crew", "engineering", "flight"] },
+      "show": ["soup", "urn", "menu"], "tasks": ["soup"]
+    }
+  ],
+  "periods": [
+    { "id": "secured", "doing": "Secured for general quarters.", "hands": null, "show": [], "tasks": [] },
+    { "id": "out", "doing": "Cleared.", "hands": null, "show": [], "tasks": [] },
+    {
+      "id": "action-messing", "menu": "action",
+      "doing": "Action messing: sandwiches and soup, whatever the clock says.",
+      "hands": { "n": [5, 8], "first": ["workTable"], "poses": ["sitChair", "sitChair", "talk"], "depts": ["crew", "engineering", "flight"] },
+      "show": ["sandwiches", "soup", "urn", "menu"], "tasks": ["sandwich", "serve"]
+    }
+  ],
+  "tasks": {
+    "serve": {
+      "label": "Serve on the servery", "doing": "Serving", "at": [0.1, -64.8], "r": 1.2, "secs": 20, "trade": "galley",
+      "done": "You serve the line: {menu}, a ladle at a time, until the queue is gone."
+    },
+    "clear": {
+      "label": "Clear the tables", "doing": "Clearing the tables", "at": [0, -67.7], "r": 2.2, "secs": 15, "trade": "galley",
+      "done": "You clear the trays and the mugs, wipe the tables down and straighten the stools."
+    },
+    "meal": {
+      "label": "Get a tray", "doing": "In the queue", "at": [2.6, -64.8], "r": 1.4, "secs": 4, "trade": "all",
+      "done": "You take a tray: {menu}. You eat it standing, the way the old hands do."
+    },
+    "soup": {
+      "label": "Get a mug of soup", "doing": "Ladling", "at": [-2.4, -64.8], "r": 1.4, "secs": 3, "trade": "all",
+      "done": "A mug of the night watch's soup: {menu}. It is very hot and very good."
+    },
+    "sandwich": {
+      "label": "Take a sandwich", "doing": "Taking a sandwich", "at": [-2.4, -64.8], "r": 1.4, "secs": 2, "trade": "all",
+      "done": "You take a sandwich and a mug of soup. Nobody has ever been so hungry."
+    }
+  },
+  "events": {
+    "stations": { "period": "secured", "say": "General quarters! Leave it, leave it. Go!", "clear": true },
+    "fire-here": { "period": "out", "say": "Fire! Everyone out!", "clear": true },
+    "breach-here": { "period": "out", "mins": 15, "say": "Breach in the drum! Out, out!", "clear": true },
+    "stand-down": { "period": "action-messing", "mins": 60 }
+  }
+}

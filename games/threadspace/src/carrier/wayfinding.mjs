@@ -24,6 +24,7 @@ import * as THREE from 'three';
 import { box, cyl, at, mat } from '../util.mjs';
 import { drawSign } from '../decor.mjs';
 import { facing, SYSTEMS } from './layout.mjs';
+import { pipeMarker } from './sets/stencils.mjs';
 
 const LANE = 0.085; // between the lines' centres
 const LANE_W = 0.028;
@@ -31,6 +32,7 @@ const ARROWS = 6; // metres between a line's arrows
 const ONE_WAY = 10; // metres a route counts against going forward on the port side or aft on the starboard side
 const THROUGH = 60; // metres a route counts against crossing a room that is not a passage
 const PIPES = ['#7a2a26', '#2a4a70', '#7a6630', '#2f5a3e']; // fire main, fresh water, propellant, coolant
+const PIPE_NAMES = ['FIRE MAIN', 'FRESH WATER', 'PROPELLANT', 'COOLANT']; // their marker bands (sets/stencils.mjs)
 
 /** Frame number at z: metres aft of the bow. */
 export const frameOf = (L, z) => Math.round(z - L.hull.main[0].z);
@@ -133,7 +135,7 @@ export function dressDeck(C, I, deck, openings) {
     overhead(C, I, P, W);
     plates(C, I, P, deck);
     oneWay(C, I, P);
-    services(I, P);
+    services(C, I, P);
   }
 }
 
@@ -503,16 +505,24 @@ function label(g, text, x, y, w, h) {
 
 /** Pipes and a cable tray along the deckhead at each side, in the colours ships paint them, so a passage is not a bare
  *  tube: fire main and fresh water to port, propellant and coolant to starboard. */
-function services(I, P) {
+function services(C, I, P) {
   const { c, ax, cr } = P;
   const [a0, a1] = c[ax];
   const len = a1 - a0 - 0.2, mid = (a0 + a1) / 2;
   const top = I.floorY + (c.h ?? 3);
   if (c[cr][1] - c[cr][0] < 2.4) return; // too narrow
+  // The propellant runs aft to the drive: the one flow the layout says (design/SURFACES.md).
+  const drive = C.L.compartments.find((q) => q.system === 'drive');
   [[P.wall.lo + 0.18, 0], [P.wall.lo + 0.32, 1], [P.wall.hi - 0.18, 2], [P.wall.hi - 0.32, 3]].forEach(([s, k]) => {
-    const [x, z] = xz(P, mid, s);
+    const [x, z] = xz(P, mid, s), y = top - 0.22 - (k % 2) * 0.12;
     const p = cyl(0.05, 0.05, len, PIPES[k], 6);
-    I.group.add(at(p, x, top - 0.22 - (k % 2) * 0.12, z, ax === 'z' ? Math.PI / 2 : 0, 0, ax === 'z' ? 0 : Math.PI / 2));
+    I.group.add(at(p, x, y, z, ax === 'z' ? Math.PI / 2 : 0, 0, ax === 'z' ? 0 : Math.PI / 2));
+    // A marker band every 6 m, between the brackets.
+    for (let t = a0 + 3 + k * 0.5; t < a1 - 1; t += 6) {
+      const flow = k === 2 && drive && ax === 'z' ? Math.sign((drive.z[0] + drive.z[1]) / 2 - t) : 0;
+      const [mx, mz] = xz(P, t, s);
+      pipeMarker(C, I, mx, y, mz, ax, 0.05, PIPE_NAMES[k], flow);
+    }
   });
   const [tx, tz] = xz(P, mid, P.wall.lo + 0.35);
   I.group.add(at(ax === 'z' ? box(0.45, 0.06, len, '#3a4048') : box(len, 0.06, 0.45, '#3a4048'), tx, top - 0.06, tz));

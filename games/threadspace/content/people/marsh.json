@@ -1,0 +1,14 @@
+{
+  "id": "marsh",
+  "name": "Leading Hand Marsh",
+  "dept": "flight",
+  "placeholder": "A trade's leading hand (content/professions/): the name, the rank and the casting are working placeholders for the story pass.",
+  "cast": {
+    "voiceId": null,
+    "design": "A brisk woman in her late thirties from the north-east of England, a clear voice used to carrying over a suit radio.",
+    "gender": "female",
+    "language": "en-GB",
+    "style": "Practical and quick; counts tethers twice and says so.",
+    "sample": "Clip on before you open your mouth. Then tell me what you need."
+  }
+}

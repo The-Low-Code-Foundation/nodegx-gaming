@@ -169,8 +169,11 @@ export function drawSign(g, cw, ch, text, color) {
  *  added as they fill. `plane(w, h, draw, ppm)` is a w × h metre plane whose picture `draw(g, pw, ph)` paints into its
  *  own cell, `ppm` pixels a metre. */
 export class SignAtlas {
-  constructor(size = 2048) {
+  /** `material(tex)`: the pages' material (a lit, alpha-tested one for paint: carrier/sets/stencils.mjs); the default
+   *  glows. */
+  constructor(size = 2048, { material = null } = {}) {
     this.size = size;
+    this.make = material;
     this.pages = [];
     this.newPage();
   }
@@ -181,7 +184,7 @@ export class SignAtlas {
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = 8;
-    this.page = { c, g: c.getContext('2d'), tex, material: new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }), x: 0, y: 0, row: 0 };
+    this.page = { c, g: c.getContext('2d'), tex, material: this.make?.(tex) ?? new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }), x: 0, y: 0, row: 0 };
     this.pages.push(this.page);
   }
 

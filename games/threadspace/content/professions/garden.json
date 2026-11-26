@@ -1,0 +1,23 @@
+{
+  "id": "garden",
+  "title": "Hydroponics hand",
+  "pitch": "The garden in the drum: air, water and fresh food.",
+  "blurb": "The hydroponic garden turns the ship's air and water back into air, water and something fresh to eat. You tend the racks, check the nutrient lines and the lamps, and harvest for the galley, in the warmest room aboard.",
+  "dept": "engineering",
+  "part": "Hydroponics",
+  "muster": {
+    "room": "garden",
+    "at": [3.6, -70.2],
+    "line": [[-2.4, -70.2], [-1.2, -70.2], [0, -70.2], [1.2, -70.2], [2.4, -70.2]],
+    "face": 3.1416,
+    "leader": {"at": [-1.8, -68.6], "yaw": 0},
+    "out": [[0, -71.8], [0, -74]]
+  },
+  "bunk": {"room": "ai-29f", "at": [2.2, -83.2]},
+  "wake": {"at": [1.2, -82.2], "yaw": 0},
+  "rooms": ["garden"],
+  "items": ["seed-tin", "secateurs"],
+  "kit": [],
+  "leading": "ashby",
+  "start": "You wake in your rack in Berths 59, in the forward drum, next to the garden: a hydroponics hand, Blue watch, under Leading Hand Ashby."
+}

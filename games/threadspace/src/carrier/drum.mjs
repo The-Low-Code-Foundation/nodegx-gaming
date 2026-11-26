@@ -20,6 +20,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Interior } from '../interiors.mjs';
 import { room, fit, SYSTEMS } from './layout.mjs';
+import { wearRoom } from './sets/wear.mjs';
+import { stencilRoom, ringStencil } from './sets/stencils.mjs';
 import { roomSurfaces, roomLights, dressRoom, drumSet } from './sets.mjs';
 import { drawSign, hazardMat } from '../decor.mjs';
 import { box, at, mat, glow } from '../util.mjs';
@@ -335,6 +337,15 @@ export function segment(C, hid, did, seg) {
   drumLockers(C, I, corr, seg); // extinguishers, repair lockers and vac suits along the corridor (damage.mjs)
   if (D.spokes.segments.includes(seg)) spokeFoot(C, I, hid, did, seg);
   I.spots = collectSpots(I, rooms); // where people sit and work (hands.mjs), read off the sets before they are baked
+  // Wear where people walk (from the doorways and those spots) and the stencils (design/SURFACES.md).
+  const doorsOf = rooms.map((r) => ({ kind: 'door', to: r, side: r.row === 'fore' ? 'n' : 's', x: (r.x[0] + r.x[1]) / 2, z: r.row === 'fore' ? corr.z[0] : corr.z[1], w: DOOR }));
+  wearRoom(C, I, corr, open.get(corr.id), doorsOf);
+  for (const r of rooms) {
+    const fore = r.row === 'fore';
+    wearRoom(C, I, r, open.get(r.id), [{ kind: 'door', to: corr, side: fore ? 's' : 'n', x: (r.x[0] + r.x[1]) / 2, z: fore ? r.z[1] : r.z[0], w: DOOR }]);
+    stencilRoom(C, I, r, open.get(r.id));
+  }
+  ringStencil(C, I, corr, seg, hv.dir);
   I.finish();
   const built = { I, g, key, hid, did, seg };
   C.drums.built.set(key, built);

@@ -1,0 +1,23 @@
+{
+  "id": "stores",
+  "title": "Stores hand",
+  "pitch": "Everything aboard, counted, tagged and where it should be.",
+  "blurb": "The stores hands keep what the ship lives on: spares, food, suits, filters, ammunition for the boats. You count it in, tag it, stow it and issue it, from the boat stores over the berths to the cold stores forward and the drum's own stores.",
+  "dept": "crew",
+  "part": "Stores party",
+  "muster": {
+    "room": "mid-stores",
+    "at": [9.3, 58.2],
+    "line": [[9.3, 49.8], [9.3, 51.4], [9.3, 53.0], [9.3, 54.6], [9.3, 56.2]],
+    "face": 1.5708,
+    "leader": {"at": [7.4, 54.0], "yaw": -1.5708},
+    "out": [[5, 52.8], [1.2, 52.8], [0.4, 48.0]]
+  },
+  "bunk": {"room": "quarters-b", "at": [2.2, -64.8]},
+  "wake": {"at": [1.2, -65.8], "yaw": 3.1416},
+  "rooms": ["mid-stores", "boat-stores", "cold-stores", "stores", "main-stores"],
+  "items": ["stock-tablet", "tags"],
+  "kit": [],
+  "leading": "quill",
+  "start": "You wake in your rack in quarters B, in the forward drum: a stores hand, Blue watch, in Leading Hand Quill's stores party at the midships stores."
+}

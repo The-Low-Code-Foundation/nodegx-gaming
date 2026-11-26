@@ -44,6 +44,7 @@ export class Hands {
     this.carT = 0;
     this.stationsAt = null; // ship time action stations was called
     this.rows = (r) => D.rooms?.[r.id] ?? D.uses[r.use];
+    this.life = null; // the rooms brought to life (life.mjs): a room of theirs takes its hands from its period
   }
 
   // --- the clock ---
@@ -155,17 +156,20 @@ export class Hands {
   want(I, r, stations) {
     const slot = Math.floor(this.routine.t / HALF);
     const stay = this.D.stations?.stay ?? [];
-    const row = stations && !stay.includes(r.use) ? null : this.row(this.rows(r));
-    const key = `${slot}|${stations && !stay.includes(r.use)}|${row ? this.rows(r).indexOf(row) : -1}`;
+    // A room brought to life (life.mjs) has its hands from the period it is in: its key is that period's.
+    const lv = this.life?.handsOf(r.id);
+    const row = stations && !stay.includes(r.use) ? null : lv ? lv.row : this.row(this.rows(r));
+    const key = `${slot}|${stations && !stay.includes(r.use)}|${lv ? lv.key : row ? this.rows(r).indexOf(row) : -1}`;
     if (!row) return { key, list: [] };
     const rnd = rng(hashOf(`${r.id}|${slot}`));
     const n = row.n[0] + Math.floor(rnd() * (row.n[1] - row.n[0] + 1));
-    const mine = (I.spots ?? []).filter((s) => s.room === r.id);
-    const pools = { sitChair: mine.filter((s) => s.pose === 'sitChair'), workTable: mine.filter((s) => s.pose === 'workTable'), stand: freeSpots(I, r) };
+    const free = (s) => !lv || !this.life.inWay(r.id, s.x, s.z); // off the spots its keeper and your tasks keep
+    const mine = (I.spots ?? []).filter((s) => s.room === r.id && free(s));
+    const pools = { sitChair: mine.filter((s) => s.pose === 'sitChair'), workTable: mine.filter((s) => s.pose === 'workTable'), stand: lv ? freeSpots(I, r).filter(free) : freeSpots(I, r) };
     const used = [], list = [];
     const clear = (s) => used.every((u) => Math.hypot(u.x - s.x, u.z - s.z) > 0.9);
     for (let i = 0; i < n; i++) {
-      const pose = pick(rnd, row.poses);
+      const pose = i < (row.first?.length ?? 0) ? row.first[i] : pick(rnd, row.poses); // `first`: the servery manned before anyone sits
       const from = pools[pose]?.filter(clear).length ? pools[pose] : pools.stand;
       const free = from.filter(clear);
       if (!free.length) break;
@@ -294,6 +298,15 @@ export class Hands {
     f.gv = m.route[3];
     const st = this.rooms.get(f.room);
     if (st) st.figs = st.figs.filter((g) => g !== f);
+  }
+
+  /** Room `id` is cleared (life.mjs: a fire in it, a breach in its drum): whoever you can see gets up and goes, the rest
+   *  are simply gone. */
+  clearRoom(id) {
+    const st = this.rooms.get(id);
+    if (!st) return;
+    for (const f of [...st.figs]) f.m && this.seenAt(f.I, id, f.m.root.position.x, f.m.root.position.z) ? this.evacuate(f) : this.drop(f);
+    this.rooms.delete(id);
   }
 
   /** Action stations: whoever you can see gets up and goes for the lifts; the rest are simply gone. */

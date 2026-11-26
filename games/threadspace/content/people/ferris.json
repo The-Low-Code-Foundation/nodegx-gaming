@@ -1,0 +1,14 @@
+{
+  "id": "ferris",
+  "name": "Leading Mechanic Ferris",
+  "dept": "engineering",
+  "placeholder": "A trade's leading hand (content/professions/): the name, the rank and the casting are working placeholders for the story pass.",
+  "cast": {
+    "voiceId": null,
+    "design": "A patient man in his forties with a Belfast accent, a low, even voice.",
+    "gender": "male",
+    "language": "en-GB",
+    "style": "A teacher at a workbench: shows once, then watches.",
+    "sample": "Torque it to the number on the card, not to how it feels."
+  }
+}

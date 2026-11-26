@@ -2,7 +2,7 @@
 
 import { box, cyl, at, mat, glow } from '../../util.mjs';
 import { screen } from '../../decor.mjs';
-import { P, couch, desk, locker, place } from './parts.mjs';
+import { P, couch, desk, locker, place, placeHelmGrips } from './parts.mjs';
 import { poster } from './paper.mjs';
 
 export function bridge(C, I, c, hooks) {
@@ -14,6 +14,7 @@ export function bridge(C, I, c, hooks) {
   // behind; the status and comms banks on the side walls; the plot over the aft door.
   place(I, desk(3.0, '#58b0ff', ['nav', 'target', 'nav'], { low: true }), 0, hz - 1.7);
   place(I, couch(P.pad), 0, hz);
+  placeHelmGrips(C, I, 0, hz); // the couch's control arms: the throttle and the stick, in reach (design/ARMS.md)
   I.use('helm', 'Take the helm', 0, hz - 0.4, () => hooks.helm?.(), { r: 2.2 });
   for (const s of [-1, 1]) {
     place(I, desk(2.4, s < 0 ? '#39d27a' : '#ff6a50', s < 0 ? ['nav', 'status'] : ['radar', 'target']), s * 4, hz + 0.3);

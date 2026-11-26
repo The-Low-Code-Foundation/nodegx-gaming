@@ -56,6 +56,65 @@ export function couch(color = P.pad, { low = false } = {}) {
   return g;
 }
 
+/** Where the helm's two grips are from the helm's eye (x right, y up, -z ahead), the right's; the left is mirrored: in
+ *  reach of a seated person's hands (arms.mjs), and high enough to be seen at the bottom of the view from the seat. */
+export const HELM_GRIPS = { at: [0.24, -0.25, -0.42], lean: 0.2 };
+
+/** The couch's control arms (design/ARMS.md): from the front of each armrest of a `couch()` an arm swung up and in over
+ *  the lap, the throttle on the left and the side stick on the right, set `HELM_GRIPS` from `eye` (the helm's eye from
+ *  the couch's place on the floor, [x, y, z]). Returns the group (built at the couch's place) and each grip's middle,
+ *  axis and radius in that frame, for the hands: `{ group, L, R }`. */
+export function helmGrips(eye) {
+  const g = new THREE.Group(), out = { group: g };
+  const [gx, gy, gz] = HELM_GRIPS.at, axis = new THREE.Vector3(0, 1, -HELM_GRIPS.lean).normalize();
+  const strut = (a, b, r, m) => {
+    const d = new THREE.Vector3().subVectors(b, a), o = new THREE.Mesh(new THREE.CylinderGeometry(r, r, d.length(), 8), m);
+    o.position.copy(a).addScaledVector(d, 0.5);
+    o.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize());
+    g.add(o);
+  };
+  for (const s of [-1, 1]) {
+    const mid = new THREE.Vector3(eye[0] + s * gx, eye[1] + gy, eye[2] + gz), base = mid.clone().addScaledVector(axis, -0.075);
+    // The arm: up from the armrest's front end, then in under the grip, with a knuckle where it bends.
+    const foot = new THREE.Vector3(s * 0.36, 0.69, -0.2), knee = new THREE.Vector3(s * 0.33, base.y - 0.1, (foot.z + base.z) / 2);
+    strut(foot, knee, 0.028, P.steel);
+    strut(knee, base, 0.022, P.steel);
+    g.add(at(cyl(0.04, 0.04, 0.05, P.dark, 10), knee.x, knee.y, knee.z, 0, 0, Math.PI / 2));
+    g.add(at(box(0.07, 0.03, 0.07, P.dark), base.x, base.y, base.z)); // the gimbal boot
+    const grip = new THREE.Group();
+    grip.position.copy(mid);
+    grip.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), axis);
+    if (s > 0) {
+      // The side stick: a rubber grip, the hat switch on top under your thumb, a trigger at the front.
+      grip.add(at(cyl(0.021, 0.024, 0.12, P.rubber, 10), 0, 0, 0));
+      grip.add(at(box(0.05, 0.025, 0.055, P.black), 0, 0.07, 0.005));
+      grip.add(at(box(0.012, 0.012, 0.012, P.grey), 0, 0.087, 0.005));
+      grip.add(at(box(0.012, 0.03, 0.014, P.black), 0, 0.03, -0.026));
+    } else {
+      // The throttle: a lever's handle on its quadrant, a thumb button on its inner face.
+      grip.add(at(cyl(0.02, 0.02, 0.11, P.rubber, 10), 0, 0, 0));
+      grip.add(at(box(0.045, 0.03, 0.05, P.black), 0, 0.068, 0));
+      grip.add(at(box(0.01, 0.014, 0.014, glow('#3a8ad0', 0.9)), 0.024, 0.068, 0));
+      g.add(at(box(0.05, 0.03, 0.16, P.dark), base.x, base.y - 0.03, base.z + 0.03)); // the quadrant it runs in
+    }
+    g.add(grip);
+    out[s < 0 ? 'L' : 'R'] = { p: mid, axis: axis.clone(), r: 0.021 };
+  }
+  return out;
+}
+
+/** The helm couch's control arms (`helmGrips`) at the couch placed at (`hx`, `hz`) in `I`, from the layout's helm eye,
+ *  and where the grips are for your hands: `C.grips.helm` (`{ deck, L, R }`, each grip in the deck's frame). No
+ *  collider: nothing walks there. */
+export function placeHelmGrips(C, I, hx, hz) {
+  const e = C.L.helm?.eye;
+  if (!e) return;
+  const y0 = I.floorY, G = helmGrips([e[0] - hx, e[1] - y0, e[2] - hz]);
+  I.prop(G.group, hx, hz, { collide: false });
+  const to = (g) => ({ p: g.p.clone().add(new THREE.Vector3(hx, y0, hz)), axis: g.axis, r: g.r });
+  C.grips = { ...C.grips, helm: { deck: I.deck.id, L: to(G.L), R: to(G.R) } };
+}
+
 /** A console desk: a sloped key panel and two or three screens on a bezel, a lit edge, a recess for knees. Whoever uses
  *  it stands or sits on its +z side (like `Interior.console`). */
 export function desk(w = 2.2, color = '#58b0ff', kinds = ['status', 'nav'], { low = false } = {}) {
@@ -85,8 +144,16 @@ export function desk(w = 2.2, color = '#58b0ff', kinds = ['status', 'nav'], { lo
 
 /** Three berths stacked, a frame round them, each with its mattress, blanket and pillow, a reading lamp and a curtain
  *  drawn part way. Long along x, open toward +z. `seed` picks how each is left. */
-export function rack(seed, { levels = 3 } = {}) {
-  const r = mulberry(seed);
+// Somebody's own blanket over the issue one, in a drum's berths (`lived`): not the issue colours.
+const OWN_BLANKETS = ['#7a2e2e', '#2e5a3a', '#6a4a7a', '#8a6a2a', '#2e4a7a', '#7a5a4a'].map((c) => mat(c));
+const SNAPS = ['#d8cfbd', '#c8d8e0', '#e0c8b0'].map((c) => mat(c));
+const ODDS = ['#b2493a', '#c89a3a', '#4f8a3c', '#24272c', '#e9e1cc'].map((c) => mat(c));
+
+/** `lived`: each berth may carry a little of whoever sleeps in it (seeded, baked with the room): their own blanket, a
+ *  photo on the back panel, something on the shelf. `capLow`: how far the bottom berth's curtain may be drawn (the
+ *  quarters' back-wall racks keep theirs half open, so you can see in; one of them is yours: carrier/rack.mjs). */
+export function rack(seed, { levels = 3, lived = false, capLow = 0.95 } = {}) {
+  const r = mulberry(seed), q = mulberry(seed * 31 + 7);
   const g = new THREE.Group();
   const L = 2.1, D = 0.86, top = 2.3;
   for (const s of [-1, 1]) g.add(at(box(0.06, top, D, P.steel), s * (L / 2 + 0.03), top / 2, 0)); // end panels
@@ -104,9 +171,14 @@ export function rack(seed, { levels = 3 } = {}) {
     g.add(at(box(0.16, 0.05, 0.08, glow(r() < 0.5 ? '#ffe2b0' : '#3a3428')), -L / 2 + 0.1, y + (i === ys.length - 1 ? top - y - 0.1 : ys[i + 1] - y - 0.12), -D / 2 + 0.1));
     g.add(at(box(0.4, 0.22, 0.06, P.dark), L / 2 - 0.3, y + 0.42, -D / 2 + 0.06)); // a shelf box
     // the curtain: a sheet hanging from the next berth's pan, pulled part way across
+    if (lived) {
+      if (q() < 0.45) g.add(at(box(L * 0.62, 0.035, D - 0.06, OWN_BLANKETS[Math.floor(q() * OWN_BLANKETS.length)]), 0.3, y + 0.205, 0));
+      if (q() < 0.4) g.add(at(box(0.09, 0.12, 0.005, SNAPS[Math.floor(q() * SNAPS.length)]), -0.5 + q() * 0.9, y + 0.5, -D / 2 + 0.035));
+      if (q() < 0.35) g.add(at(box(0.08, 0.1, 0.05, ODDS[Math.floor(q() * ODDS.length)]), L / 2 - 0.42 + q() * 0.2, y + 0.58, -D / 2 + 0.07));
+    }
     const shut = r();
     if (shut > 0.25) {
-      const cw = L * Math.min(0.95, shut);
+      const cw = L * Math.min(i === 0 ? capLow : 0.95, shut);
       const hh = (i === ys.length - 1 ? top : ys[i + 1]) - y - 0.1;
       g.add(at(box(cw, hh, 0.02, P.curtain), -L / 2 + cw / 2, y + 0.06 + hh / 2, D / 2 + 0.01));
     }

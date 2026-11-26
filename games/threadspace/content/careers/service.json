@@ -6,9 +6,10 @@
     "ranks": "The ladder, lowest first: `name` (the title on the duty card), `grade` (the pay grade), `nets` (the headset nets that rank is on: src/core/announcer.mjs `DEPTS`), `needs` (the qualifications the rank asks for, for a later chapter to check). A step's `rank` promotes you to one of these. `placeholder: true`: the rung is here as data, with no steps that reach it yet.",
     "quals": "Qualifications, apart from rank: a rank is a title and a pay grade, a qualification opens a seat. Each has a `name`, a `short` code for the duty card, the `ship` it is held on and the seats it opens there (`unlock`). A step's `qual` awards one.",
     "unlocks": "What the game keeps shut until it is earned, per ship (the save holds `cutter:helm`): each key is a name `career.allows()` is asked for. A step's `unlock` opens it on that step's ship (under instruction, before the qualification); `refuse.<ship>.<unlock>` says why not until then.",
-    "start": "Where a new hand begins: `ship`, `room`, `at` [x, z] in that room's frame, `yaw`, the `rank`, and the first thing you are told. `resume.<ship>` is where a career picked up from the start screen puts you aboard that ship.",
+    "start": "Where a new hand begins: `ship`, `room`, `at` [x, z] in that room's frame, `yaw`, the `rank`, and the first thing you are told. `resume.<ship>` is where a career picked up from the start screen puts you aboard that ship. Aboard the carrier, your trade (content/professions/, src/core/trade.mjs `applyTrade`) puts its own rack in for `room`, `at` and `yaw`; the room, at and yaw here are the default trade's.",
+    "words": "What your trade puts into any line here: {start} its own wake line, {trade} its title, {part} your part of ship, {muster} the room your party musters in, {bunk} your quarters, {leading} your leading hand's name (src/core/trade.mjs `fillTrade`). tools/check.mjs fills every line with every trade before the glossary reads it.",
     "people": "Who gives the orders, by `id` (content/people/<id>.json: name, dept, cast, and `body`, the model that plays them on every ship), each with the `ship` they stand on. With a `room`, `at`, `yaw` and `pose` they stand there; without, they are at the layout station that names them (`stations[].person`, written by the ship's generator). A person may stand on two ships (two entries): the page boards only its own ship's.",
-    "steps": "`ship` is where the step happens; aboard another ship the card shows `ships.<ship>.go` and nothing completes. `do` is what it waits for: talk (use `who`), go (stand in `room`), rounds (stand in each of `rooms`; `each` is said at each), drill (a damage control job of `kind` in `room`), suit (fresh bottles at a SUIT AIR locker; `room` is where the card points), shoot (a tug tows a target sled down the side `from`; `hits` hits of your own), muster and sleep (the carrier's routine: your watch's roll, your bunk), and the kinds added for this career: pilot (the crew pilot flies `plan`, a list of legs for `G.pilot.fly`: launch, goto `at` [x, y, z] in the host's frame, hold `secs`, recover; you strapped in at the pilot's couch first; done when the plan ends, or when a leg of kind `until` begins; with no pilot in the build the card shows `self` and you fly it: L is yours for the step), obey (fire control: a sled runs past under WEAPONS HOLD for `hold` seconds, then WEAPONS TIGHT on it and `hits` hits; a round against orders goes on report, says `fail`, and the step starts again; `short` if the tug finishes first), launch (out of the berth by your own hand: L at the helm), transit with `at` (a point in the host's frame; arriving is the helm sight's rule: inside 2 km and under 20 m/s) and land (a capture you flew yourself, graded `grade` or better of clean, fair, rough; `fail` if flight control brought her in, `rough` if the grade was worse; either way back to the launch).",
+    "steps": "`ship` is where the step happens; aboard another ship the card shows `ships.<ship>.go` and nothing completes. `do` is what it waits for: talk (use `who`), go (stand in `room`), rounds (stand in each of `rooms`; `each` is said at each), drill (a damage control job of `kind` in `room`), suit (fresh bottles at a SUIT AIR locker; `room` is where the card points), shoot (a tug tows a target sled down the side `from`; `hits` hits of your own), muster and sleep (the carrier's routine: your watch's roll, your bunk), and the kinds added for this career: stow (your locker opened, one thing put in it and one taken out: carrier/rack.mjs), pilot (the crew pilot flies `plan`, a list of legs for `G.pilot.fly`: launch, goto `at` [x, y, z] in the host's frame, hold `secs`, recover; you strapped in at the pilot's couch first; done when the plan ends, or when a leg of kind `until` begins; with no pilot in the build the card shows `self` and you fly it: L is yours for the step), obey (fire control: a sled runs past under WEAPONS HOLD for `hold` seconds, then WEAPONS TIGHT on it and `hits` hits; a round against orders goes on report, says `fail`, and the step starts again; `short` if the tug finishes first), launch (out of the berth by your own hand: L at the helm), transit with `at` (a point in the host's frame; arriving is the helm sight's rule: inside 2 km and under 20 m/s) and land (a capture you flew yourself, graded `grade` or better of clean, fair, rough; `fail` if flight control brought her in, `rough` if the grade was worse; either way back to the launch).",
     "fields": "`order` is the card's line. `say` is said when the step is done (for talk: what the person tells you, in their voice). `start`, `tight`: said as a step's phases begin. `rank`, `qual`, `unlock`, `flag` take effect when the step is done. `run`: steps with the same `run` need her out of her berth or you in a seat; a career picked up again starts the run from its first step. `skipTo` moves the carrier's clock once when the step begins aboard her: `{ before: m }` to m minutes before your next watch, `{ relieved: m }` to m minutes after the watch you are on ends."
   },
   "id": "service",
@@ -144,7 +145,7 @@
       -82.2
     ],
     "yaw": 0,
-    "say": "You wake in your bunk in quarters C, in the forward drum. You are assigned to a cutter as her fourth hand. Change into your duty suit at the lockers by the lift. Then report to the cutter's commander in the boat crews' ready room, on the tunnel deck over the berths."
+    "say": "{start} You are also assigned to a cutter as her fourth hand. First stow your gear in your locker, beside your rack."
   },
   "resume": {
     "carrier": {
@@ -154,7 +155,7 @@
         -82.2
       ],
       "yaw": 0,
-      "say": "You wake in your bunk in quarters C. Your orders stand."
+      "say": "You wake in your rack in {bunk}. Your orders stand."
     },
     "cutter": {
       "room": "crew-space",
@@ -256,6 +257,12 @@
     }
   },
   "steps": [
+    {
+      "ship": "carrier",
+      "do": "stow",
+      "order": "Stow your gear in your locker: put one thing away, and take one thing with you",
+      "say": "Gear stowed. Change into your duty suit at the lockers by the lift. Then report to the cutter's commander in the boat crews' ready room, on the tunnel deck over the berths."
+    },
     {
       "ship": "carrier",
       "do": "talk",
@@ -475,11 +482,11 @@
         "before": 50,
         "say": "The time is {time}. Your watch musters in 50 minutes."
       },
-      "order": "Stand your watch: muster with Blue watch at the midships repair locker",
+      "order": "Stand your watch: muster with Blue watch at the {muster}",
       "say": "Hand: on watch.",
       "adrift": {
         "call": "Hand. Report here, now.",
-        "order": "You missed muster: report to your leading hand at the midships repair locker",
+        "order": "You missed muster: report to {leading} at the {muster}",
         "say": "Late for muster. You are on report."
       }
     },

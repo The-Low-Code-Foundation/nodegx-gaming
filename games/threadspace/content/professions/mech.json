@@ -1,0 +1,23 @@
+{
+  "id": "mech",
+  "title": "Mechanic's mate",
+  "pitch": "Bearings, pumps, actuators and the boats' moving parts.",
+  "blurb": "The mechanics keep everything that moves moving: pumps, valves, door rams, the hangar's cradles and the boats' gear. You strip, measure, fit and test, in the boat workshop over the berths and the drum's machine, pipe and engineers' shops.",
+  "dept": "engineering",
+  "part": "Mechanical party",
+  "muster": {
+    "room": "boat-shop",
+    "at": [9.3, 100.8],
+    "line": [[9.3, 93.8], [9.3, 95.2], [9.3, 96.6], [9.3, 98.0], [9.3, 99.4]],
+    "face": 1.5708,
+    "leader": {"at": [7.4, 97.2], "yaw": -1.5708},
+    "out": [[5, 97.2], [1.2, 97.2], [0.4, 92.4]]
+  },
+  "bunk": {"room": "ai-02f", "at": [2.2, -83.2]},
+  "wake": {"at": [1.2, -82.2], "yaw": 0},
+  "rooms": ["boat-shop", "machine-shop", "eng-workshop", "pipe-shop"],
+  "items": ["torque-wrench", "parts-tin"],
+  "kit": [],
+  "leading": "ferris",
+  "start": "You wake in your rack in Berths 5, in the forward drum: a mechanic's mate, Blue watch, in Leading Mechanic Ferris's party at the boat workshop."
+}

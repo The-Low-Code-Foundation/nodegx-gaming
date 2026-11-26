@@ -1,0 +1,14 @@
+{
+  "id": "nakai",
+  "name": "Leading Hand Nakai",
+  "dept": "engineering",
+  "placeholder": "A trade's leading hand (content/professions/): the name, the rank and the casting are working placeholders for the story pass.",
+  "cast": {
+    "voiceId": null,
+    "design": "A steady man in his thirties with a light Liverpool accent, crisp and quick.",
+    "gender": "male",
+    "language": "en-GB",
+    "style": "Matter of fact; reads gauges aloud as he walks.",
+    "sample": "Filter pressure is up. That's your job for the morning."
+  }
+}

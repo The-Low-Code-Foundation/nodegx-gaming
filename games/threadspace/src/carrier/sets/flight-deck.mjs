@@ -1,8 +1,8 @@
 // The cutter's flight deck (sets/cutter.mjs `flightDeck`, the `flight-deck` room): a small warship's bridge, its
 // stations built like the real thing, and its screens live.
 //
-//   - The pilot, under the windows: a console with a sloped switch shelf (DRIVE, SYSTEMS), a throttle quadrant and a
-//     side stick, and the instrument panel behind it: the FLIGHT display and a NAV repeater in bezels, two standby
+//   - The pilot, under the windows: a console with a sloped switch shelf (DRIVE, SYSTEMS), the throttle and the side
+//     stick on the couch's control arms (parts.mjs `placeHelmGrips`, in your hands' reach), and the instrument panel behind it: the FLIGHT display and a NAV repeater in bezels, two standby
 //     dials, and the glareshield with its annunciator strip. The overhead panel above her (ELECTRICAL, LIFE SUPPORT,
 //     PROPELLANT, LIGHTS). E at the couch takes the helm, as before.
 //   - The gunner, on the starboard wall: WEAPONS, a FIRE CONTROL panel (the selector shows the weapons state), and the
@@ -27,7 +27,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { box, cyl, at, mat, glow } from '../../util.mjs';
-import { P, couch, place } from './parts.mjs';
+import { P, couch, place, placeHelmGrips } from './parts.mjs';
 import { mark, text, MONO } from './paper.mjs';
 import { HELM_ORDERS } from '../crew-orders.mjs';
 
@@ -277,9 +277,7 @@ export function flightDeck(C, I, c, hooks) {
       { kind: 'toggle', label: 'RADS' }, { kind: 'toggle', label: 'XPDR' }, { kind: 'toggle', label: 'NAV LT' }, { kind: 'toggle', label: 'COMMS' },
       { kind: 'push', label: 'MSTR CAUT', color: '#ffb347' }, { kind: 'push', label: 'DOCK', color: '#3a8ad0' }, { kind: 'lamp', label: 'LINK', color: '#39d27a' }, { kind: 'push', label: 'ACK', color: '#a8322c' }
     ], { per: 4 });
-    // The throttle quadrant (left hand) and the side stick (right), at the shelf's front corners.
-    g.add(at(box(0.12, 0.08, 0.22, P.dark), -0.82, 0.7, 0.02), at(box(0.03, 0.14, 0.03, P.chrome), -0.82, 0.8, -0.02, -0.3, 0, 0), at(box(0.07, 0.04, 0.05, P.black), -0.82, 0.87, -0.05));
-    g.add(at(cyl(0.05, 0.06, 0.05, P.dark, 10), 0.82, 0.69, 0.04), at(cyl(0.016, 0.02, 0.16, P.black, 8), 0.82, 0.79, 0.04), at(box(0.05, 0.08, 0.06, P.rubber), 0.82, 0.89, 0.05, 0.2, 0, 0));
+    // The throttle and the side stick are on the couch's control arms, in reach (parts.mjs `placeHelmGrips`).
     // The instrument panel: FLIGHT and a NAV repeater in their bezels, the standby dials between, the glareshield
     // over it with the annunciators along its lip.
     const f = panelFace(g, 1.76, 0.46, 0.9, -0.36, -0.45);
@@ -295,6 +293,7 @@ export function flightDeck(C, I, c, hooks) {
     F.screens.quad(pin(glare, 0, -0.012, 0.191), 1.6, 0.05, S.annun);
     place(I, g, hx, hz - 1.25);
     place(I, couch(P.pad, { low: true }), hx, hz);
+    placeHelmGrips(C, I, hx, hz);
     I.use('helm', 'Take the helm', hx, hz - 0.3, () => hooks.helm?.(), { r: 1.6 });
 
     // The overhead panel over her head, hung from the deckhead and sloped down toward her: three panels of switches.

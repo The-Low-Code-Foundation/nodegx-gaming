@@ -29,7 +29,10 @@
 // you to fly it yourself: `self`), `obey` (fire control: a target sled under WEAPONS HOLD for `hold` seconds, then
 // TIGHT and `hits` hits; a round against orders goes in the book and the step starts again), and on a carried ship
 // `launch` (out of her berth by your own hand), `transit` with `at` (a point in the host's frame) and `land` (a
-// capture you flew, graded `grade` or better: `berth.lastRecovery`).
+// capture you flew, graded `grade` or better: `berth.lastRecovery`), and `stow` (your locker opened, one thing put away
+// in it and one taken out with you: carrier/rack.mjs, src/core/things.mjs). Who you are (your trade, body and skin:
+// src/core/trade.mjs) is part of the save, `you`; the trade has already been put into the career's words and places
+// (`applyTrade`) by the time it is begun.
 
 import * as THREE from 'three';
 import { crewMember, outfitFor } from './crew.mjs';
@@ -98,6 +101,8 @@ export class Career {
     this.marker = marker();
     C.overlay.add(this.marker);
     C.bus?.on('job-end', ({ job, ok }) => this.jobEnded(job, ok));
+    C.bus?.on('things', (e) => this.stowSeen(e));
+    C.bus?.on('locker-open', ({ where }) => where === 'locker' && this.stowSeen({ open: true }));
     // The crew pilot (pilot.mjs): which leg she is on, and the end of her plan.
     C.bus?.on('pilot-leg', (e) => this.on && this.step?.do === 'pilot' && this.s?.phase === 'on' && (this.s.leg = e));
     C.bus?.on('pilot-done', (e) => this.on && this.step?.do === 'pilot' && this.s?.phase === 'on' && (e.ok || this.s.onT > 0.5) && (this.s.over = e));
@@ -288,7 +293,8 @@ export class Career {
       const v = loadVoyage();
       v.career = {
         id: this.K.id, n: this.K.steps.length, i: this.i, rank: this.rank, quals: [...this.quals], unlocked: [...this.unlocked], flags: this.flags,
-        book: { late: this.book ?? 0, checkFire: this.checkFire }, clock: this.routine?.t, skip: this.skipped
+        book: { late: this.book ?? 0, checkFire: this.checkFire }, clock: this.routine?.t, skip: this.skipped,
+        you: this.you ?? v.career?.you // who you are (src/core/trade.mjs), chosen on the card (you.mjs)
       };
       return saveVoyage(v);
     }
@@ -360,6 +366,15 @@ export class Career {
     if (st.do === 'land') this.s.seen = this.berth ? this.berth.lastRecovery ?? null : this.fighter.lastLanding;
     if (st.do === 'rounds') this.s.seen = new Set();
     if (st.do === 'suit') this.s.donned = this.ship?.donned ?? 0;
+  }
+
+  /** Your locker and your things (carrier/rack.mjs, src/core/things.mjs), for the `stow` order: the locker opened,
+   *  one thing put away in it, one taken out to carry. */
+  stowSeen(e) {
+    if (!this.on || this.step?.do !== 'stow' || this.away || !this.s) return;
+    if (e.open) this.s.opened = true;
+    if (e.from === 'on' && e.to === 'locker') this.s.stowed = true;
+    if (e.from === 'locker' && e.to === 'on') this.s.taken = true;
   }
 
   /** A step's `skipTo`: the ship's clock goes on, once, when the step begins aboard the ship that keeps a routine.
@@ -526,11 +541,15 @@ export class Career {
       case 'muster':
         if (s.adrift && mode === 'walk' && room === this.routine?.you.muster) {
           this.complete();
-          this.tell(this.routine.mine.leader, st.adrift?.say ?? 'Adrift. Carry on.', 9);
+          this.tell(this.routine.leader, st.adrift?.say ?? 'Adrift. Carry on.', 9);
         }
         break;
       case 'read':
         if (this.routine?.read) this.complete(); // read on its board (or before you were told to)
+        break;
+      case 'stow':
+        // Your locker opened, one thing stowed in it and one taken with you (carrier/rack.mjs).
+        if (s.opened && s.stowed && s.taken) this.complete();
         break;
       case 'rounds':
         if (mode === 'walk' && st.rooms.includes(room) && !s.seen.has(room)) {
@@ -754,6 +773,10 @@ export class Career {
       case 'read': {
         const b = this.routine?.boardAt;
         return b && { ...b, room: this.C.rooms.get('ship-office') };
+      }
+      case 'stow': {
+        const a = this.G?.rack?.at;
+        return a && { ...a, room: this.C.rooms.get(a.room), label: 'Your locker' };
       }
       case 'sleep': {
         const b = this.routine?.bunkAt;

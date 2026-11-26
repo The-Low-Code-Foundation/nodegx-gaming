@@ -1,0 +1,369 @@
+{
+ "about": {
+  "what": "The things you own and carry (src/core/things.mjs): your personal things, picked from `pool` by your career's seed, and each trade's things (content/professions/<id>.json `items`). Each is `name`, a `blurb` for the locker card, `kind` (`personal` or `trade`), `shelf` (it can stand on your rack's shelf) and `look`, how it is drawn there: a `box` [w, h, d] or a `cyl` [r, h] in metres, its `color`. Nothing here does anything yet: a thing that is drawn and named is a thing the living-rooms work will give a use.",
+  "door": "`door`: what everyone has taped inside their locker door, drawn on the locker card, not carried.",
+  "pool": "`pool`: the personal things a new hand may have; `personal` of them are picked by the seed, the first `onYou` of those in your pockets when you wake."
+ },
+ "slots": {
+  "on": 4,
+  "locker": 8,
+  "shelf": 3,
+  "cutter": 4
+ },
+ "door": [
+  "photo",
+  "postcard"
+ ],
+ "pool": [
+  "letters",
+  "letter-tablet",
+  "mug",
+  "paperback",
+  "plant",
+  "charm",
+  "headphones"
+ ],
+ "personal": 4,
+ "onYou": 2,
+ "things": {
+  "photo": {
+   "name": "A photo from home",
+   "blurb": "Printed on card, its corners soft. Taped inside your locker door.",
+   "kind": "personal",
+   "shelf": false,
+   "look": {
+    "shape": "box",
+    "size": [
+     0.1,
+     0.15,
+     0.005
+    ],
+    "color": "#d8cfbd"
+   }
+  },
+  "postcard": {
+   "name": "A postcard",
+   "blurb": "A beach you have never been to, from someone who has. Taped inside the door.",
+   "kind": "personal",
+   "shelf": false,
+   "look": {
+    "shape": "box",
+    "size": [
+     0.15,
+     0.1,
+     0.005
+    ],
+    "color": "#6fa8c8"
+   }
+  },
+  "letters": {
+   "name": "A bundle of letters",
+   "blurb": "Paper letters, tied with a ribbon, read more than once.",
+   "kind": "personal",
+   "shelf": true,
+   "look": {
+    "shape": "box",
+    "size": [
+     0.16,
+     0.05,
+     0.11
+    ],
+    "color": "#e9e1cc"
+   }
+  },
+  "letter-tablet": {
+   "name": "A tablet of letters",
+   "blurb": "A cheap tablet with the messages from home saved on it, for when the ship is out of range.",
+   "kind": "personal",
+   "shelf": true,
+   "look": {
+    "shape": "box",
+    "size": [
+     0.18,
+     0.012,
+     0.13
+    ],
+    "color": "#2b2f36"
+   }
+  },
+  "mug": {
+   "name": "Your own mug",
+   "blurb": "Not the mess's: chipped, a lid for weightless, a name scratched on the base.",
+   "kind": "personal",
+   "shelf": true,
+   "look": {
+    "shape": "cyl",
+    "size": [
+     0.045,
+     0.1
+    ],
+    "color": "#b2493a"
+   }
+  },
+  "paperback": {
+   "name": "A paperback",
+   "blurb": "A thriller with a broken spine, its pages swollen from somebody's shower.",
+   "kind": "personal",
+   "shelf": true,
+   "look": {
+    "shape": "box",
+    "size": [
+     0.11,
+     0.17,
+     0.03
+    ],
+    "color": "#c89a3a"
+   }
+  },
+  "plant": {
+   "name": "A small plant",
+   "blurb": "A succulent in a sealed pot, from the garden's cuttings. It needs very little.",
+   "kind": "personal",
+   "shelf": true,
+   "look": {
+    "shape": "cyl",
+    "size": [
+     0.05,
+     0.09
+    ],
+    "color": "#4f8a3c"
+   }
+  },
+  "charm": {
+   "name": "A charm",
+   "blurb": "Something small on a cord that has been to sea before you.",
+   "kind": "personal",
+   "shelf": true,
+   "look": {
+    "shape": "box",
+    "size": [
+     0.04,
+     0.06,
+     0.02
+    ],
+    "color": "#c9a64a"
+   }
+  },
+  "headphones": {
+   "name": "Headphones",
+   "blurb": "Closed-back, scuffed, the only quiet aboard.",
+   "kind": "personal",
+   "shelf": true,
+   "look": {
+    "shape": "box",
+    "size": [
+     0.17,
+     0.16,
+     0.07
+    ],
+    "color": "#24272c"
+   }
+  },
+  "torch": {
+   "name": "A torch",
+   "blurb": "A damage control torch: red and white light, a clip for a suit's harness.",
+   "kind": "trade",
+   "shelf": false,
+   "look": {
+    "shape": "cyl",
+    "size": [
+     0.02,
+     0.18
+    ],
+    "color": "#d44a2a"
+   }
+  },
+  "seal-kit": {
+   "name": "A spare seal kit",
+   "blurb": "Gaskets, a seal gun and a tube of sealant, for a door or a hatch that will not hold.",
+   "kind": "trade",
+   "shelf": false,
+   "look": {
+    "shape": "box",
+    "size": [
+     0.2,
+     0.08,
+     0.12
+    ],
+    "color": "#c8a030"
+   }
+  },
+  "tether-clips": {
+   "name": "Tether clips",
+   "blurb": "Two spare carabiners rated for a suited hand, on a loop.",
+   "kind": "trade",
+   "shelf": false,
+   "look": {
+    "shape": "box",
+    "size": [
+     0.1,
+     0.12,
+     0.03
+    ],
+    "color": "#e88a2a"
+   }
+  },
+  "tally-board": {
+   "name": "A tally board",
+   "blurb": "A clipboard with a grease pencil: what went out of the hangar and what came back.",
+   "kind": "trade",
+   "shelf": false,
+   "look": {
+    "shape": "box",
+    "size": [
+     0.22,
+     0.3,
+     0.01
+    ],
+    "color": "#7d6a4a"
+   }
+  },
+  "stock-tablet": {
+   "name": "A stock tablet",
+   "blurb": "The stores' tablet, with a scanner on its back and every bin aboard in it.",
+   "kind": "trade",
+   "shelf": false,
+   "look": {
+    "shape": "box",
+    "size": [
+     0.2,
+     0.015,
+     0.14
+    ],
+    "color": "#3a4a5e"
+   }
+  },
+  "tags": {
+   "name": "A pack of tags",
+   "blurb": "Printed tags and ties: if it is not tagged, it is not aboard.",
+   "kind": "trade",
+   "shelf": false,
+   "look": {
+    "shape": "box",
+    "size": [
+     0.08,
+     0.04,
+     0.12
+    ],
+    "color": "#e8d64a"
+   }
+  },
+  "knife-roll": {
+   "name": "A knife roll",
+   "blurb": "Your own knives in a canvas roll, kept sharper than the galley's.",
+   "kind": "trade",
+   "shelf": false,
+   "look": {
+    "shape": "box",
+    "size": [
+     0.35,
+     0.05,
+     0.1
+    ],
+    "color": "#5a4632"
+   }
+  },
+  "recipe-card": {
+   "name": "A recipe card",
+   "blurb": "The leading cook's soup, in their handwriting, for a whole ship's company.",
+   "kind": "trade",
+   "shelf": true,
+   "look": {
+    "shape": "box",
+    "size": [
+     0.12,
+     0.08,
+     0.004
+    ],
+    "color": "#efe6c8"
+   }
+  },
+  "torque-wrench": {
+   "name": "A torque wrench",
+   "blurb": "Calibrated last month; the card with its numbers is taped to the handle.",
+   "kind": "trade",
+   "shelf": false,
+   "look": {
+    "shape": "cyl",
+    "size": [
+     0.015,
+     0.4
+    ],
+    "color": "#9aa2aa"
+   }
+  },
+  "parts-tin": {
+   "name": "A parts tin",
+   "blurb": "Washers, circlips and split pins, sorted, in an old tin.",
+   "kind": "trade",
+   "shelf": true,
+   "look": {
+    "shape": "cyl",
+    "size": [
+     0.05,
+     0.05
+    ],
+    "color": "#8a8f96"
+   }
+  },
+  "seed-tin": {
+   "name": "A seed tin",
+   "blurb": "Seeds in paper packets, labelled in pencil, for the garden's next sowing.",
+   "kind": "trade",
+   "shelf": true,
+   "look": {
+    "shape": "box",
+    "size": [
+     0.12,
+     0.06,
+     0.08
+    ],
+    "color": "#6a7f3a"
+   }
+  },
+  "secateurs": {
+   "name": "Secateurs",
+   "blurb": "Small, sharp, with a lanyard so they do not float off.",
+   "kind": "trade",
+   "shelf": false,
+   "look": {
+    "shape": "box",
+    "size": [
+     0.06,
+     0.18,
+     0.02
+    ],
+    "color": "#c03a2a"
+   }
+  },
+  "filter-gauge": {
+   "name": "A filter gauge",
+   "blurb": "Reads the pressure drop across a filter bank; you tap it, out of habit.",
+   "kind": "trade",
+   "shelf": false,
+   "look": {
+    "shape": "cyl",
+    "size": [
+     0.04,
+     0.03
+    ],
+    "color": "#d8d8d0"
+   }
+  },
+  "spare-filter": {
+   "name": "A spare filter",
+   "blurb": "A cartridge for the fan rooms, in its bag.",
+   "kind": "trade",
+   "shelf": false,
+   "look": {
+    "shape": "box",
+    "size": [
+     0.14,
+     0.14,
+     0.2
+    ],
+    "color": "#e8e8e0"
+   }
+  }
+ }
+}

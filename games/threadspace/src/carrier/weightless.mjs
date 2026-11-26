@@ -200,6 +200,28 @@ export function refillPoint(C, I, c, p, n) {
   u.hidden = () => !REFILL.floater || REFILL.floater.gas >= HOLD.gas - 0.05;
   u.room = c.id;
   (I.refills ??= []).push({ p: p.clone(), room: c.id });
+  // A first aid box over it (not in the airless hangar: there you are in your heavy suit).
+  if (!c.vacuum) firstAid(C, I, c, p.clone().add(new THREE.Vector3(0, 0.4, 0)), n);
+}
+
+// First aid (26 November 2026, after play-testing: a knock left the red edge up for minutes, with nothing to do about
+// it). A white box with a green cross over every puffer refill point, so there is one in every room of the fixed hull,
+// and on a drum's ring corridor every fourth segment (damage.mjs `drumLockers`). E patches you up: the injury and the
+// red edge gone. The sick bay heals you by itself (`Floater.tick`, `BRACED.ward`).
+const AID = { body: mat('#e3e7ea'), cross: new THREE.MeshBasicMaterial({ color: '#27b14f', toneMapped: false }) };
+
+/** A first aid box on a wall: `p` the middle of its face (the deck's frame), `n` out from it (level). Its use shows
+ *  only while you are hurt. */
+export function firstAid(C, I, c, p, n) {
+  const g = new THREE.Group();
+  g.add(at(box(0.3, 0.22, 0.1, AID.body), 0, 0, 0.05));
+  g.add(at(box(0.15, 0.045, 0.012, AID.cross), 0, 0, 0.104), at(box(0.045, 0.15, 0.012, AID.cross), 0, 0, 0.104));
+  g.position.copy(p);
+  g.rotation.y = Math.atan2(n.x, n.z);
+  I.group.add(g);
+  const u = I.use('first-aid', 'Patch yourself up (first aid)', p.x + n.x * 0.5, p.z + n.z * 0.5, () => REFILL.floater?.patch(), { r: 1.7, y: p.y });
+  u.hidden = () => !REFILL.floater || REFILL.floater.hurt < 0.03;
+  u.room = c.id;
 }
 
 /** Runs along [a0, b0] with the `gaps` taken out, each run at least `min` long. */
@@ -246,7 +268,7 @@ export function dressHolds(C, I, c, open) {
   const braces = [];
   // Where something else is used (a console, a locker, and the ladders, which are built after this): no brace strap
   // within reach of it. [x, z, how near is too near].
-  const busy = [...I.interactables.filter((u) => u.id !== 'refill').map((u) => [u.pos.x, u.pos.z, Math.max(2.2, (u.r ?? 1.5) + 0.8)]),
+  const busy = [...I.interactables.filter((u) => u.id !== 'refill' && u.id !== 'first-aid').map((u) => [u.pos.x, u.pos.z, Math.max(2.2, (u.r ?? 1.5) + 0.8)]),
     ...C.L.ladders.flatMap((l) => ['a', 'b'].filter((e) => l[e].deck === I.deck?.id).map((e) => [l[e].at[0], l[e].at[1], 3.2]))];
   let spare = null; // the best place for a refill point if no door has one
   for (const [side, line, a0, b0, alongX, inward] of walls) {
@@ -345,7 +367,7 @@ export function dressHolds(C, I, c, open) {
   // deck beside it.
   for (const u of I.interactables) {
     const p = u.pos;
-    if (u.id === 'refill') continue;
+    if (u.id === 'refill' || u.id === 'first-aid') continue;
     if (p.x < x1 || p.x > x2 || p.z < z1 || p.z > z2 || (u.room && u.room !== c.id)) continue;
     const dist = [[p.z - z1, 'n'], [z2 - p.z, 's'], [p.x - x1, 'w'], [x2 - p.x, 'e']].sort((a, b) => a[0] - b[0])[0];
     if (dist[0] < 1.5) {
@@ -378,7 +400,7 @@ export function dressHolds(C, I, c, open) {
 const _f = new THREE.Vector3(), _r = new THREE.Vector3(), _d = new THREE.Vector3(), _p = new THREE.Vector3();
 const _e = new THREE.Vector3(), _f2 = new THREE.Vector3(), _j = new THREE.Vector3(), _dir = new THREE.Vector3();
 // The layout's `weapons.brace` when it has none (tools/carrier-v2.mjs says what each is).
-const BRACED = { eta: 6, hold: 1.5, kick: 8, shell: 2.5, glance: 1.2, fade: 25, grip: 4.5, feet: 3.5, hurt: 4.2, per: 0.3, heal: 0.15 };
+const BRACED = { eta: 6, hold: 1.5, kick: 8, shell: 2.5, glance: 1.2, fade: 25, grip: 4.5, feet: 3.5, hurt: 4.2, per: 0.3, heal: 0.5, ward: 6 };
 
 export class Floater {
   /** `G`: the game in hand (main.mjs): `C`, `ship` (the air), `sfx`, and `walk` (the deck you are on). */
@@ -512,7 +534,10 @@ export class Floater {
   /** Every frame, in every mode (main.mjs): an injury heals, the red edge fades, and the brace countdown. */
   tick(dt, mode) {
     const B = this.B;
-    this.hurt = Math.max(0, this.hurt - (B.heal / 60) * dt);
+    // It heals by itself at `heal` a minute (a bad knock in about two; it was 0.15, and the red edge stayed for six),
+    // and at `ward` a minute in the sick bay.
+    const ward = this.hurt > 0 && mode === 'walk' && this.G.C?.rooms.get(this.G.walk?.roomNow?.())?.system === 'medical';
+    this.hurt = Math.max(0, this.hurt - ((ward ? B.ward ?? BRACED.ward : B.heal) / 60) * dt);
     this.flash = Math.max(0, this.flash - dt * 1.2);
     if (this.hurtEl) {
       const o = mode === 'walk' ? Math.max(this.flash, this.hurt > 0.25 ? (this.hurt - 0.25) * 0.6 : 0) : 0;
@@ -531,6 +556,15 @@ export class Floater {
   }
 
   /** E at a refill point: the bottle topped up. */
+  /** First aid (`firstAid`): patched up, whatever the knock. */
+  patch() {
+    const was = this.hurt;
+    this.hurt = 0;
+    this.flash = 0;
+    this.G.sfx?.cue('hiss', { dur: 0.4, vol: 0.15 });
+    this.G.dc?.say(null, was > 0.4 ? 'You strap the worst of it up. Better.' : 'A dressing and a painkiller. Better.', 0, 2.5);
+  }
+
   refill() {
     const was = this.gas;
     this.gas = HOLD.gas;

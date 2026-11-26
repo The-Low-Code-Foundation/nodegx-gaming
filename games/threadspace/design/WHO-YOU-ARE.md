@@ -131,3 +131,7 @@ lines (they show as subtitles until `tools/voices.mjs` is run).
 - Which six to eight trades go in the first card (the table has eleven).
 - Whether you choose a face (from the six people) or only woman or man and skin tone.
 - Whether you name yourself.
+
+**The player's answers (25 November 2026):** seven trades: damage control, deck and hangar, stores, galley,
+mechanic's mate, hydroponics and environmental. Woman or man, then one of three faces, then the skin. No name: the
+plate says your trade and rack, the voices say "hand". Built the same day: ROADMAP.md, "Who you are".
