@@ -100,7 +100,22 @@ who work: towing crates along the gangway, checking a fighter, hauling a hose, d
 on a spur. Better weightless motion (`floating.mjs`): push, glide, catch, and turning to face the work. New character
 models that the Life Sim game can use too.
 
-### 3. God mode, first cut (independent, now) [1.1, 8]
+### 3. God mode, first cut (independent, now) [1.1, 8] **Done, 26 November 2026**
+
+Built as below, in `src/carrier/ship-view.mjs`, `roster.mjs` and `possess.mjs` (the code map in `../CLAUDE.md` says
+what each does). What this first cut leaves for later:
+
+- The drums' off-watch hands (`hands.mjs`) are not in the ship view: they are a crowd drawn only round you while you
+  walk in a drum. They belong with phase 2's cheap crowd and phase 6's counted crew.
+- A room's keeper is on the list once their room's segment has been built (you have been near it); the officers and
+  the watch bill's posts are there from the start.
+- Nobody aboard flies the fighters yet, so "in a fighter" is you: go into someone, walk to the hangar and climb in;
+  the ship view shows them in her, and Tab comes back to the cockpit. A fighter that is flying can't be let go of.
+- On the carrier the helm seat is the helmsman's; the turret seat is the cutter's gunner's (the carrier's turrets
+  have no crew on the watch bill). A turret crew on the carrier is one `seat` more (roster.mjs).
+- Let go of someone, and they go back to their own spot: walking over if it is in the same room and they walk, else
+  as soon as you can't see them. They don't yet pick up the task you were in the middle of.
+
 
 - **Retire the deck hand's career.** The game opens as the command, not as a new hand; `content/careers/service.json`
   stays on disk for the scripted check (`?career=service`), and the default is free roam with the views below.

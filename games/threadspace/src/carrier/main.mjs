@@ -93,6 +93,9 @@ import { Beacons } from './beacons.mjs';
 import { Deep } from './deep.mjs';
 import { Contacts } from './contacts.mjs';
 import { Aboard } from './aboard.mjs';
+import { Roster } from './roster.mjs';
+import { Possession } from './possess.mjs';
+import { ShipView } from './ship-view.mjs';
 import { glass as GLASS } from '../interiors.mjs';
 
 // The spin-drum carrier (design/CARRIER-REBUILD.md). The first carrier (400 m, three decks, gravity only while her
@@ -196,7 +199,11 @@ let mode = 'walk';
 let modeBefore = 'walk';
 let fading = false;
 /** The game in hand: what the seats (seats/) and the drive read. Filled in as things are made. */
-const G = { L, q, camera, SPIN: !!L.drum, mode: () => mode, setMode, fadeThen, get fading() { return fading; } };
+const G = {
+  L, q, camera, SPIN: !!L.drum, ship_id: SHIP_ID, mode: () => mode, setMode, fadeThen, get fading() { return fading; },
+  setBefore: (m) => (modeBefore = m), // the seat Tab goes back to from the cutaway (possess.mjs: you let go there)
+  command: false // the ship's command (design/COMMAND.md): you are nobody until you go into someone (possess.mjs)
+};
 
 // What the layout's uses ask for (layout.mjs, drum.mjs, hub.mjs): E on a ladder, the helm, the bay switch, a fighter,
 // a kit locker, the drums' lifts and ladders.
@@ -471,6 +478,12 @@ const fighterSeat = fighter && new FighterSeat(G);
 const gunSeat = new GunSeat(G);
 const cutSeat = new CutawaySeat(G);
 const seats = { walk, helm: helmSeat, ...(fighterSeat ? { fighter: fighterSeat } : {}), gun: gunSeat, cutaway: cutSeat };
+G.cockpit = cockpit;
+// The ship's command (design/COMMAND.md phase 3): the ship view's crew (roster.mjs, ship-view.mjs) and going into any of
+// them (possess.mjs). Someone aboard another ship is reached through the crossing (`cross`, below).
+const roster = (G.roster = new Roster(G, { here: SHIP_ID, people: PEOPLE, helmRoom: HELM_ROOM }));
+const possession = (G.possession = new Possession(G, { roster, seats, cross: (e) => cross(e), say: (t) => routine.note(t, 6) }));
+const shipView = (G.shipView = new ShipView(G, { roster, possession, cut, camera }));
 walk.goDeck(L.spawn.deck, L.spawn.at[0], L.spawn.at[1], L.spawn.yaw);
 // Your own arms in first person (arms.mjs, design/ARMS.md): your body and skin from the card, in what you are wearing,
 // on the hold, the helm's grips or the turret's. It reads what you are doing and writes nothing but its own bones.
@@ -489,7 +502,16 @@ const arms = (G.arms = new Arms(scene, () => {
 
 input.onAction = (code) => {
   if (fading) return;
-  if (code === 'Tab') return setMode(mode === 'cutaway' ? modeBefore : 'cutaway');
+  if (code === 'Tab') {
+    // The ship view and back to the person you are in (possess.mjs); with nobody, the last person you were in; with
+    // nobody ever, in the command's view, there is no one to go back to yet.
+    if (mode !== 'cutaway') return setMode('cutaway');
+    if (possession.cur) return setMode(possession.cur.mode);
+    if (possession.last && G.command) return possession.back();
+    if (G.command) return routine.note('Pick someone to go into: click them, or choose them from the list.', 4);
+    return setMode(modeBefore);
+  }
+  if (code === 'Backspace') return possession.back(); // back to the last person you were in
   if (code === 'Period' || code === 'Comma' || code === 'KeyY') return contacts.key(code); // time compression, general quarters
   if (mode === 'cutaway') return cutSeat.key(code);
   if (orders?.key(code, mode)) return; // a small ship's crew: O, and with the card up its keys (crew-orders.mjs)
@@ -510,7 +532,7 @@ function seesOut() {
 
 function setMode(m) {
   if (m === mode) return;
-  if (mode === 'cutaway') cut.exit();
+  if (mode === 'cutaway') cut.exit(), G.shipView?.exit();
   if (m === 'cutaway') {
     modeBefore = mode;
     input.unlock();
@@ -519,6 +541,7 @@ function setMode(m) {
   } else input.lockAllowed = true;
   mode = m;
   hud.mode(m);
+  if (m === 'cutaway') G.shipView?.enter(); // the crew on it (ship-view.mjs)
 }
 
 function fadeThen(fn) {
@@ -671,6 +694,7 @@ function tick(dt, draw = true, real = dt) {
   if (repairs) tickCrew(repairs.crew, dt, drawnDeck);
   if (hullRepair) tickCrew(hullRepair.crew, dt, drawnDeck);
   career.tickPeople(dt, (p) => drawnDeck(p.deck) && (!C.isDrum(p.deck) || p.I.group.visible));
+  possession.frame(dt); // the seat you are in, and the people you let go on their way back to their spots (possess.mjs)
 
   // The main drive's push, what it does to you, and the seat's camera and HUD.
   const push = drive.frame(dt);
@@ -765,7 +789,8 @@ function tick(dt, draw = true, real = dt) {
   blazes.setView(camera, renderer.domElement.height);
   puffs.flush();
   // Your arms, on the camera as it is now (arms.mjs): what you wear, then where your hands are.
-  arms.wear({ you, dept: tradeOf(you)?.dept ?? 'crew', outfit: ship.suit === false ? 'uniform' : 'duty', helmet: !!ship.helmet });
+  // In someone (possess.mjs): their body, department and clothes; else yours.
+  arms.wear(possession.look() ?? { you, dept: tradeOf(you)?.dept ?? 'crew', outfit: ship.suit === false ? 'uniform' : 'duty', helmet: !!ship.helmet });
   arms.frame(dt, camera);
   view.draw({ mode, inside });
 }
@@ -808,11 +833,15 @@ const startEl = document.getElementById('c-start');
 const boardBtn = document.getElementById('c-board');
 const againBtn = document.getElementById('c-again');
 const saved = K && Career.saved(K);
-if (!K) boardBtn.hidden = true; // no career aboard her: free roam only
-if (saved?.i) {
+// The deck hand's career is retired as the start (design/COMMAND.md phase 3): the game opens as the ship's command. It
+// is still aboard behind `?career=` (`service`, the player's; `ship`, the carrier's first week) for the scripted checks.
+const careerAsked = q.has('career');
+if (!K || !careerAsked) boardBtn.hidden = true;
+if (saved?.i && careerAsked) {
   boardBtn.textContent = `Carry on as ${saved.rank.toLowerCase()}`;
   againBtn.hidden = false;
 }
+if (careerAsked && K) (boardBtn.classList.add('primary'), document.getElementById('c-free').classList.remove('primary'));
 /** Off the start screen: into the career (fresh or carried on), or free roam. A fresh player's career (nothing saved
  *  against these steps, or Start again) asks who you are first (you.mjs). */
 function go(how) {
@@ -820,8 +849,12 @@ function go(how) {
   sfx.start(); // sound needs a click to start
   if (fighter) flightAudio.init();
   ambience.start();
-  if (how === 'free') career.free();
-  else {
+  if (how === 'free') {
+    // The ship's command: nobody yet, the ship view open, her crew on it to go into (possess.mjs).
+    career.free();
+    G.command = true;
+    setMode('cutaway');
+  } else {
     const fresh = how === 'fresh' || !Career.saved(K);
     if (fresh && whoCard && career.voy && K.start.ship === SHIP_ID) return whoCard.open(loadVoyage().career?.you ?? null);
     begin(fresh);
@@ -1037,6 +1070,34 @@ if (!HAS.fighters) {
   for (const k of Object.keys(KEYS)) if (k !== 'cutaway') KEYS[k] += ' · <b>crew orders</b> O';
   hud.keysEl.innerHTML = KEYS[mode] ?? hud.keysEl.innerHTML;
 }
+
+/** Into someone aboard another ship (possess.mjs): her page through the crossing, the airlock's card up (voyage.mjs
+ *  `goAboard`), with `?possess=<key>`. From a carried ship, back aboard her host by her docking port; from the host, to
+ *  a carried ship as the player's career reaches her (`ships.<id>.page`: her host and berth). */
+function cross(e) {
+  const P = HOST_ID && e.ship === HOST_ID && berth ? { at: `berth:${berth.spec.id}` } : career.K?.ships?.[e.ship]?.page;
+  if (!P) return routine.note(`There is no way across to the ${e.ship} from here.`, 4);
+  if (berth && berth.phase !== 'berthed') return routine.note('She is not on her cradle: no way across until she is.', 4);
+  goAboard(e.ship, { ...P, possess: e.key }, { line: `Across to the ${e.ship}: ${e.name ?? e.job}.` });
+}
+
+// ?possess=<key>: come across from another ship to go into someone (possess.mjs): into them once they are aboard.
+if (q.has('possess')) {
+  G.command = true;
+  startEl.hidden = true;
+  const key = q.get('possess');
+  const t0 = performance.now();
+  const wait = () => {
+    const e = roster.find(key);
+    if (e?.m?.root.parent) return possession.into(e, { now: true });
+    if (performance.now() - t0 < 20000) return setTimeout(wait, 250);
+    routine.note('They are not aboard: the ship view has her crew (Tab).', 6);
+  };
+  wait();
+}
+window.__carrier.possession = possession;
+window.__carrier.shipView = shipView;
+window.__carrier.roster = roster;
 
 // ?hold=1: no frames until a script steps them with `__carrier.tick()` (tools/carrier-check.mjs).
 arrived(); // came through a docking port: she is built, the airlock's card comes down (voyage.mjs)

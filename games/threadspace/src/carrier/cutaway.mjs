@@ -58,6 +58,8 @@ export class Cutaway {
     C.frame.add(this.pin);
     this.pin.visible = false;
     this.on = false;
+    this.follow = null; // a function giving the world point the camera follows (ship-view.mjs), or null
+    this.closing = false;
   }
 
   enter() {
@@ -80,8 +82,14 @@ export class Cutaway {
     this.setLevel(this.level);
   }
 
+  /** The next frame that follows someone (`follow`, a function giving their world point) comes in close to them. */
+  closeIn() {
+    this.closing = true;
+  }
+
   exit() {
     this.on = false;
+    this.follow = null;
     this.controls.enabled = false;
     this.localH.constant = this.localS.constant = FAR;
     this.updatePlanes();
@@ -118,6 +126,17 @@ export class Cutaway {
     this.camera.position.add(d);
     this.controls.target.add(d);
     this.last.copy(at);
+    // Following someone (ship-view.mjs): the target on them, the camera kept where it was against them.
+    const f = this.follow?.();
+    if (f) {
+      if (this.closing) {
+        // Coming in close the first time: the same bearing, 28 m off (scaled to the ship).
+        const dir = this.camera.position.clone().sub(this.controls.target).normalize();
+        this.camera.position.copy(f).addScaledVector(dir, Math.max(10, 28 * this.k));
+        this.closing = false;
+      } else this.camera.position.add(_p.copy(f).sub(this.controls.target));
+      this.controls.target.copy(f);
+    }
     this.controls.update();
     this.updatePlanes();
     if (you) this.pin.position.copy(you);

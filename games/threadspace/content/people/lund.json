@@ -2,6 +2,7 @@
   "id": "lund",
   "name": "Leading Hand Lund",
   "dept": "crew",
+  "job": "Leading hand",
   "cast": {
     "voiceId": "voice_9qx9ovq63lde",
     "design": "A loud, gruff man in his forties with a broad Glasgow Scottish accent, a voice that carries down a passage.",

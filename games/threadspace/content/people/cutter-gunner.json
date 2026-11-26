@@ -2,6 +2,7 @@
   "id": "cutter-gunner",
   "name": "Petty Officer Cole",
   "dept": "crew",
+  "job": "The cutter’s gunner",
   "body": "Male_Adult_04",
   "placeholder": "The name, the rank and the casting are working placeholders: the story bible settles them.",
   "cast": {

@@ -2,6 +2,7 @@
   "id": "flight",
   "name": "Lieutenant Moss",
   "dept": "flight",
+  "job": "Flight control officer",
   "cast": {
     "voiceId": "voice_y99kim4gm369",
     "design": "A relaxed, bright-voiced woman in her late twenties with a Brisbane Australian accent, easy and confident.",

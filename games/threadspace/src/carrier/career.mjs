@@ -73,7 +73,8 @@ export function careerFor(K, ship, L) {
     const s = (L.stations ?? []).find((x) => x.person === p.id);
     return s ? { room: s.room, at: s.at, yaw: s.yaw, pose: s.pose, ...p } : p;
   };
-  return { ...K, here: ship, people: (K.people ?? []).filter((p) => p.ship === ship).map(post) };
+  // `everyone`: the people on every ship, for the ship view's list of those aboard another (roster.mjs).
+  return { ...K, here: ship, everyone: K.people ?? [], people: (K.people ?? []).filter((p) => p.ship === ship).map(post) };
 }
 
 export class Career {
