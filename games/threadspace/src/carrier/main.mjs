@@ -33,6 +33,9 @@ import { Puffs } from './puff.mjs';
 import { Cutaway } from './cutaway.mjs';
 import { CarrierHud, KEYS } from './hud.mjs';
 import { tickCrew } from './crew.mjs';
+import { HangarCrew } from './hangar-crew.mjs';
+import { Traffic } from './traffic.mjs';
+import { lodFrame, lodInfo, FULL as CROWD_FULL } from './crowd.mjs';
 import { crewBrace, crewJolt } from './floating.mjs';
 import { Hands } from './hands.mjs';
 import { Fighter } from './fighter.mjs';
@@ -371,6 +374,14 @@ if (loadVoyage().career?.you) career.you = you;
 // bill, your bunk and your section's muster. ?crew=0 leaves the crew ashore (the officers still come aboard).
 // A ship with no watches.json has only a clock (`NoRoutine`): her crew are at their posts all the time.
 const routine = W ? new Routine(C, W, { sfx, crew: q.get('crew') !== '0', ship, dc }) : new NoRoutine(C, { crew: q.get('crew') !== '0' });
+// The airless hangar's crews at work (hangar-crew.mjs): towing, checking the fighters, hauling a hose, drifting between
+// the holds; it takes the routine's hangar posts as they come aboard, so it is made before any of them can.
+const hangarCrew = q.get('crew') !== '0' ? new HangarCrew(C, {
+  parked: (i) => { const f = G.fighter, obj = C.fighters?.[i]; return !!obj && (f?.obj !== obj || f.phase === 'seated' || f.phase === 'parked'); },
+  mending: (i) => !!G.repairs?.jobs?.has(i)
+}) : null;
+// People passing along the fixed hull's long passages, weightless (traffic.mjs).
+const traffic = !C.drums ? null : new Traffic(C, { crew: q.get('crew') !== '0' });
 const crew = routine.crew;
 career.routine = routine;
 career.nav = helmSight; // the transit step's waypoint
@@ -652,11 +663,14 @@ function tick(dt) {
   // A drum deck is drawn while you walk in it (and only the segments round you: the rest are hidden, and so is whoever
   // stands in them).
   const drawnDeck = (d) => (C.isDrum(d) ? mode === 'walk' && walk.drumNow?.I.deck.id === d : C.decks.get(d).group.visible);
+  lodFrame(camera, dt); // who is near enough for the full look, the rest in the crowd's (crowd.mjs)
   tickCrew(crew, dt, drawnDeck);
   if (hands) tickCrew(hands.crew, dt, drawnDeck);
   if (life) tickCrew(life.crew, dt, drawnDeck);
   if (repairs) tickCrew(repairs.crew, dt, drawnDeck);
   if (hullRepair) tickCrew(hullRepair.crew, dt, drawnDeck);
+  if (traffic) tickCrew(traffic.crew, dt, drawnDeck);
+  if (hangarCrew?.room) tickCrew(hangarCrew.crew, dt, drawnDeck), hangarCrew.frame(dt, drawnDeck(hangarCrew.room.deck));
   career.tickPeople(dt, (p) => drawnDeck(p.deck) && (!C.isDrum(p.deck) || p.I.group.visible));
 
   // The main drive's push, what it does to you, and the seat's camera and HUD.
@@ -846,8 +860,8 @@ window.addEventListener('keydown', wake, { once: true });
 
 window.__carrier = {
   ship_id: SHIP_ID, HAS, world, C, L, K, W, crew, routine, hands, body, helm, thrusters, walker, renderer, camera, cut, fighter, dc, ship, guns, plant, helmSight, sfx, approach, cockpit, career, voices, announcer,
-  gas, carrierGas, puffs, blazes, feel, flightAudio, composer, bloom, ABOARD, ambience, status, input, G, seats, drive, doors, rescue, repairs, parts, hullRepair, deep, aboard, view,
-  TRADES, things, rack, whoCard, arms, life, you: () => you,
+  hangarCrew, traffic, gas, carrierGas, puffs, blazes, feel, flightAudio, composer, bloom, ABOARD, ambience, status, input, G, seats, drive, doors, rescue, repairs, parts, hullRepair, deep, aboard, view,
+  TRADES, things, rack, whoCard, arms, life, you: () => you, crowd: { info: lodInfo, FULL: CROWD_FULL },
   mode: () => mode,
   tick: (n = 1, dt = 1 / 60) => {
     for (let i = 0; i < n; i++) tick(dt);

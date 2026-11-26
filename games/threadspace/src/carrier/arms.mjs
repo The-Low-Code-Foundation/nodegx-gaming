@@ -234,7 +234,7 @@ export class Arms {
 
   /** Loads and cuts down one look. */
   async build({ body, dept, outfit, gloves, skin }) {
-    const m = await crewMember(body, dept, { outfit });
+    const m = await crewMember(body, dept, { outfit, lod: false });
     const nodes = byKey(m.root);
     m.root.updateMatrixWorld(true);
     // Hidden: everything but the clothes and your own body; those two cut down to the forearms and hands.

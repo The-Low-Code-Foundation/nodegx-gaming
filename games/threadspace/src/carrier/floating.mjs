@@ -243,8 +243,9 @@ export const POSES = {
     ]
   }
 };
-/** The captured clips that keep their upper body over feet in a foot rail. */
-const RAIL_DONORS = { railWork: 'workTable', railTalk: 'talk', railLook: 'lookAround' };
+/** The captured clips that keep their upper body over feet in a foot rail. (The ones after `railLook` come with the
+ *  rest of the clips, crew.mjs `MORE`, a moment after the person.) */
+const RAIL_DONORS = { railWork: 'workTable', railTalk: 'talk', railLook: 'lookAround', railRead: 'read', railPhone: 'phone', railDrink: 'drink', railTalkHappy: 'talkHappy', railBreathe: 'breathe', railYawn: 'yawn', railStretch: 'stretch' };
 const RAIL_KEYS = [
   { at: 0, b: { ...RAIL_LEGS, ...RAIL_FEET }, bend: { ...RAIL_BEND } },
   { at: 0.5, b: { thighL: [18, 0, -2], footL: [13, 0, 0] }, bend: { calfL: -31 } }
@@ -258,10 +259,15 @@ export function floatClips(rig, clips) {
   return out;
 }
 
-/** The clip a standing pose becomes weightless: a seat is an acceleration couch (strapped in, as it was). */
-export const FLOATING = { idle: 'railIdle', lookAround: 'railLook', talk: 'railTalk', workTable: 'railWork', walk: 'floatHold', sitChair: 'sitChair', drift: 'nbp' };
+/** The clip a standing pose becomes weightless: a seat is an acceleration couch (strapped in, as it was). Crouched at
+ *  something low is working with the knees bent in the rail; sitting at a table is the couch too. */
+export const FLOATING = {
+  idle: 'railIdle', lookAround: 'railLook', talk: 'railTalk', workTable: 'railWork', walk: 'floatHold', walkSlow: 'floatHold', sitChair: 'sitChair', sitTable: 'sitChair', drift: 'nbp',
+  read: 'railRead', phone: 'railPhone', drink: 'railDrink', talkHappy: 'railTalkHappy', breathe: 'railBreathe', yawn: 'railYawn', stretch: 'railStretch', crouchIdle: 'railWork'
+};
 /** And braced for a hit. */
 const BRACED = { railIdle: 'railBrace', railLook: 'railBrace', railTalk: 'railBrace', railWork: 'railBrace', floatHold: 'floatBrace', floatPush: 'floatBrace', floatGlide: 'floatBrace', floatCatch: 'floatBrace', nbp: 'floatBrace', sitChair: 'sitChair' };
+for (const k of Object.keys(RAIL_DONORS)) BRACED[k] ??= 'railBrace';
 
 // --- moving them ----------------------------------------------------------------------------------------------------
 
@@ -282,13 +288,13 @@ export const HC = 0.95;
  *  off the deck (`y`, the body's centre), a catch over the last `catch` m, then a hold (`touch` s between the strokes
  *  of a long way, `rest` at a stop on their round). A way longer than `stroke` m is taken in strokes. Upright holding on,
  *  the body is `hold` m off the deck, a little bent over (`holdPitch`). */
-const TRAVEL = { y: 1.25, glide: 1.1, push: 0.7, catch: 1.3, stroke: 6, touch: [0.5, 0.9], rest: [1.6, 3.4], turn: 2.2, hold: 0.22, holdPitch: -8, glidePitch: -80, catchPitch: -30 };
+const TRAVEL = { y: 1.25, glide: 1.1, push: 0.7, catch: 1.3, stroke: 6, touch: [0.5, 0.9], rest: [1.6, 3.4], turn: 2.2, hold: 0.22, holdPitch: -8, glidePitch: -80, catchPitch: -30, spring: 9, damp: 3.4, roll: 7, carry: 0.5, speed: [0.85, 1.2] };
 
 /** Makes crew member `m` weightless if `room` floats: its poses become `FLOATING`'s, and it moves by `floatStep`. */
 export function floatIn(m, room) {
   m.float = !!room?.float;
   m.room = room;
-  m.att = { pitch: 0, y: HC, kick: new THREE.Vector3(), kv: new THREE.Vector3(), n: STATE.n };
+  m.att = { pitch: 0, y: HC, pv: 0, yv: 0, roll: 0, kick: new THREE.Vector3(), kv: new THREE.Vector3(), n: STATE.n };
   m.fv = 0;
   m.go = null; // a way being travelled: { phase, t, wait, sub, v }
 }
@@ -316,15 +322,27 @@ export function floatStep(m, dt) {
   } else if (moving) {
     [pitch, y] = travel(m, dt);
   } else if (m.settle > 0) {
-    // At the end of the way: from holding on, down into the foot rail and into their work.
+    // At the end of the way: from holding on, turned to face the work (`m.face`), down into the foot rail and into it.
     m.settle = Math.max(0, m.settle - dt);
     const k = smooth(1 - m.settle / 1.2);
     pitch = TRAVEL.holdPitch * D * (1 - k);
     y = HC + TRAVEL.hold * (1 - k);
+    if (m.face != null) turnTo(m, m.face, dt * TRAVEL.turn);
     if (!STATE.brace) m.clip(base, 1);
   } else if (!STATE.brace) m.clip(base);
-  A.pitch += (pitch - A.pitch) * Math.min(1, dt * 2.4);
-  A.y += (y - A.y) * Math.min(1, dt * 2.4);
+  // The body's attitude follows on a spring, not a lag: a catch swings them past upright and back, as an arm taking
+  // the stop does. (Visual only: no random numbers, nothing the ship reads.)
+  const K = TRAVEL.spring, Cd = TRAVEL.damp, h = Math.min(dt, 1 / 30);
+  for (let t = 0; t < dt - 1e-6; t += h) {
+    const s = Math.min(h, dt - t);
+    A.pv += ((pitch - A.pitch) * K - A.pv * Cd) * s;
+    A.yv += ((y - A.y) * K - A.yv * Cd) * s;
+    A.pitch += A.pv * s;
+    A.y += A.yv * s;
+  }
+  // A slow roll in a long glide (nobody holds a line perfectly straight), back to level at a hold.
+  const roll = moving && m.go?.phase === 'glide' ? Math.sin((m.go.t + (m.phaseK ?? 0)) * 0.8) * TRAVEL.roll * D : 0;
+  A.roll += (roll - A.roll) * Math.min(1, dt * 1.5);
   // A hit: the structure jumps along the blast and the body, held only by a hand or the feet, lags and swings back.
   if (STATE.n !== A.n) {
     A.n = STATE.n;
@@ -338,13 +356,25 @@ export function floatStep(m, dt) {
   A.kick.addScaledVector(A.kv, dt);
   m.lean.position.set(A.kick.x, A.y + A.kick.y * 0.5, A.kick.z);
   m.lean.rotation.x = A.pitch + A.kick.z * 0.4;
-  m.lean.rotation.z = -A.kick.x * 0.4;
+  m.lean.rotation.z = -A.kick.x * 0.4 + A.roll;
+}
+
+/** Turns crew member `m` toward yaw `want` by at most `step` radians. */
+function turnTo(m, want, step) {
+  let turn = want - m.root.rotation.y;
+  turn = Math.atan2(Math.sin(turn), Math.cos(turn));
+  m.root.rotation.y += Math.sign(turn) * Math.min(Math.abs(turn), step);
+  return Math.abs(turn);
 }
 
 /** One frame along a route: hold → push → glide → catch → hold. Returns the body's [pitch, centre height]. */
 function travel(m, dt) {
   const root = m.root, T = TRAVEL, hurry = m.hurry ?? 1;
-  const rnd = (r) => r[0] + Math.random() * (r[1] - r[0]);
+  // A crew member with their own numbers (`m.rand`: the hangar's crews, the passages' traffic) draws on them, so the
+  // ship's own random numbers are not taken.
+  const R = m.rand ?? Math.random;
+  const rnd = (r) => r[0] + R() * (r[1] - r[0]);
+  if (m.rand && m.glideK == null) (m.glideK = rnd(T.speed)), (m.phaseK = R() * 10);
   const g = (m.go ??= { phase: 'hold', t: 0, wait: rnd(T.touch), sub: null, v: 0 });
   g.t += dt;
   const goal = m.route[m.leg];
@@ -352,23 +382,33 @@ function travel(m, dt) {
   if (!g.sub) {
     _to.subVectors(goal, root.position).setY(0);
     const d = _to.length();
-    g.sub = d > T.stroke * 1.3 ? root.position.clone().addScaledVector(_to.normalize(), T.stroke) : goal.clone();
+    const S = m.stroke ?? T.stroke; // a drifter crossing open space goes the whole way in one push (hangar-crew.mjs)
+    g.sub = d > S * 1.3 ? root.position.clone().addScaledVector(_to.normalize(), S) : goal.clone();
     g.last = g.sub.distanceToSquared(goal) < 1e-4;
   }
   _to.subVectors(g.sub, root.position).setY(0);
   const d = _to.length();
-  // Face the way (they turn while holding on, and hold the line while they glide).
-  if (d > 0.05) {
+  // Face the way (they turn while holding on, and hold the line while they glide); not while at work on a stop.
+  const working = g.phase === 'hold' && g.job && g.t < g.wait - 1;
+  if (d > 0.05 && !working) {
     let turn = Math.atan2(-_to.x, -_to.z) - root.rotation.y;
     turn = Math.atan2(Math.sin(turn), Math.cos(turn));
     root.rotation.y += Math.sign(turn) * Math.min(Math.abs(turn), dt * T.turn * (g.phase === 'hold' ? 1 : 0.4));
     g.turn = Math.abs(turn);
   }
-  const glide = T.glide * hurry;
+  const glide = T.glide * hurry * (m.glideK ?? 1);
   if (g.phase === 'hold') {
+    // A stop with work at it (`m.stops[leg]`: { face, pose }): turned to the work and doing it for the wait, then
+    // turned back to the way on before the push.
+    const job = g.job;
+    if (job && g.t < g.wait - 1) {
+      turnTo(m, job.face ?? root.rotation.y, dt * T.turn);
+      if (!STATE.brace) m.clip(FLOATING[job.pose] ?? job.pose ?? 'floatHold', 0.6);
+      return [0, HC + T.hold * 0.4];
+    }
     if (!STATE.brace) m.clip('floatHold', 0.5);
     g.v = 0;
-    if (g.t >= g.wait && (g.turn ?? 0) < 0.35 && d > 0.2) (g.phase = 'push'), (g.t = 0), STATE.brace || m.clip('floatPush', 0.25);
+    if (g.t >= g.wait && (g.turn ?? 0) < 0.35 && d > 0.2) (g.phase = 'push'), (g.t = 0), (g.job = null), STATE.brace || m.clip('floatPush', 0.25);
     if (d <= 0.2) arrive(m, g, rnd);
     return [T.holdPitch * D, HC + T.hold];
   }
@@ -386,6 +426,8 @@ function travel(m, dt) {
   }
   root.position.addScaledVector(_to.normalize(), Math.min(d, g.v * dt));
   if (g.phase !== 'push' && d - g.v * dt <= 0.05) {
+    // Caught: the body carries on a little past the hand and swings back (the kick's spring, in their own frame).
+    m.att.kv.z -= g.v * TRAVEL.carry;
     g.phase = 'hold';
     g.t = 0;
     arrive(m, g, rnd);
@@ -411,8 +453,11 @@ function arrive(m, g, rnd) {
     m.play(m.restPose ?? 'idle', 1);
     return;
   }
+  // A stop on the round: rest, or the work there (`m.stops`), for as long as it takes.
+  const job = m.stops?.[m.leg];
+  g.job = job ?? null;
+  g.wait = job?.secs ? rnd(job.secs) : rnd(TRAVEL.rest);
   m.leg = (m.leg + 1) % m.route.length;
-  g.wait = rnd(TRAVEL.rest);
 }
 
 /** A portable foot restraint for crew member `m` standing at work where there is no foot rail (the airless hangar):

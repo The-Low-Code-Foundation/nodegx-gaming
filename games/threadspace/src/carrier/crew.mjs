@@ -19,6 +19,7 @@ import { makeDressable, dress, partsOf } from './wardrobe.mjs';
 import { loadMocap, fitMocap, byKey, genderOf } from './mocap.mjs';
 import { at } from '../util.mjs';
 import { rigOf, floatClips, FLOATING, floatIn, floatStep, footRestraint, HC } from './floating.mjs';
+import { FULL, CROWD_MAT, bake, baked, crowdKey, crowdMesh, live } from './crowd.mjs';
 
 /** Each department's colour: the off-duty uniform's jacket, and the band under the duty suit's collar ring. */
 export const DEPTS = {
@@ -46,6 +47,32 @@ export const UNIFORMS = Object.fromEntries(Object.entries(DEPTS).map(([k, d]) =>
 export const outfitFor = (room) => (room?.vacuum ? 'vac' : room?.drum ? 'uniform' : 'duty');
 
 const CLIPS = ['idle', 'walk', 'sitChair', 'workTable', 'talk', 'lookAround'];
+/** More of Rocketbox's capture, fetched once a person is aboard (until then a clip asked for is `idle`): breathing,
+ *  a yawn, a stretch, a lively talk, drinking, reading (a pad held in both hands), a phone, sitting at a table, a slow
+ *  walk, crouched at something low. */
+const MORE = ['breathe', 'yawn', 'stretch', 'talkHappy', 'drink', 'read', 'phone', 'sitTable', 'walkSlow', 'crouchIdle'];
+
+/** What a crew member does with their time, as a round of clips (`m.play(name)` with one of these names): each step
+ *  [clip, least s, most s]. In a weightless room each clip becomes its `FLOATING` one. A seated round keeps to seated
+ *  clips, a standing one to standing ones. */
+export const ACTS = {
+  /** At a mess table: eating, a drink, a word with the next seat. */
+  eat: [['sitTable', 8, 16], ['sitChair', 5, 10], ['sitTable', 6, 12]],
+  /** Sitting, off watch: in a chair, reading, half asleep. */
+  rest: [['sitChair', 10, 22], ['sitTable', 6, 12]],
+  /** Standing about with someone: talking, listening, a laugh. */
+  chat: [['talk', 6, 12], ['idle', 3, 6], ['talkHappy', 4, 8], ['lookAround', 3, 5], ['talk', 5, 9], ['drink', 4, 6]],
+  /** Standing, off watch, alone: a pad, a phone, a stretch, a yawn. */
+  loaf: [['read', 8, 16], ['breathe', 4, 8], ['phone', 6, 12], ['idle', 4, 7], ['stretch', 4, 6], ['read', 6, 12], ['yawn', 3, 5]],
+  /** In the gym: stretching, getting their breath, a word. */
+  gym: [['stretch', 5, 8], ['breathe', 5, 9], ['stretch', 4, 7], ['idle', 3, 5], ['talk', 4, 7]],
+  /** At a bench or a machine: working, crouched to something low, checking a pad. */
+  bench: [['workTable', 10, 20], ['crouchIdle', 5, 9], ['workTable', 8, 14], ['read', 4, 8], ['lookAround', 3, 5]],
+  /** At a console: working it, a look round, a pad, a word. */
+  console: [['workTable', 14, 30], ['lookAround', 3, 6], ['workTable', 10, 20], ['read', 5, 9], ['talk', 3, 6]]
+};
+/** The pose each round starts in (for spots, and for code that asks what someone is doing). */
+export const ACT_POSE = { eat: 'sitChair', rest: 'sitChair', chat: 'talk', loaf: 'idle', gym: 'idle', bench: 'workTable', console: 'workTable' };
 const HEIGHTS = { f: 1.66, m: 1.78 };
 
 let castList;
@@ -71,7 +98,13 @@ async function template(name) {
     stand(outer, inner, nodes, HEIGHTS[gender] + (name.length % 3) * 0.03);
     const rig = rigOf(outer, nodes); // the rest pose, for the weightless clips (floating.mjs)
     const clips = fitMocap(await loadMocap(gender, CLIPS), nodes, inner.scale.x);
-    return { outer, clips, rig, fclips: null };
+    const T = { outer, clips, rig, fclips: null };
+    // The rest of the clips in the background; the weightless ones are made again with them (their rail versions).
+    loadMocap(gender, MORE).then((lib) => {
+      Object.assign(clips, fitMocap(lib, nodes, inner.scale.x));
+      T.fclips = null;
+    }, (e) => console.warn('more clips could not load', e));
+    return T;
   })();
   templates.set(name, p);
   return p;
@@ -131,8 +164,12 @@ function stand(outer, inner, nodes, height) {
 }
 
 /** A crew member: `name` from the cast (or the cast's `i`th), of `dept`, in `outfit` (a key of `OUTFITS`: `duty`
- *  by default; `{ suit: true }` is the old way of asking for `vac`). `.play(pose)`, `.update(dt)`. */
-export async function crewMember(nameOrIndex, dept = 'crew', { suit: suited = false, outfit = suited ? 'vac' : 'duty' } = {}) {
+ *  by default; `{ suit: true }` is the old way of asking for `vac`). `.play(pose)`, `.update(dt)`.
+ *
+ *  Two looks on one skeleton (crowd.mjs): `lod` (the default) starts them in the crowd look once their person, outfit
+ *  and department have been baked, and `crowd.mjs` `lodFrame` dresses them in the full look when they are near you
+ *  (`m.want(true)`); `lod: false` (your own arms, your figure on the card) is the full look only. */
+export async function crewMember(nameOrIndex, dept = 'crew', { suit: suited = false, outfit = suited ? 'vac' : 'duty', lod = true } = {}) {
   const list = await cast();
   const name = typeof nameOrIndex === 'number' ? list[nameOrIndex % list.length] : nameOrIndex;
   const T = await template(name);
@@ -140,9 +177,18 @@ export async function crewMember(nameOrIndex, dept = 'crew', { suit: suited = fa
   const outer = SkeletonUtils.clone(T.outer);
   const O = OUTFITS[outfit] ?? OUTFITS.duty, gender = genderOf(name), colour = DEPTS[dept] ?? DEPTS.crew;
   const body = { outer }; // the wardrobe's handle on this person (wardrobe.mjs `tone`: your own skin)
-  await dress(body, { outfit: { from: O.from?.[gender] ?? null, colours: O.colours(colour) }, hair: { style: null } }, donorOf);
-  if (O.parts === 'duty') dutyParts(outer, dept, gender);
-  else if (O.parts === 'vac') vacParts(outer, dept);
+  // Dressed on its own, out of the body's turn: the hard parts are hung by world positions in the body's own frame.
+  const dressUp = async () => {
+    const parent = outer.parent;
+    parent?.remove(outer);
+    try {
+      await dress(body, { outfit: { from: O.from?.[gender] ?? null, colours: O.colours(colour) }, hair: { style: null } }, donorOf);
+      if (O.parts === 'duty') dutyParts(outer, dept, gender);
+      else if (O.parts === 'vac') vacParts(outer, dept);
+    } finally {
+      parent?.add(outer);
+    }
+  };
   const root = new THREE.Group();
   // root (yaw, feet on the deck) → lean (the body's attitude, turning about its middle, weightless: floating.mjs) → turn.
   const lean = new THREE.Group();
@@ -158,10 +204,17 @@ export async function crewMember(nameOrIndex, dept = 'crew', { suit: suited = fa
   let current = null;
   const floats = () => (T.fclips ??= floatClips(T.rig, T.clips));
   const m = {
-    name, dept, outfit, root, lean, mixer, body, clips: T.clips, rig: T.rig, float: false, pose: null,
+    name, dept, outfit, root, lean, mixer, body, clips: T.clips, rig: T.rig, float: false, pose: null, look: 'full', lod: false, dist: 0,
     /** Stands (or, weightless, holds) them in `pose`: one of the captured clips' names (crew.mjs `CLIPS`), which in a
      *  weightless room becomes its `FLOATING` clip. */
     play(pose, fade = 0.4) {
+      // A round of clips (`ACTS`): its first step now, the rest as `tickCrew` steps through it.
+      const act = ACTS[pose];
+      m.act = act ? { list: act, i: Math.floor((m.rand ?? Math.random)() * act.length), t: 0 } : null;
+      if (act) {
+        m.act.t = stepSecs(m, act[m.act.i]);
+        pose = act[m.act.i][0];
+      }
       m.pose = pose;
       m.clip(m.float ? FLOATING[pose] ?? pose : pose, fade, true);
     },
@@ -173,8 +226,10 @@ export async function crewMember(nameOrIndex, dept = 'crew', { suit: suited = fa
       a.reset().fadeIn(fade).play();
       current?.fadeOut(fade);
       current = a;
-      if (fresh) a.time = Math.random() * clip.duration;
+      if (fresh) a.time = (m.rand ?? Math.random)() * clip.duration;
     },
+    /** The clip playing now (its name), and whether it is captured (not weightless). */
+    clipName: () => current?.getClip().name ?? null,
     mixerTime: () => current?.time ?? 0,
     speed: () => (T.clips.walk?.userData?.speed ?? 1.3) * (m.hurry ?? 1),
     /** Stops every clip, so the next `play` starts afresh (a crew member taken off a deck and used again). */
@@ -183,9 +238,68 @@ export async function crewMember(nameOrIndex, dept = 'crew', { suit: suited = fa
       current = null;
     },
     update(dt) {
+      // A crowd figure far off steps its clips less often (crowd.mjs `FULL.slow`, `FULL.hz`).
+      if (m.look === 'crowd' && m.dist > FULL.slow) {
+        m.acc = (m.acc ?? 0) + dt;
+        if (m.acc < 1 / FULL.hz) return;
+        dt = m.acc;
+        m.acc = 0;
+      }
       mixer.update(dt);
-    }
+    },
+    want() {}
   };
+  if (!lod) {
+    await dressUp();
+    return m;
+  }
+  // Two looks (crowd.mjs): the meshes of the full look and how dress() left them, and the crowd look's one mesh.
+  m.lod = true;
+  const meshes = () => {
+    const out = [];
+    outer.traverse((o) => o.isMesh && !o.userData.crowd && out.push(o));
+    return out;
+  };
+  let vis = null, crowd = null; // vis: [mesh, visible] of the full look (or, undressed, of the person as loaded)
+  const show = (full) => {
+    for (const [o, v] of vis) o.visible = full && v;
+    crowd.visible = !full;
+    m.look = full ? 'full' : 'crowd';
+  };
+  const key = crowdKey(m);
+  let B = baked(key);
+  if (!B) {
+    // The first of this person in these clothes: dressed now, and baked from at rest.
+    await dressUp();
+    B = baked(key) ?? bake(m, key);
+    m.dressed = true;
+  }
+  vis = meshes().map((o) => [o, o.visible]);
+  crowd = crowdMesh(m, B);
+  show(false);
+  m.wantFull = false;
+  m.want = (full) => {
+    m.wantFull = full;
+    if (m.dressing || (m.look === 'full') === full) return;
+    if (!full || m.dressed) return show(full);
+    m.dressing = true;
+    for (const [o, v] of vis) o.visible = v; // as loaded, for the wardrobe
+    dressUp().then(() => {
+      m.dressed = true;
+      m.dressing = false;
+      vis = meshes().map((o) => [o, o.visible]);
+      // The crowd's material carries the cutaway's planes (set on everyone's materials as they come aboard): so do the new clothes.
+      const planes = CROWD_MAT.clippingPlanes;
+      if (planes?.length) for (const [o] of vis) [o.material].flat().forEach((x) => (x.clippingPlanes = planes));
+      show(m.wantFull);
+    }, (e) => {
+      m.dressing = false;
+      console.warn('could not dress', name, e);
+      show(false);
+    });
+  };
+  root.addEventListener('added', () => live(m, true));
+  root.addEventListener('removed', () => live(m, false));
   return m;
 }
 
@@ -293,9 +407,12 @@ export function placeCrew(C, s, k) {
     floatIn(m, room); // a weightless room (floating.mjs)
     m.route = s.route ? s.route.map(([x, z]) => new THREE.Vector3(x, I.floorY, z)) : null;
     m.leg = 1;
+    // A post of the airless hangar's: its crew at work there (hangar-crew.mjs), not standing on a plate.
+    if (C.hangarCrew?.adopt(m, s)) return m;
     // At work where nothing has weight and there is no foot rail (the airless hangar): their feet in a foot restraint.
     if (m.float && room.vacuum && !m.route && s.pose !== 'sitChair') footRestraint(m);
-    m.play(m.route ? 'walk' : s.pose);
+    // A post kept standing at a console or a bench is a round of work there, not one clip for the whole watch (`ACTS`).
+    m.play(m.route ? 'walk' : s.pose === 'workTable' ? 'console' : s.pose);
     return m;
   }).catch((e) => {
     console.warn('crew member could not come aboard', e);
@@ -309,11 +426,27 @@ export function removeCrew(m) {
   m.root.removeFromParent();
 }
 
+const stepSecs = (m, [, a, b]) => a + (m.rand ?? Math.random)() * (b - a);
+
+/** A crew member's round of clips (`ACTS`, from `play`), one step on when its time is up: not while they are on
+ *  their way somewhere. */
+function actStep(m, dt) {
+  const A = m.act;
+  if (!A || (m.route && !(m.once && m.arrived))) return;
+  if ((A.t -= dt) > 0) return;
+  A.i = (A.i + 1) % A.list.length;
+  A.t = stepSecs(m, A.list[A.i]);
+  const pose = A.list[A.i][0];
+  m.pose = pose;
+  m.clip(m.float ? FLOATING[pose] ?? pose : pose, 0.8);
+}
+
 /** Each frame for the crew on visible decks: the clips play, and anyone with a route walks it, turning at each end. */
 export function tickCrew(crew, dt, visibleDeck) {
   for (const m of crew) {
     if (!visibleDeck(m.deck)) continue;
     m.update(dt);
+    actStep(m, dt);
     if (m.float) {
       floatStep(m, dt); // weightless: their own way of getting about (floating.mjs)
       continue;

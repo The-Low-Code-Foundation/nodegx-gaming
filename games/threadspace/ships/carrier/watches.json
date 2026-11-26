@@ -8,7 +8,7 @@
     "muster": "The muster: `early` minutes before the watch the section falls in (`hands` of them, at `line`, facing `face`; the leading hand at `leader`); at the bell the roll is called; `late` minutes after, they march `out`.",
     "night": "From `from` to `to` the passages are in red lighting (darken ship), and the hands not on watch are turned in.",
     "pipes": "What is piped and said at the change of watch, at pipe down and at call the hands. {watch} {section} {time} {muster} are filled in.",
-    "drum": "Off-watch hands in the drums (hands.mjs), drawn only in the segments round you and placed only out of your sight. `max` is the most drawn at once. `uses` says, per room `use` (a key of `rooms` wins by room id), who is in a room when: the first row whose `hours` [from, to] hold the time gives `n` [fewest, most] (the count is dealt per room and half hour, so a room looks the same when you come back), their `poses` (sitChair takes the stools and chairs the sets give, else they stand) and `depts`. `ring` is the hands walking the ring corridor. `change`: from `before` minutes before a change of watch to `after` minutes after it, hands wait at the spoke lifts (`waiting` of them), and `riders` ride with you if you take a lift then. `stations`: at action stations the drum empties up the spokes: for `empty` seconds hands hurry from the rooms to the lifts and are taken up; after that only the rooms whose use is in `stay` keep anyone."
+    "drum": "Off-watch hands in the drums (hands.mjs), drawn only in the segments round you and placed only out of your sight. `max` is the most drawn at once (the nearest in the full look, the rest in the crowd's: crowd.mjs), `pool` how many are kept for reuse. `uses` says, per room `use` (a key of `rooms` wins by room id), who is in a room when: the first row whose `hours` [from, to] hold the time gives `n` [fewest, most] (the count is dealt per room and half hour, so a room looks the same when you come back), their `poses` and `depts`. A pose is a captured clip (sitChair takes the stools and chairs the sets give, workTable the benches, else they stand) or a round of clips from crew.mjs `ACTS` (`eat` and `rest` take a seat, `bench` and `console` a bench, `chat`, `loaf` and `gym` stand). `ring` is the hands walking the ring corridor (`ringSlow` of them strolling), `loiter` the chance by the hour (`p`) that a segment of the corridor round you has two or three stopped to talk. `change`: from `before` minutes before a change of watch to `after` minutes after it, hands wait at the spoke lifts (`waiting` of them), and `riders` ride with you if you take a lift then. `stations`: at action stations the drum empties up the spokes: for `empty` seconds hands hurry from the rooms to the lifts and are taken up; after that only the rooms whose use is in `stay` keep anyone."
   },
   "clock": {
     "rate": 30,
@@ -161,7 +161,8 @@
     "adrift": "{section}: one hand absent from muster. The new apprentice. On report."
   },
   "drum": {
-    "max": 12,
+    "max": 30,
+    "pool": 30,
     "uses": {
       "mess": [
         {
@@ -170,13 +171,14 @@
             "08:00"
           ],
           "n": [
-            3,
-            5
+            6,
+            9
           ],
           "poses": [
-            "sitChair",
-            "sitChair",
-            "talk"
+            "eat",
+            "eat",
+            "eat",
+            "chat"
           ],
           "depts": [
             "crew",
@@ -191,13 +193,14 @@
             "13:30"
           ],
           "n": [
-            4,
-            6
+            8,
+            12
           ],
           "poses": [
-            "sitChair",
-            "sitChair",
-            "talk"
+            "eat",
+            "eat",
+            "eat",
+            "chat"
           ],
           "depts": [
             "crew",
@@ -212,13 +215,15 @@
             "19:30"
           ],
           "n": [
-            4,
-            6
+            8,
+            12
           ],
           "poses": [
-            "sitChair",
-            "sitChair",
-            "talk"
+            "eat",
+            "eat",
+            "eat",
+            "chat",
+            "chat"
           ],
           "depts": [
             "crew",
@@ -233,12 +238,13 @@
             "23:00"
           ],
           "n": [
-            0,
-            2
+            1,
+            4
           ],
           "poses": [
-            "sitChair",
-            "talk"
+            "rest",
+            "chat",
+            "eat"
           ],
           "depts": [
             "crew",
@@ -253,11 +259,13 @@
             "13:30"
           ],
           "n": [
-            2,
-            4
+            3,
+            6
           ],
           "poses": [
-            "sitChair"
+            "eat",
+            "eat",
+            "chat"
           ],
           "depts": [
             "command",
@@ -270,12 +278,12 @@
             "20:00"
           ],
           "n": [
-            2,
-            4
+            3,
+            6
           ],
           "poses": [
-            "sitChair",
-            "talk"
+            "eat",
+            "chat"
           ],
           "depts": [
             "command",
@@ -288,11 +296,12 @@
             "22:00"
           ],
           "n": [
-            0,
-            1
+            1,
+            2
           ],
           "poses": [
-            "sitChair"
+            "rest",
+            "loaf"
           ],
           "depts": [
             "command"
@@ -306,13 +315,13 @@
             "22:00"
           ],
           "n": [
-            1,
-            3
+            2,
+            5
           ],
           "poses": [
-            "lookAround",
-            "idle",
-            "talk"
+            "gym",
+            "gym",
+            "chat"
           ],
           "depts": [
             "crew",
@@ -328,11 +337,13 @@
             "17:00"
           ],
           "n": [
-            1,
-            3
+            2,
+            4
           ],
           "poses": [
-            "workTable"
+            "bench",
+            "bench",
+            "chat"
           ],
           "depts": [
             "engineering"
@@ -344,11 +355,11 @@
             "22:00"
           ],
           "n": [
-            0,
-            1
+            1,
+            2
           ],
           "poses": [
-            "workTable"
+            "bench"
           ],
           "depts": [
             "engineering"
@@ -366,8 +377,8 @@
             1
           ],
           "poses": [
-            "sitChair",
-            "idle"
+            "rest",
+            "loaf"
           ],
           "depts": [
             "crew"
@@ -379,13 +390,13 @@
             "22:00"
           ],
           "n": [
-            0,
-            2
+            1,
+            3
           ],
           "poses": [
-            "sitChair",
-            "talk",
-            "idle"
+            "rest",
+            "chat",
+            "loaf"
           ],
           "depts": [
             "crew",
@@ -400,12 +411,13 @@
             "22:00"
           ],
           "n": [
-            0,
-            2
+            1,
+            3
           ],
           "poses": [
-            "sitChair",
-            "talk"
+            "rest",
+            "chat",
+            "gym"
           ],
           "depts": [
             "crew"
@@ -420,11 +432,11 @@
           ],
           "n": [
             0,
-            1
+            2
           ],
           "poses": [
-            "sitChair",
-            "idle"
+            "rest",
+            "loaf"
           ],
           "depts": [
             "command"
@@ -439,11 +451,11 @@
           ],
           "n": [
             1,
-            1
+            2
           ],
           "poses": [
-            "workTable",
-            "idle"
+            "bench",
+            "loaf"
           ],
           "depts": [
             "crew"
@@ -458,11 +470,11 @@
           ],
           "n": [
             1,
-            2
+            3
           ],
           "poses": [
-            "idle",
-            "talk"
+            "console",
+            "chat"
           ],
           "depts": [
             "command"
@@ -476,12 +488,13 @@
             "20:00"
           ],
           "n": [
-            0,
-            2
+            1,
+            3
           ],
           "poses": [
-            "idle",
-            "talk"
+            "chat",
+            "loaf",
+            "rest"
           ],
           "depts": [
             "flight"
@@ -495,12 +508,12 @@
             "17:00"
           ],
           "n": [
-            0,
-            1
+            1,
+            2
           ],
           "poses": [
-            "lookAround",
-            "idle"
+            "bench",
+            "loaf"
           ],
           "depts": [
             "crew"
@@ -517,10 +530,10 @@
           ],
           "n": [
             2,
-            3
+            4
           ],
           "poses": [
-            "workTable"
+            "bench"
           ],
           "depts": [
             "crew"
@@ -536,7 +549,7 @@
             1
           ],
           "poses": [
-            "workTable"
+            "bench"
           ],
           "depts": [
             "crew"
@@ -551,8 +564,8 @@
           "22:00"
         ],
         "n": [
-          1,
-          3
+          3,
+          6
         ]
       },
       {
@@ -562,8 +575,25 @@
         ],
         "n": [
           0,
-          1
+          2
         ]
+      }
+    ],
+    "ringSlow": 0.35,
+    "loiter": [
+      {
+        "hours": [
+          "06:00",
+          "23:00"
+        ],
+        "p": 0.45
+      },
+      {
+        "hours": [
+          "23:00",
+          "06:00"
+        ],
+        "p": 0.1
       }
     ],
     "change": {
