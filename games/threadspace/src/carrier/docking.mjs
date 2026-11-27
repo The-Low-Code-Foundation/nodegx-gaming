@@ -61,6 +61,7 @@ export class Docking {
     this.wT = new THREE.Vector3(); // the turn she must have, in her own frame
     this.ref = new THREE.Vector3(); // the helm's rest while near her
     this.phase = docked ? 'rigid' : 'free'; // free → clamp → rigid
+    this.armed = true; // the catch may take her (not until she has backed clear after a cast off)
     this.auto = false;
     this.ownDock = false; // docking mode turned on by the crew's pilot (turned off again when it stops)
     this.stage = null;
@@ -84,7 +85,7 @@ export class Docking {
   }
 
   get rigid() {
-    return this.phase !== 'free';
+    return this.phase !== 'free' && !this.gone;
   }
 
   /** Where she would lie docked, and how that point moves (world). */
@@ -134,7 +135,8 @@ export class Docking {
     const spin = (_b.subVectors(body.ang, this.wT).length() * 180) / Math.PI;
     this.err = { d, closing, deg, spin };
     const K = PRIZE.catch;
-    if (this.blowT == null && d < K.d && closing < K.v && deg < K.deg && spin < K.spin) this.catch();
+    if (d > K.d + 3) this.armed = true; // cast off, the collars do not catch again until she has backed clear
+    if (this.armed && this.blowT == null && d < K.d && closing < K.v && deg < K.deg && spin < K.spin) this.catch();
     else this.pilot(dt, mode, d);
     this.draw(d, mode);
   }
@@ -225,6 +227,7 @@ export class Docking {
   castOff(quiet = false) {
     if (this.phase === 'free') return;
     this.phase = 'free';
+    this.armed = false;
     this.target();
     this.body.vel.copy(this.vT).addScaledVector(this.outW(_a), PUSH);
     this.rec = setPrize({ docked: false });

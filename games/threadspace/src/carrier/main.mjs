@@ -1258,7 +1258,14 @@ G.space = window.__carrier.space = new SpaceMap(G, { fleet, contacts, possession
 const MISSION_Q = q.get('mission');
 const campaignOn = q.get('hold') !== '1' && MISSION_Q !== '0' && !careerAsked && SHIP_ID === 'carrier' && fleet.groups.length > 0;
 const MDATA = campaignOn ? await loadMissions(fetchJson).catch((e) => (console.warn('no missions', e), null)) : null;
-G.missions = window.__carrier.missions = new Missions(G, { data: MDATA, world, dock, mode: () => mode, start: MISSION_Q, campaign: !!MDATA, raids: autoRaids });
+// The prizes' layouts (design/COMMAND.md phase 9): every ship a mission leaves adrift to board, and every prize claimed.
+const PRIZE_SHIPS = {};
+if (MDATA) {
+  const ids = new Set((loadVoyage().prizes ?? []).map((x) => x.ship));
+  for (const M of MDATA.byId.values()) for (const T of M.things ?? []) if (T.kind === 'prize' && T.ship) ids.add(T.ship);
+  await Promise.all([...ids].map(async (id) => (PRIZE_SHIPS[id] = await loadLayout(`ships/${id}`, fetchJson).catch(() => null))));
+}
+G.missions = window.__carrier.missions = new Missions(G, { data: MDATA, world, dock, mode: () => mode, start: MISSION_Q, campaign: !!MDATA, raids: autoRaids, ships: PRIZE_SHIPS });
 if (startEl.hidden) G.missions.begin(); // a page opened at a place (?at=, the crossing back from a cutter): no start screen
 
 // ?hold=1: no frames until a script steps them with `__carrier.tick()` (tools/carrier-check.mjs).

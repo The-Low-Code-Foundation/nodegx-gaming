@@ -38,7 +38,7 @@ import { Mover, PHASE_NAME, clockOf } from './flightplan.mjs';
 import { foldWings } from '../ships.mjs';
 import { setGear } from './fighter-model.mjs';
 import { thrustersFromLayout } from './newton.mjs';
-import { goAboard, setEva } from '../core/voyage.mjs';
+import { goAboard, setEva, setPrize } from '../core/voyage.mjs';
 import { fetchJson } from '../core/ship.mjs';
 
 export const WEAPONS = { hold: 'HOLD', tight: 'TIGHT', free: 'FREE', auto: 'AUTO' };
@@ -365,7 +365,7 @@ export class Fleet {
     if (s.move === 'move') return `move to a point ${km(s.at.distanceTo(this.G.C.obj.position))} from the carrier`;
     if (s.move === 'attack') return `attack the ${this.foe(s.foe)?.name.toLowerCase() ?? 'contact'}`;
     if (s.move === 'escort') return `escort the ${s.of?.startsWith('m:') ? this.G.missions?.thingName(s.of.slice(2)) ?? 'ship' : this.unit(s.of)?.name.toLowerCase() ?? 'carrier'}`;
-    if (s.move === 'salvage') return `${s.why === 'scan' ? 'survey' : 'salvage'} the ${this.G.missions?.thingName(s.thing) ?? 'thing'}`;
+    if (s.move === 'salvage') return `${s.why === 'scan' ? 'survey' : s.why === 'board' ? 'board' : 'salvage'} the ${this.G.missions?.thingName(s.thing) ?? 'thing'}`;
     return { launch: 'launch', recover: 'recover aboard', hold: 'hold station' }[s.move] ?? s.move;
   }
 
@@ -496,7 +496,7 @@ export class Fleet {
       // home (design/COMMAND.md phase 7).
       const M = G.missions, p = M?.posOfThing(s.thing, _c);
       if (!p || M.doneWith(s)) {
-        if (M?.carrying(g)) (g.plan = [{ move: 'recover', t: this.time }, ...g.plan.slice(1)]), this.begin(g);
+        if (M?.carrying(g) || s.why === 'board') (g.plan = [{ move: 'recover', t: this.time }, ...g.plan.slice(1)]), this.begin(g);
         else this.next(g);
         return;
       }
@@ -914,6 +914,15 @@ export class Fleet {
       // What only a space walk brings in, adrift near her (missions.mjs `evaThings`): handed to her page (eva.mjs).
       const things = this.G.missions?.evaThings?.(g.berth.P.obj.getWorldPosition(new THREE.Vector3()), 400);
       if (things) setEva(`${this.G.ship_id}/${spec.id}`, { things });
+      // Sent to board a prize (design/COMMAND.md phase 9): her page has the prize, and the cutter docked to her
+      // (`docked`, where the cheap model has her docked: her `out` is the docked pose) or flying in (`dock`: her crew
+      // pilot docks her, docking.mjs).
+      const P = g.step?.why === 'board' ? this.G.missions?.prizeFor?.(g) : null;
+      if (P) {
+        setPrize(P.rec);
+        if (P.out) (params.out = P.out), (params.docked = 1);
+        else params.dock = 1;
+      }
     }
     goAboard(spec.ship, params, { line: `Across to the ${c.name.toLowerCase()}.` });
   }

@@ -229,6 +229,7 @@ export class SpaceMap {
     for (const it of this.items) {
       if (kinds && !kinds.includes(it.kind)) continue;
       if (not && it.id === not) continue;
+      if (it.kind === 'mark') continue; // drawn only (a claimed prize at her mooring)
       const d = Math.hypot(it.x - x, it.y - y);
       if (d < bd) (bd = d), (best = it);
     }
@@ -354,6 +355,14 @@ export class SpaceMap {
     if (what === 'thingWith') {
       const g = F.unit(d.id), step = g && this.sel?.kind === 'thing' ? this.G.missions?.orderFor(g, this.sel.id.slice(2)) : null;
       if (step) this.send(g, step);
+      return;
+    }
+    // A prize (missions.mjs, design/COMMAND.md phase 9): claim or scuttle her, or go into the fight aboard her.
+    if ((what === 'prize' || what === 'boardGo') && this.sel?.kind === 'thing') {
+      const M = this.G.missions, id = this.sel.id.slice(2);
+      if (what === 'prize') M?.decidePrize(id, d.how);
+      else M?.goFight(id);
+      this.cardHtml = '';
       return;
     }
     if (what === 'pause') return this.togglePause(), (this.cardHtml = '');
