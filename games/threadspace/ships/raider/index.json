@@ -1,0 +1,48 @@
+{
+ "about": "The raider: a small armed ship, the first you can take (design/COMMAND.md phase 9). Her layout is split into the files named in `layout`, joined at load in this order (src/core/ship.mjs `loadLayout`). tools/raider.mjs writes them and this file: do not edit them by hand. She has no career, watch bill or voices of her own.",
+ "layout": {
+  "ship": [
+   "about",
+   "name",
+   "class",
+   "version",
+   "length",
+   "mass",
+   "com",
+   "envelope",
+   "sections",
+   "hull",
+   "helm",
+   "couches",
+   "dock",
+   "spawn",
+   "prize",
+   "thrusters"
+  ],
+  "decks": [
+   "decks",
+   "compartments",
+   "doors",
+   "ladders"
+  ],
+  "mounts": [
+   "mounts"
+  ],
+  "stations": [
+   "stations",
+   "routes"
+  ],
+  "damage": [
+   "damage"
+  ],
+  "weapons": [
+   "weapons"
+  ],
+  "integrity": [
+   "integrity"
+  ],
+  "plant": [
+   "plant"
+  ]
+ }
+}
