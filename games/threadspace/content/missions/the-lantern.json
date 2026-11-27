@@ -4,13 +4,13 @@
   "place": "On the Lantern's track",
   "brief": "The Lantern is a hauler, limping. Her drive is half gone and she can make thirty metres a second toward the jump buoy, no more. She put her lifeboat off when the raiders first came, with six of her crew in it, and it is still out there on its beacon. Take the lifeboat's people aboard a cutter, and see the Lantern to the buoy. The raiders will want her more than they want you.",
   "things": [
-    { "id": "lantern", "kind": "hauler", "name": "The Lantern", "at": [-8000, 200, -6000], "path": [5000, 200, -1500], "speed": 30, "hull": 100 },
+    { "id": "lantern", "kind": "hauler", "name": "The Lantern", "at": [-9000, 200, -7500], "path": [6000, 200, -5000], "speed": 30, "hull": 100 },
     { "id": "boat", "kind": "lifeboat", "name": "The Lantern's lifeboat", "at": [7000, -600, -10500], "take": "cutter", "secs": 30, "survivors": 6, "reach": 350 },
-    { "id": "buoy", "kind": "beacon", "name": "Jump buoy", "at": [5000, 200, -1500] }
+    { "id": "buoy", "kind": "beacon", "name": "Jump buoy", "at": [6000, 200, -5000] }
   ],
   "objectives": [
     { "id": "rescue", "kind": "rescue", "thing": "boat", "reward": 300, "text": "Take the lifeboat's crew aboard a cutter and bring them home." },
-    { "id": "escort", "kind": "escort", "thing": "lantern", "guard": 4000, "threat": 5000, "dps": 4, "reward": 700, "text": "See the Lantern to the jump buoy: keep a flight or a cutter within 4 km of her while raiders are about." },
+    { "id": "escort", "kind": "escort", "thing": "lantern", "guard": 4000, "threat": 3000, "dps": 3, "reward": 700, "text": "See the Lantern to the jump buoy: keep a flight or a cutter within 4 km of her while raiders are about." },
     { "id": "raid", "kind": "raid", "event": "raid-1", "text": "See off the first raider." },
     { "id": "raid2", "kind": "raid", "event": "raid-2", "after": ["rescue"], "reward": 300, "text": "See off the second." }
   ],

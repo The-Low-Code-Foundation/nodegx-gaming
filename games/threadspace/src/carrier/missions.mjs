@@ -312,7 +312,7 @@ export class Missions {
       for (const a of this.m.step(dt, this.rulesWorld())) this.act(a);
       if (this.m.complete && !this.st.doneSaid) {
         this.st.doneSaid = true;
-        this.note(`${this.M.name}: done. ${this.M.burn?.to ? 'The long burn is yours when you are ready (the mission card).' : 'That is the last of the written missions.'}`, 8);
+        this.note(`${this.M.name}: done. The long burn is yours when you are ready (the mission card).`, 8);
         this.save();
       }
     }
@@ -442,8 +442,9 @@ export class Missions {
     return g.crafts.some((c) => this.m?.s.carry[c.id]?.length);
   }
 
+  /** Its name after "the" (fleet.mjs's orders: "escort the Lantern"). */
   thingName(id) {
-    return this.m?.thing(id)?.name ?? id;
+    return (this.m?.thing(id)?.name ?? id).replace(/^the /i, '');
   }
 
   /** The card of thing `id` on the map. */
@@ -531,7 +532,7 @@ export class Missions {
       ${this.folded ? '' : `<ol class="mi-obj">${li || '<li class="done"><span class="mk">✓</span><span>Nothing left to do here.</span></li>'}</ol>`}
       ${raid}
       <div class="mi-res">${Math.floor(this.resources)} resources${m.s.got ? ` · +${m.s.got} here` : ''}</div>
-      ${done && this.M.burn?.to ? '<button class="primary" data-do="burn">The long burn…</button>' : done ? '<button data-do="burn">Done here…</button>' : ''}`;
+      ${done ? '<button class="primary" data-do="burn">The long burn…</button>' : ''}`;
   }
 
   /** The briefing: where she is and what is to be done. */
@@ -565,7 +566,7 @@ export class Missions {
       return this.note(`Bringing them home first: ${out.map((c) => c.name).join(', ')}. The burn waits for them.`, 6);
     }
     if (this.raidOn()) return this.note('Not with a raider about.');
-    if (!this.M.burn?.to) {
+    if (!this.M.burn) {
       this.st.phase = 'end';
       this.note('The written missions are done: she is yours to roam. Raiders come as they please.', 8);
       this.cardHtml = null;
@@ -611,10 +612,10 @@ export class Missions {
     const el = this.burnEl;
     if (!el) return this.light();
     const b = this.bill(), c = this.st.burn ?? (this.st.burn = { repair: true, ammo: true, replace: true, take: b.recruit.come });
-    const next = this.data.byId.get(this.M.burn.to);
+    const next = this.M.burn.to ? this.data.byId.get(this.M.burn.to) : null;
     const total = (c.repair ? b.repair.n : 0) + (c.ammo ? b.ammo.n : 0) + (c.replace ? b.replace.n : 0) + c.take * b.recruit.cost;
     const row = (key, label, n, what) => `<label class="mi-line"><input type="checkbox" data-do="tick" data-key="${key}" ${c[key] ? 'checked' : ''} ${n ? '' : 'disabled'}/><span>${label}</span><i>${what}</i><b>${n}</b></label>`;
-    el.innerHTML = `<div class="mi-card"><div class="mi-kicker">The long burn · ${this.M.burn.days} days</div><h2>To ${esc(next?.name ?? this.M.burn.to)}</h2>
+    el.innerHTML = `<div class="mi-card"><div class="mi-kicker">The long burn · ${this.M.burn.days} days</div><h2>${next ? `To ${esc(next.name)}` : 'Out past the charts'}</h2>
       <p>${esc(this.M.burn.text ?? '')}</p>
       <div class="mi-sub">What to pay for on the way</div>
       ${row('repair', 'Repairs', b.repair.n, b.repair.jobs ? `${b.repair.jobs} job${b.repair.jobs > 1 ? 's' : ''}` : 'she is whole')}
@@ -681,10 +682,18 @@ export class Missions {
     if (sim && b.survivors > 0) (sim.recruit(b.survivors, { from: `rescued from the ${this.thingNameOfSurvivors() ?? 'wreck'}` }), (joined += b.survivors));
     if (joined) done.push(`${joined} recruit${joined > 1 ? 's' : ''} aboard, waiting for a job`);
     G.crew?.save?.();
+    this.log.push({ t: 0, what: `burn to ${Bn.to ?? 'free roam'}: ${done.join('; ')}` });
+    this.burnEl.hidden = true;
+    if (!Bn.to) {
+      // The last of the written missions: she is the player's to roam, and the random raids come back.
+      this.st.phase = 'end';
+      this.st.burn = null;
+      this.cardHtml = null;
+      this.save();
+      return this.note(`${days} days on the drive. ${done.join('. ')}. The written missions are done: she is yours to roam.`, 10);
+    }
     // She arrives: at the origin, at rest, the next mission's patch of space round her.
     this.arrive(Bn.to);
-    this.log.push({ t: 0, what: `burn to ${Bn.to}: ${done.join('; ')}` });
-    this.burnEl.hidden = true;
     this.note(`${days} days on the drive. ${done.join('. ')}.`, 8);
     this.briefCard();
   }
