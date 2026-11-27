@@ -183,7 +183,9 @@ export class SpaceWalk {
     this.was = new Set();
     this.html = '';
     this.el = document.getElementById('c-eva');
-    this.prev = new THREE.Matrix4();
+    this.prev = new THREE.Matrix4(); // her frame's matrix at the last frame
+    this.before = new THREE.Matrix4(); // and at the one before (`pointVel` between frames)
+    this.inFrame = false;
     this.started = false;
     this.lastVel = new THREE.Vector3();
     if (!this.dk || !this.lock) return;
@@ -410,8 +412,6 @@ export class SpaceWalk {
     C.frame.localToWorld(w.p);
     w.v.copy(this.pointVel(w.p, _d));
     w.q.setFromUnitVectors(_c.set(0, 0, -1), out);
-    this.prev.copy(C.frame.matrixWorld);
-    this.lastVel.copy(G.body.vel);
     // Take the door's rail at once (a hand on the upright as you come out).
     this.take(this.nearHold(w, EVA.catch) ?? null, w);
     G.sfx?.cue('clunk', { vol: 0.3 });
@@ -504,11 +504,13 @@ export class SpaceWalk {
 
   // --- each frame ----------------------------------------------------------------------------------------------------
 
-  /** The velocity of her structure at world point `p` (the frame's move since last frame). */
+  /** The velocity of her structure at world point `p`: her move over this frame's step while the frame runs, else over
+   *  the last one (between frames her matrix and `prev` are the same, so `before` is the one to go by: the HUD, the
+   *  card, the lock's fade and scripts call this between frames). */
   pointVel(p, out) {
     const dt = this.dt || 1 / 60;
     _m.copy(this.C.frame.matrixWorld).invert();
-    _e.copy(p).applyMatrix4(_m).applyMatrix4(this.prev); // where that point of her was last frame
+    _e.copy(p).applyMatrix4(_m).applyMatrix4(this.inFrame ? this.prev : this.before); // where that point of her was a step ago
     return out.subVectors(p, _e).divideScalar(dt);
   }
 
@@ -521,8 +523,9 @@ export class SpaceWalk {
     this.accel = dt > 0 ? _a.subVectors(G.body.vel, this.lastVel).length() / dt : 0;
     this.lastVel.copy(G.body.vel);
     this.show(mode === 'eva' && !!this.w);
-    if (!this.started) return this.prev.copy(C.frame.matrixWorld), undefined;
     if (dt <= 0) return;
+    if (!this.started) return this.before.copy(this.prev), this.prev.copy(C.frame.matrixWorld), undefined;
+    this.inFrame = true;
     if (this.cycling && this.cycling.t > 0 && (this.cycling.t -= dt) <= 0) {
       if (this.cycling.dir === 'out') this.cycled();
       else this.cycling.done();
@@ -545,7 +548,9 @@ export class SpaceWalk {
       this.step(w, ctl, dt);
       this.draw(w, dt, mode);
     }
+    this.before.copy(this.prev);
     this.prev.copy(C.frame.matrixWorld);
+    this.inFrame = false;
   }
 
   /** Your keys as controls: { move (look frame), fast, brake, haul, take, pull, push, look }. */
@@ -770,7 +775,7 @@ export class SpaceWalk {
     w.p.copy(R).addScaledVector(dir, this.line);
     const out = _g.subVectors(w.v, this.pointVel(R, _e)).dot(dir);
     if (out > 0) {
-      w.v.addScaledVector(dir, -out * 1.25); // a little spring back off the line's stretch
+      w.v.addScaledVector(dir, -out * 1.1); // a little spring back off the line's stretch
       if (out > 0.4) this.G.sfx?.cue('clunk', { vol: Math.min(0.4, 0.08 + out * 0.12) });
       if (w.held) w.held = null;
     }

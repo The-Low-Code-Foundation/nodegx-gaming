@@ -25,6 +25,7 @@
 //   carrier.html?ship=cutter&host=carrier&berth=berth-port&at=helm&near=1&voice=0&crew=0&dc=0&hold=1&seed=7   → run('recover')
 //   carrier.html?ship=cutter&host=carrier&berth=berth-port&at=helm&near=1&voice=0&crew=0&dc=0&hold=1&seed=7   → run('bump')
 //   carrier.html?ship=cutter&host=carrier&berth=berth-port&at=helm&near=1&voice=0&crew=0&dc=0&hold=1&seed=7   → run('pilot')
+//   carrier.html?ship=cutter&host=carrier&berth=berth-port&at=helm&near=1&voice=0&crew=0&dc=0&hold=1&seed=7   → run('eva')
 //   carrier.html?ship=cutter&at=bridge&career=ship&near=1&voice=0&crew=0&dc=0&hold=1&seed=7   → run('cutter')   (another ship: ships/cutter/)
 //
 // `?near=1` starts a raid the old way, its raider already inside gun range (no approach from far out: weapons/raid.mjs
@@ -139,6 +140,83 @@ const scenarios = {
     out.stopped = { at: local(), speed: r3(c.body.vel.length()) };
     out.home = b.key();
     out.recover = { secs: r3(run_(c, 200, () => b.phase === 'berthed')), phase: b.phase, at: local(), door: r3(c.hostDoors.kOf(b.spec.door)) };
+    return out;
+  },
+  /** A space walk from the cutter's airlock (eva.mjs, design/COMMAND.md phase 8; the same page as `berth`): launched
+   *  and stopped 100 m out, E at her docking port suits you up and out on the lanyard; a test set of things adrift
+   *  (`scatter`); W held on the door's rail pushes you off, X brakes by the data core, E takes it, Space hauls you in on
+   *  the reel, E stows it in her hold, E goes back in. Then the engineer is sent out by the crew's orders (O, 9) and
+   *  brings in the rest by herself, and the line is set short ([) to check it holds someone. */
+  async eva(c) {
+    for (let i = 0; i < 300 && !(c.berth && c.eva); i++) await wait(200);
+    const b = c.berth, E = c.eva, K = c.input.keys, out = {};
+    const hold = (code, secs) => (K.add(code), run_(c, secs), K.delete(code));
+    const at = () => (E.w ? v3(c.C.frame.worldToLocal(E.w.p.clone())) : null);
+    const lockAt = () => c.C.frame.localToWorld(E.stowAt.clone());
+    out.berthed = { label: E.cant(), use: c.berth.phase };
+    b.key();
+    out.launch = r3(run_(c, 120, () => b.phase === 'out'));
+    hold('KeyW', 2);
+    hold('KeyX', 30);
+    run_(c, 2);
+    out.stopped = r3(c.body.vel.clone().sub(b.hostVel).length());
+    out.ids = E.scatter();
+    E.goOut();
+    for (let i = 0; i < 100 && (!E.w || c.G.fading); i++) await wait(50); // your cycle is the fade (wall clock): no frames run meanwhile
+    run_(c, 0.2);
+    out.outside = { mode: c.mode(), ...E.info(), loot: undefined };
+    // Look at the data core (as the mouse would turn you), and push off the door's rail: W held a second, then let go.
+    const core = E.loot.find((l) => l.id === 'test-core');
+    const toCore = c.C.frame.worldToLocal(core.p.clone()).sub(c.C.frame.worldToLocal(E.w.p.clone())).normalize();
+    E.w.q.setFromUnitVectors(toCore.clone().set(0, 0, -1), toCore);
+    hold('KeyW', 1);
+    run_(c, 0.1);
+    out.pushed = { held: E.w.held?.h.kind ?? null, speed: r3(E.w.v.clone().sub(E.pointVel(E.w.p, E.w.v.clone())).length()) };
+    out.drift = r3(run_(c, 20, () => core.p.distanceTo(E.w.p) < 3.2));
+    hold('KeyX', 2);
+    out.braked = { at: at(), gas: r3(E.w.gas), use: E.use()?.label ?? null };
+    key('KeyE');
+    run_(c, 0.1);
+    out.took = E.w.carry?.id ?? null;
+    K.add('Space');
+    out.haul = r3(run_(c, 60, () => E.w.p.distanceTo(lockAt()) < 1.5));
+    K.delete('Space');
+    run_(c, 0.1);
+    out.atLock = { at: at(), use: E.use()?.label ?? null };
+    key('KeyE');
+    run_(c, 0.1);
+    out.stowed = E.inHold();
+    out.inUse = E.use()?.label ?? null;
+    key('KeyE');
+    for (let i = 0; i < 100 && (E.w || c.G.fading); i++) await wait(50);
+    run_(c, 0.2);
+    out.back = { mode: c.mode(), room: c.G.walk.roomNow(), gas: r3(c.walker.floater.gas) };
+    // A hand out by herself: the crew's orders card, 9.
+    key('KeyO');
+    key('Digit9');
+    key('KeyO');
+    const eng = c.orders.crew.find((x) => x.job === 'eva');
+    out.sent = { who: eng?.post ?? null, doing: eng ? c.orders.doing(eng, c.mode()) : null, helm: c.orders.want() };
+    const log = [];
+    let last = null;
+    const t = run_(c, 400, () => {
+      const s = E.w?.brain?.state ?? (E.cycling ? `lock-${E.cycling.dir}` : 'in');
+      if (s !== last) (last = s), log.push(s);
+      return s === 'in' && log.length > 2;
+    });
+    out.hand = { secs: t, log, hold: E.inHold(), job: eng?.job ?? null, voyage: JSON.parse(localStorage.getItem('threadspace.voyage') ?? '{}').eva ?? null };
+    // The line holds: a short lanyard, a hard push straight out.
+    E.goOut();
+    for (let i = 0; i < 100 && (!E.w || c.G.fading); i++) await wait(50);
+    run_(c, 0.2);
+    key('BracketLeft');
+    for (let i = 0; i < 8; i++) (K.add('BracketLeft'), run_(c, 0.05), K.delete('BracketLeft'), run_(c, 0.05));
+    E.w.held = null;
+    E.w.v.copy(E.pointVel(E.w.p, E.w.v.clone())).addScaledVector(E.out.clone().transformDirection(c.C.frame.matrixWorld), 3);
+    const reel = () => c.C.frame.localToWorld(E.reel.clone());
+    const d = [];
+    for (let i = 0; i < 10; i++) run_(c, 1.5), d.push(r3(E.w.p.distanceTo(reel())));
+    out.leash = { line: E.line, dist: d, taut: !!E.w.taut, speed: r3(E.w.v.clone().sub(E.pointVel(E.w.p, E.w.v.clone())).length()) };
     return out;
   },
   /** Flying the cutter home yourself (recovery.mjs; the same page as `berth`). Everything goes in through the keys a
@@ -1178,7 +1256,8 @@ const PAGES = {
   berth: 'ship=cutter&host=carrier&berth=berth-port&at=helm', // the cutter carried in the carrier's hangar (berth.mjs)
   recover: 'ship=cutter&host=carrier&berth=berth-port&at=helm', // flying her home yourself (recovery.mjs)
   bump: 'ship=cutter&host=carrier&berth=berth-port&at=helm', // the cutter against the carrier (collide.mjs `ShipCollisions`)
-  pilot: 'ship=cutter&host=carrier&berth=berth-port&at=helm' // the crew's pilot flies a sortie (pilot.mjs)
+  pilot: 'ship=cutter&host=carrier&berth=berth-port&at=helm', // the crew's pilot flies a sortie (pilot.mjs)
+  eva: 'ship=cutter&host=carrier&berth=berth-port&at=helm' // a space walk from her airlock, yours and a hand's (eva.mjs)
 };
 
 /** Every scenario, each in a fresh page of its own (an iframe), from any page of this site: `{ name: { hash, … } }`.
