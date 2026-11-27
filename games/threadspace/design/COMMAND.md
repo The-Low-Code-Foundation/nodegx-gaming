@@ -584,12 +584,113 @@ fighter.
 - *Recorded voices* for the walk's lines; a suit radio's sound for a hand outside.
 - *No lanyard*: a free walk with the puffer only, a second reel, a walk from the carrier's hangar airlock.
 
-### 9. Boarding and prizes (after 4 and 8) [10]
+### 9. Boarding and prizes (after 4 and 8) [10] **Done, 27 November 2026 (first cut)**
 
 From the lift table in `ROADMAP.md`: match velocity and dock port to port, the boarding fight (the first game's
 `controllers/board.mjs`, taught to fight weightless), claim or scuttle. A prize is a layout folder like any ship, so
 small ones go in a berth and big ones fly alongside on the map with a prize crew you sent across (taken out of the
 carrier's departments).
+
+**What was built**:
+
+- **A ship to take** (`node tools/raider.mjs` writes `ships/raider/`; `--check` writes nothing): a 30 m raider, one
+  deck of eight weightless rooms (flight deck, passage, crew space, airlock, mess nook, ops locker, hold, engine room),
+  a docking port in her airlock to port, her own integrity, plant and damage numbers (the cutter's scaled down), no
+  career, routine or voices. Her layout's `prize` entry says what taking her means: the prize crew a claim sends
+  across by department (`crew`: flight 1, engineering 1, marines 2), what scuttling pays (`salvage`: 900) and the room
+  whose helm you hold (`seize`: the flight deck). Six of her stations are `hostile`: her pilot and gunner strapped in
+  on the flight deck, a hand in the mess nook, two in the hold, an engineer aft. She fits a cutter's berth (the tool
+  checks it). `node tools/check.mjs raider` checks her.
+- **The rules** (`src/core/prize.mjs`, headless): `dockPose` (the cutter's frame in hers when docked: her port on
+  the prize's, doors facing, 0.8 m between the skins), `fits`, `placeFor` (where a claimed prize goes), `partyOf`
+  (the boarding party: the cutter's crew who stand a post), `defendersOf`, `crewFor`, `takeCrew` (the prize crew out
+  of the crew sim's counted departments, never the last of a section, all or nothing, noted `away`) and
+  `CheapBoarding` (the fight in rolls of a second on its own dice, in plain JSON kept in the voyage). The numbers are
+  `PRIZE`.
+- **A mission ending in a boarding**: *The Quiet One* (`content/missions/the-prize.json`, after *The Lantern*): a
+  raider adrift past the jump buoy, tumbling slowly, her crew aboard. Survey her, then *Take her* (the new objective
+  kind `board`, with `want`: `claim`, `scuttle` or `either`), then a raid comes for whoever shot her up. The thing
+  kind `prize` (`ship`, `crew`, `value`); `tools/check.mjs` plays it through (cheaply) and checks her folder has a
+  dock, a `prize` entry and enough hostile stations.
+- **On the map** (missions.mjs, fleet.mjs, space-map.mjs): she is her own layout built as a mesh (decks and machinery
+  hidden), turning at her `spin`, marked gold while there is a boarding to do. A cutter picked and a right click on
+  her: the fleet step `salvage` with `why: 'board'`, to the point off her where the cutter lies docked (`dockOff`).
+  Within 60 m of it and under 1 m/s against her for 20 s, the rules dock her, and the cheap fight runs. Her card:
+  where it stands (docking %, her crew down, boarders up), **Go into the fight** (her page, through the cutter docked
+  to her: `goFight`), and once taken **Claim her** (the prize crew from the departments; refused, with the
+  departments short, if they cannot spare them) or **Scuttle her** (+her value; blasts along her on the map). Claimed,
+  she goes to a free berth she fits, else the frigate mooring to starboard (she is drawn there, and on the map), else
+  alongside (`voyage.prizes`). Then the cutter comes home by herself.
+- **Docking** (`src/carrier/docking.mjs`, on the cutter's page, with `voyage.prize`): the prize built beside her,
+  tumbling. Within 2 km the helm's `ref` is the velocity of the point where the cutter would lie docked, so docking
+  mode (K) and the instruments fly against her. The crew order **Dock** (0 on the orders card) has the hand on the
+  helm fly her in by docking mode's own loop: round to her port side, out to a stand-off 20 m off her port, square,
+  then in at a crawl. Whoever flies, inside the catch (2.5 m, 0.6 m/s, 10°, 1.5°/s) the collars meet and the clamps
+  pull her home over 4 s; then she is rigid (main.mjs's tick holds her pose to the prize's). E at her docking port is
+  "Go across" (the prize's page); 0 again casts off. From the map's crossing (fleet.mjs `crossTo`): to a cutter docked
+  in the cheap model you arrive docked (`?docked=1`, her `out` the docked pose), to one still closing her pilot docks
+  her (`?dock=1`).
+- **The boarding fight** (`src/carrier/boarding.mjs`, on the prize's page: `?ship=raider&host=cutter&docked=1&board=`):
+  lifted from the first game's `controllers/board.mjs` (its defenders' sight and hunt, your rifle, hold E to seize; that
+  file is unchanged), weightless. The party (the cutter's commander, gunner and engineer, in vac suits with rifles) in
+  her airlock; you in the commander. Her crew are unaware until they see one of you or hear a shot, then come room by
+  room, door to door; everyone shoots from a hold, nobody while gliding. Your rifle: steady on a hold, wandering and
+  kicking you back adrift. Possession works mid-fight (the roster has the party as `officer:<id>`); down while you are
+  in one, you go into the next standing. Her crew all down, hold E at her helm 2 s: she is ours; 1 claims, 2 scuttles
+  (the cutter casts off and the charges blow her 25 s later). E at her lock goes back to the cutter, docked. Every
+  boarder down: repelled, hauled back across. The fight's state is kept as `CheapBoarding`'s, so the carrier's page
+  goes on from it.
+- **Back on the carrier** (`fromPrize`, at load): what the cutter's and the prize's pages did (`voyage.prize`) comes
+  into the mission: docked, the fight as it stands, taken, repelled, claimed (the prize crew taken then) or scuttled.
+- **The scripted check `board`** (tools/carrier-check.mjs, the raider's page): the party left to fight by themselves
+  (in nobody), then into a boarder still up, E held at her helm, and claimed.
+
+**What was decided, and why** (no one to ask overnight; the sensible default each time):
+
+- *The fight is on the prize's own page*: her rooms, her crew and her helm are built the way any ship is, so nothing
+  new had to be made to stand a second interior inside the cutter's page. Crossing is the airlock card, as between the
+  carrier and the cutter.
+- *Docked is rigid, and she is not solid to the cutter*: the clamps hold the cutter to the prize's pose every frame
+  (no joint to simulate), and the prize is not added to the cutter's collisions (those are against her host only), so a
+  bad approach passes through her rather than bouncing. The catch window is generous enough for the crew pilot.
+- *0.8 m between the skins*: the collars' length, so the two folded radiators (0.25 m proud of each skin at the same
+  height) clear.
+- *Her crew are not alert until they see or hear you*: a ship adrift whose crew are waiting would be a different fight
+  (and the party, three against six, would lose it most times). The two on the flight deck take longer to come out of
+  their straps.
+- *Cover is door to door*: they glide room to room and hold at a doorway; nobody fires gliding. That keeps the fight
+  readable and gives a reason to take a hold before you shoot.
+- *Sight and hits are worked in the deck's plane from the layout*, not by rays through meshes: one deck, rooms and
+  doors known exactly, and it costs nothing.
+- *The rifle is a mesh in front of the camera*; your arms are left as arms.mjs draws them.
+- *She does not tumble on her own page*, and her helm is not flown: inside her, her tumble is only the view out of her
+  windows, and a claimed prize is flown home by her prize crew on the map, not by you.
+- *Repelled, the party is hauled back after 4 s*, and a fresh attempt starts with the party whole (the hurt stay aboard
+  the cutter) while her crew already down stay down.
+- *The claim's prize crew is taken on the carrier's page* (the crew sim lives there), from the departments' fullest
+  sections, all or nothing.
+- *Where a claimed prize goes*: all four berths hold cutters, so the raider goes to the frigate mooring; only where she
+  is is noted (nothing is built into berths.mjs or flies to the mooring). She is drawn there and on the map.
+- *The cheap model leaves her where the mission put her* (her drift is ignored; she turns, she does not move), so the
+  dock offset is fixed.
+- *The default possession on crossing is the commander*, and the map's "Go into the fight" goes through the cutter's
+  berth key, so the fight's page knows where to send you back.
+- *The scripted fight is repeatable*: the bodies load at their own pace, so at its start the fight deals each its own
+  seeded dice, puts her crew in their stations' order and starts every clip and round of clips afresh.
+
+**What is left**:
+
+- *The prize is not solid* to the cutter, and the cutter's collisions do not know her; a docking camera (side-looking)
+  for the helm.
+- *A claimed prize does not fly*: nothing takes her into a free berth or tows her to the mooring; she appears there.
+  Her own folder's damage and upkeep are not kept; she is not a unit on the map you can order.
+- *The party's hurt is not carried back* to the cutter or the sick bay; the dead are not mourned in the crew sim (the
+  cutter's three are named people with no sim record).
+- *No voices*: the boarding's and docking's lines are subtitles.
+- *The cheap fight ignores where the cutter really is* after a crossing (her page may leave her undocked; the map
+  still counts her docked until the record says otherwise).
+- *One prize at a time* (`voyage.prize` is one record) and one deck: a multi-deck prize would want sight across ladders.
+- *Your own arms are not posed on the rifle*; no grenades, breaching charges, or doors to seal.
 
 ## Fixed on 26 November 2026
 
