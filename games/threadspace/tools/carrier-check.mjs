@@ -26,6 +26,7 @@
 //   carrier.html?ship=cutter&host=carrier&berth=berth-port&at=helm&near=1&voice=0&crew=0&dc=0&hold=1&seed=7   → run('bump')
 //   carrier.html?ship=cutter&host=carrier&berth=berth-port&at=helm&near=1&voice=0&crew=0&dc=0&hold=1&seed=7   → run('pilot')
 //   carrier.html?ship=cutter&host=carrier&berth=berth-port&at=helm&near=1&voice=0&crew=0&dc=0&hold=1&seed=7   → run('eva')
+//   carrier.html?ship=raider&host=cutter&docked=1&board=test&near=1&voice=0&crew=0&dc=0&hold=1&seed=7   → run('board')
 //   carrier.html?ship=cutter&at=bridge&career=ship&near=1&voice=0&crew=0&dc=0&hold=1&seed=7   → run('cutter')   (another ship: ships/cutter/)
 //
 // `?near=1` starts a raid the old way, its raider already inside gun range (no approach from far out: weapons/raid.mjs
@@ -140,6 +141,48 @@ const scenarios = {
     out.stopped = { at: local(), speed: r3(c.body.vel.length()) };
     out.home = b.key();
     out.recover = { secs: r3(run_(c, 200, () => b.phase === 'berthed')), phase: b.phase, at: local(), door: r3(c.hostDoors.kOf(b.spec.door)) };
+    return out;
+  },
+  /** A boarding (boarding.mjs, design/COMMAND.md phase 9; the raider's own page, docked to the cutter): the party in
+   *  her airlock, you in the commander. You let go, and the three of them fight it out by themselves for up to four
+   *  minutes, the state logged every 10 s; then, if her crew are all down, you go into a boarder still up, stand at
+   *  her helm and hold E until she is ours, and claim her (1). */
+  async board(c) {
+    for (let i = 0; i < 200 && !c.G.boarding?.ready; i++) await wait(100);
+    const B = c.G.boarding, out = {};
+    if (!B) return { error: 'no boarding on this page' };
+    await wait(3000); // the bodies' clips and the party's people files load at their own pace: let them all land
+    Math.random = mulberry(21); // and start the fight's numbers from here
+    const sum = () => ({ state: B.state, foes: B.foes.filter((d) => d.alive).length, party: B.party.filter((p) => p.alive).map((p) => Math.round(p.hp)) });
+    out.start = { ...sum(), you: B.mine()?.name ?? null, lock: B.lock?.id ?? null };
+    c.G.possession.release();
+    run_(c, 0.2);
+    const log = [];
+    let t = 0;
+    while (t < 240 && B.state === 'fight') {
+      c.tick(1, 1 / 30);
+      t += 1 / 30;
+      if (t >= (log.length + 1) * 10) log.push(sum());
+    }
+    out.t = r3(t);
+    out.log = log;
+    out.after = B.info().foes.map((d) => [d.post, d.alive, d.at]);
+    if (B.state === 'clear') {
+      const e = B.entries().find((x) => !/down/.test(x.job));
+      c.G.possession.into(e, { now: true });
+      run_(c, 0.5);
+      const h = c.L.helm;
+      c.place([...c.C.decks.keys()][0], h.at[0], h.at[1] + 0.8, 0);
+      run_(c, 0.1);
+      c.input.keys.add('KeyE');
+      out.seize = r3(run_(c, 4, () => B.state === 'taken'));
+      c.input.keys.delete('KeyE');
+      B.key('Digit1');
+      run_(c, 0.2);
+      const v = JSON.parse(localStorage.getItem('threadspace.voyage') ?? '{}').prize ?? {};
+      out.taken = { state: B.state, voyage: v.state ?? null, decide: v.decide ?? null, down: v.fight?.down ?? null };
+    }
+    out.end = sum();
     return out;
   },
   /** A space walk from the cutter's airlock (eva.mjs, design/COMMAND.md phase 8; the same page as `berth`): launched
@@ -1257,7 +1300,8 @@ const PAGES = {
   recover: 'ship=cutter&host=carrier&berth=berth-port&at=helm', // flying her home yourself (recovery.mjs)
   bump: 'ship=cutter&host=carrier&berth=berth-port&at=helm', // the cutter against the carrier (collide.mjs `ShipCollisions`)
   pilot: 'ship=cutter&host=carrier&berth=berth-port&at=helm', // the crew's pilot flies a sortie (pilot.mjs)
-  eva: 'ship=cutter&host=carrier&berth=berth-port&at=helm' // a space walk from her airlock, yours and a hand's (eva.mjs)
+  eva: 'ship=cutter&host=carrier&berth=berth-port&at=helm', // a space walk from her airlock, yours and a hand's (eva.mjs)
+  board: 'ship=raider&host=cutter&docked=1&board=test' // a boarding: the party against her crew, then her helm seized (boarding.mjs)
 };
 
 /** Every scenario, each in a fresh page of its own (an iframe), from any page of this site: `{ name: { hash, … } }`.

@@ -51,6 +51,13 @@ export const FIGHT = {
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _q = new THREE.Quaternion();
 const TRACER = new THREE.BoxGeometry(0.03, 0.03, 1);
 const UP = new THREE.Vector3(0, 1, 0);
+/** Seeded dice (mulberry32), one set per body in the fight. */
+const dice = (a) => () => {
+  a = (a + 0x6d2b79f5) | 0;
+  let t = Math.imul(a ^ (a >>> 15), 1 | a);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+};
 
 /** Distance from point `p` to the segment `a`→`b` (all Vector3), and how far along it. */
 function segDist(p, a, b) {
@@ -167,7 +174,9 @@ export class Boarding {
     const want = this.L.stations.filter((s) => s.hostile).length;
     for (let i = 0; i < 100 && (R.crew?.length ?? 0) < want; i++) await new Promise((r) => setTimeout(r, 100));
     const F = this.rec?.fight;
-    this.foes = (R.crew ?? []).filter((m) => m.spec?.hostile).map((m, i) => {
+    // In her stations' order, not the order their bodies loaded in: `i` is each one's place in the fight's record.
+    const order = (m) => { const k = this.L.stations.indexOf(m.spec); return k >= 0 ? k : this.L.stations.findIndex((s) => s.post === m.spec.post && s.at?.[0] === m.spec.at?.[0] && s.at?.[1] === m.spec.at?.[1]); };
+    this.foes = (R.crew ?? []).filter((m) => m.spec?.hostile).sort((a, b) => order(a) - order(b)).map((m, i) => {
       const d = { m, hp: FIGHT.foe.hp, alive: true, aware: false, wake: 0, cool: 0.5 + this.rand(), seen: null, sees: null, i };
       const hits = F?.down?.[i] ?? 0;
       if (hits >= PRIZE.fight.foeHp) this.down(d, true);
@@ -190,9 +199,15 @@ export class Boarding {
       m.partyOf = this;
       m.lean?.add(this.rifleFor(m));
       const hits = F?.hits?.[i] ?? 0;
-      return { m, id: c.id, name: file?.name ?? c.post, post: c.post, dept: c.dept, hp: FIGHT.party.hp * (1 - Math.min(1, hits / PRIZE.fight.partyHp)), alive: true, cool: 1 + this.rand(), i };
+      return { m, id: c.id, name: file?.name ?? c.post, post: c.post, dept: c.dept, hp: FIGHT.party.hp * (1 - Math.min(1, hits / PRIZE.fight.partyHp)), alive: true, cool: 1, i };
     }));
     this.party = ps.filter(Boolean);
+    for (const p of this.party) p.cool = 1 + this.rand(); // in the party's order, not as their files came in
+    // Each body's own dice (crew.mjs, floating.mjs `m.rand`) were dealt as the bodies loaded: deal them again here, in
+    // the fight's order, so the same fight plays the same way.
+    [...this.foes, ...this.party].forEach((d, k) => (d.m.rand = dice(0x51ed ^ (k * 2654435761))));
+    for (const d of this.foes) if (d.alive && d.m.spec?.pose) d.m.stop?.(), d.m.play(d.m.spec.pose, 0); // their rounds of clips again, on those dice
+    for (const d of [...this.foes, ...this.party]) d.m.mixer?.setTime?.(0); // and every clip from its start
     for (const p of this.party) if (p.hp <= 0) this.down(p, true);
     this.crew = this.party.map((p) => p.m); // ticked by main.mjs (crew.mjs `tickCrew`)
     this.ready = true;

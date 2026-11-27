@@ -400,7 +400,7 @@ if (loadVoyage().career?.you) career.you = you;
 // The ship's routine (watch.mjs): the clock and the bells, the watches, the crew at their posts by watch, the watch
 // bill, your bunk and your section's muster. ?crew=0 leaves the crew ashore (the officers still come aboard).
 // A ship with no watches.json has only a clock (`NoRoutine`): her crew are at their posts all the time.
-const routine = W ? new Routine(C, W, { sfx, crew: q.get('crew') !== '0', ship, dc }) : new NoRoutine(C, { crew: q.get('crew') !== '0' });
+const routine = W ? new Routine(C, W, { sfx, crew: q.get('crew') !== '0', ship, dc }) : new NoRoutine(C, { crew: q.get('crew') !== '0' || q.has('board') }); // a prize's crew are the boarding's defenders
 // The airless hangar's crews at work (hangar-crew.mjs): towing, checking the fighters, hauling a hose, drifting between
 // the holds; it takes the routine's hangar posts as they come aboard, so it is made before any of them can.
 const hangarCrew = q.get('crew') !== '0' ? new HangarCrew(C, {

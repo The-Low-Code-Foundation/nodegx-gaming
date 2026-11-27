@@ -747,6 +747,8 @@ export class Missions {
     const rec = loadVoyage().prize, m = this.m;
     if (!rec?.id || !m?.thing(rec.id) || m.s.things[rec.id]?.prize) return;
     const id = rec.id, st = m.s.things[id];
+    const o = this.meshes.get(id);
+    if (o && rec.q) this.G.C.obj.updateMatrixWorld(true), o.quaternion.copy(this.G.C.frame.getWorldQuaternion(_qs)).multiply(new THREE.Quaternion().fromArray(rec.q)); // as the cutter's page left her
     const by = rec.by ? `cutter-${rec.by.split('/')[1]}` : st.board?.by ?? null;
     const T = m.thing(id);
     const fight = rec.fight ?? st.board?.fight ?? new CheapBoarding({ party: 3, foes: T.crew ?? 6, seed: 7 }).s;
