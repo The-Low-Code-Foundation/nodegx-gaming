@@ -21,9 +21,9 @@
     { "after": "rescue", "delay": 45, "do": "raid", "id": "raid-2", "from": "above", "escorts": 3 }
   ],
   "burn": {
-    "to": null,
-    "days": 3,
-    "text": "Past the buoy the charts are blank: the written missions end here. She holds where she is, and raiders come by themselves, as in free roam.",
+    "to": "the-prize",
+    "days": 2,
+    "text": "Through the buoy and on. Two days out, her sensors find a ship adrift and dark, with heat still in her.",
     "recruits": { "come": 2, "from": "the Lantern's crew, who would rather serve than wait for the next hauler", "cost": 120 }
   }
 }

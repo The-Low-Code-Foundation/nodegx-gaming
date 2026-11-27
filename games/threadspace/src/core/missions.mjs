@@ -15,7 +15,9 @@
 //                           (seconds alongside to take it; for 'eva', how long her crew are out for it), `reach` (metres:
 //                           how close is alongside), `survivors` (people in it, who come aboard as recruits),
 //                           `path` [to] and `speed` (m/s: a ship under way to `to` once started), `hull`, `hidden`
-//                           (not there until an event reveals it) }
+//                           (not there until an event reveals it); a `prize` (a ship adrift to board and take, phase 9:
+//                           src/core/prize.mjs) has `ship` (her layout folder, ships/<id>/), `crew` (how many of her
+//                           crew are aboard to fight) and `value` (what scuttling her pays) }
 //   objectives              in order: { id, kind, text, after: [objective ids], optional, reward, and by kind:
 //                             possess                                 go into someone (the person view)
 //                             view: 'cutaway' | 'space' | 'crew'      open the ship view, the space map, the crew panel
@@ -26,7 +28,10 @@
 //                             escort: thing, guard, threat, dps       it gets to the end of its path with hull left;
 //                                                                     foes within `threat` hurt it at `dps`, a third as
 //                                                                     much while one of ours is within `guard` of it
-//                             raid: event                             the raid that event brings is seen off }
+//                             raid: event                             the raid that event brings is seen off
+//                             board: thing, want                      a cutter docks with the prize `thing`, her party
+//                                                                     takes her, and she is claimed or scuttled
+//                                                                     (`want`: 'claim', 'scuttle' or 'either') }
 //   events                  what comes in and when: { at: seconds | after: objective id (and `delay`), do, and by do:
 //                             raid: id, from, escorts                 a raider seen coming from far out (phase 1)
 //                             say: text                               a line on the screen (the CIC, the captain)
@@ -56,9 +61,12 @@ export const KINDS = {
   station: { scan: true },
   hauler: { scan: true, ship: true },
   lifeboat: { take: true, ship: true },
-  beacon: { scan: true }
+  beacon: { scan: true },
+  // A ship adrift with her crew aboard (design/COMMAND.md phase 9): docked with, boarded, taken, then claimed or scuttled.
+  prize: { scan: true, board: true }
 };
-export const OBJECTIVES = ['possess', 'view', 'order', 'scan', 'salvage', 'rescue', 'escort', 'raid'];
+export const OBJECTIVES = ['possess', 'view', 'order', 'scan', 'salvage', 'rescue', 'escort', 'raid', 'board'];
+export const WANTS = ['claim', 'scuttle', 'either'];
 export const DOES = ['raid', 'say', 'reveal', 'start'];
 export const VIEWS = ['cutaway', 'space', 'crew'];
 export const TAKERS = ['any', 'fighter', 'cutter', 'eva'];
@@ -74,8 +82,12 @@ export const EVA_REACH = 70;
 export const EVA_STILL = 2;
 export const EVA_SECS = 90;
 
+import { PRIZE, CheapBoarding } from './prize.mjs';
+
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 const v3 = (a) => ({ x: a[0], y: a[1], z: a[2] });
+/** A thing's own seed (its id), for the dice of a boarding of it. */
+const seedOf = (id) => [...String(id)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) | 0, 7);
 
 /** The missions: { index, byId: Map }. `read(path)` reads a JSON file (fetchJson in the browser). */
 export async function loadMissions(read, dir = MISSIONS) {
@@ -150,7 +162,18 @@ export class Mission {
     if (O.kind === 'scan') return Math.min(1, (s.prog[O.id] ?? 0) / (O.secs ?? 20));
     if (O.kind === 'salvage') return Math.min(1, O.things.filter((id) => s.things[id]?.credited).length / (O.need ?? O.things.length));
     if (O.kind === 'escort') return s.things[O.thing]?.k ?? 0;
+    if (O.kind === 'board') {
+      const b = s.things[O.thing]?.board;
+      return !b ? 0 : b.phase === 'docking' ? 0.25 * Math.min(1, b.dockT / PRIZE.secs) : b.phase === 'fight' ? 0.25 + 0.5 * this.fightK(O.thing) : b.phase === 'taken' ? 0.75 : 0;
+    }
     return null;
+  }
+
+  /** How far a boarding of thing `id` has got: the share of her crew down (0–1). */
+  fightK(id) {
+    const f = this.s.things[id]?.board?.fight;
+    if (!f) return 0;
+    return f.down.filter((h) => h >= PRIZE.fight.foeHp).length / Math.max(1, f.down.length);
   }
 
   textOf(O) {
@@ -160,6 +183,11 @@ export class Mission {
       const st = s.things[O.thing];
       return `${O.text} (hull ${Math.max(0, Math.round(st?.hull ?? 0))}%)`;
     }
+    if (O.kind === 'board') {
+      const b = s.things[O.thing]?.board, st = s.things[O.thing];
+      const how = st?.prize ? st.prize : !b ? 'send a cutter to dock with her' : b.phase === 'docking' ? 'docking' : b.phase === 'fight' ? `boarding: ${this.foesDown(O.thing)} of her crew down` : b.phase === 'taken' ? 'taken: claim her or scuttle her' : 'repelled: dock again';
+      return `${O.text} (${how})`;
+    }
     return O.text;
   }
 
@@ -167,6 +195,43 @@ export class Mission {
   get complete() {
     const s = this.s;
     return (this.M.objectives ?? []).every((O) => O.optional || s.done[O.id] || s.failed[O.id]) && !Object.values(s.raids).some((r) => !r.over);
+  }
+
+  /** How many of prize `id`'s crew are down, "n of m". */
+  foesDown(id) {
+    const f = this.s.things[id]?.board?.fight;
+    return f ? `${f.down.filter((h) => h >= PRIZE.fight.foeHp).length} of ${f.down.length}` : '0';
+  }
+
+  /** The boarding of prize `id`, or null: { by (the cutter docked), phase ('docking' | 'fight' | 'taken' | 'repelled'),
+   *  dockT, fight (CheapBoarding's state), real (the fight is being fought aboard her, on her page: the cheap one waits) }. */
+  boarding(id) {
+    return this.s.things[id]?.board ?? null;
+  }
+
+  /** Prize `id` taken (her helm held) or the party thrown off, as the real fight on her own page ended
+   *  (src/carrier/boarding.mjs, through the voyage): `over` 'taken' or 'repelled', `fight` its state (who is down). */
+  boarded(id, over, fight = null) {
+    const b = this.boarding(id);
+    if (!b || this.s.things[id].prize) return false;
+    if (fight) b.fight = fight;
+    b.real = false;
+    b.phase = over === 'taken' ? 'taken' : 'repelled';
+    if (over === 'repelled') b.dockT = 0;
+    return true;
+  }
+
+  /** Prize `id`, taken, is claimed (her prize crew sent across: the host took them, src/core/prize.mjs `takeCrew`) or
+   *  scuttled (her `value` paid). Either way she is gone from the patch of space as a thing to do. Returns the acts. */
+  decide(id, how) {
+    const st = this.s.things[id], T = this.byThing.get(id), acts = [];
+    if (!st || st.board?.phase !== 'taken' || st.prize) return acts;
+    st.prize = how === 'scuttle' ? 'scuttled' : 'claimed';
+    st.gone = true;
+    st.credited = true;
+    acts.push({ do: st.prize, thing: id, by: st.board.by });
+    if (st.prize === 'scuttled' && T.value) acts.push({ do: 'credit', n: T.value, why: `${T.name} stripped and scuttled` }), (this.s.got += T.value);
+    return acts;
   }
 
   /** What can take thing `T` aboard: kind `k` of craft. A space walk's thing is a cutter's (her crew go out for it). */
@@ -194,7 +259,7 @@ export class Mission {
 
   /** One step of `dt` seconds over `world`:
    *    ours()      our ships: [{ id, kind ('carrier' | 'fighter' | 'cutter'), p, v, out (in space), parked (aboard,
-   *                on her pad or cradle), lost }]
+   *                on her pad or cradle), lost, board (the prize her order is to board, or null) }]
    *    foes()      the enemy: [{ kind ('raider' | 'bandit'), p }]
    *    raidOn      a raid is on (seen coming or in reach)
    *    views       a Set of the views opened ('cutaway', 'space', 'crew')
@@ -263,6 +328,40 @@ export class Mission {
       (s.carry[by.id] ??= []).push(T.id);
       acts.push({ do: 'taken', thing: T.id, by: by.id });
     }
+    // Boarding a prize (design/COMMAND.md phase 9): a cutter ordered to board her, alongside her port and still against
+    // her for `PRIZE.secs`, is docked; her party then fights her crew, cheaply (src/core/prize.mjs `CheapBoarding`),
+    // unless the fight is being fought for real aboard her (`real`: her own page, through the voyage). Taken, she waits
+    // for the host's claim or scuttle (`decide`). Repelled, the party is back aboard and the cutter may dock again.
+    for (const T of M.things ?? []) {
+      if (!KINDS[T.kind]?.board || !this.here(T.id)) continue;
+      const st = s.things[T.id];
+      const b = st.board;
+      if (!b || b.phase === 'docking' || b.phase === 'repelled') {
+        const p = this.posOf(T.id), v = this.velOf(T.id);
+        const u = ours.find((x) => x.out && x.kind === 'cutter' && x.board === T.id && dist(x.p, p) < (T.reach ?? PRIZE.reach) && dist(x.v, v) < PRIZE.still);
+        if (!u) {
+          if (b?.phase === 'docking') b.dockT = Math.max(0, b.dockT - dt);
+          continue;
+        }
+        st.board = { by: u.id, phase: 'docking', dockT: (b?.phase === 'docking' && b.by === u.id ? b.dockT : 0) + dt, fight: b?.fight ?? null, real: false };
+        if (st.board.dockT >= PRIZE.secs) {
+          st.board.phase = 'fight';
+          st.board.fight ??= new CheapBoarding({ party: T.party ?? 3, foes: T.crew ?? 6, seed: seedOf(T.id) }).s;
+          if (b?.phase === 'repelled') st.board.fight.hits = st.board.fight.hits.map(() => 0); // a fresh party: the hurt stay aboard the cutter
+          st.board.fight.over = null;
+          acts.push({ do: 'docked', thing: T.id, by: u.id });
+        }
+        continue;
+      }
+      if (b.phase === 'fight' && !b.real) {
+        const over = new CheapBoarding({ state: b.fight }).step(dt);
+        if (over) {
+          b.phase = over;
+          if (over === 'repelled') b.dockT = 0;
+          acts.push({ do: over === 'taken' ? 'boarded' : 'repelled', thing: T.id, by: b.by });
+        }
+      }
+    }
     // Loads home: a craft back aboard (on her pad or cradle) hands hers over; one lost loses them.
     for (const [id, load] of Object.entries(s.carry)) {
       const u = ours.find((x) => x.id === id);
@@ -303,6 +402,10 @@ export class Mission {
       } else if (O.kind === 'raid') {
         const i = (M.events ?? []).findIndex((E) => E.do === 'raid' && E.id === O.event);
         ok = s.fired[i] != null && !!s.raids[O.event]?.over;
+      } else if (O.kind === 'board') {
+        const how = s.things[O.thing]?.prize, want = O.want ?? 'either';
+        ok = !!how && (want === 'either' || how === `${want === 'claim' ? 'claimed' : 'scuttled'}`);
+        bad = !!how && !ok;
       }
       if (ok) {
         s.done[O.id] = s.t;
@@ -338,6 +441,7 @@ export function checkMission(M, at, ids) {
     if (T.path && (!num3(T.path) || !(T.speed > 0))) out.push(`${w}: path wants [x, y, z] and a speed over 0`);
     if (T.path && K && !K.ship) out.push(`${w}: a ${T.kind} does not move`);
     if (T.kind === 'rocks' && !(T.radius > 0 && T.count > 0)) out.push(`${w}: a field wants radius and count`);
+    if (T.kind === 'prize' && (!/^[a-z0-9-]+$/.test(T.ship ?? '') || !(T.crew > 0))) out.push(`${w}: a prize wants ship (a layout folder's id) and crew (over 0)`);
   }
   for (const [i, E] of (M.events ?? []).entries()) {
     if (E.do === 'raid' && E.id) raids.add(E.id);
@@ -368,6 +472,11 @@ export function checkMission(M, at, ids) {
     if (O.kind === 'escort' && !M.things.find((T) => T.id === O.thing)?.path) out.push(`${w}: "${O.thing}" has no path`);
     if (O.kind === 'escort' && !(M.events ?? []).some((E) => E.do === 'start' && E.thing === O.thing)) out.push(`${w}: no event starts "${O.thing}"`);
     if (O.kind === 'raid' && !raids.has(O.event)) out.push(`${w}: event "${O.event}" is not a raid here`);
+    if (O.kind === 'board') {
+      const T = M.things.find((x) => x.id === O.thing);
+      if (!T || !KINDS[T.kind]?.board) out.push(`${w}: "${O.thing}" is not a ship to board (kind prize)`);
+      if (O.want && !WANTS.includes(O.want)) out.push(`${w}: want "${O.want}" (${WANTS.join(', ')})`);
+    }
     if (O.reward != null && !(O.reward >= 0)) out.push(`${w}: reward ${O.reward}`);
   }
   for (const E of M.events ?? []) if (E.after && !objs.has(E.after)) out.push(`${at}: an event comes after "${E.after}", which is not an objective`);
@@ -416,6 +525,12 @@ export function playThrough(M, { maxT = 3600, dt = 1 } = {}) {
       }
       if (O.kind === 'scan' && m.here(O.thing) && !craft.fighter.out && !m.s.carry[craft.fighter.id]?.length) send(craft.fighter, O.thing), (craft.fighter.target = O.thing), (craft.fighter.scan = O.id);
       if (O.kind === 'escort') Object.assign(carrier, { p: m.posOf(O.thing) });
+      if (O.kind === 'board' && m.here(O.thing)) {
+        // A cutter sent to dock with her and board; taken, she is claimed (or scuttled, if that is what is wanted).
+        const u = craft.cutter;
+        if (!u.out && !m.s.carry[u.id]?.length) send(u, O.thing), (u.target = O.thing), (u.board = O.thing);
+        if (m.boarding(O.thing)?.phase === 'taken') m.decide(O.thing, O.want === 'scuttle' ? 'scuttle' : 'claim');
+      }
     }
     for (const a of m.step(dt, world)) {
       if (a.do === 'raid') raidUntil = m.s.t + 60;

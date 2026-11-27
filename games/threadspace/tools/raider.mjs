@@ -194,11 +194,11 @@ const com = [0, 0, 2];
 
 // ---- as a prize ----
 // What taking her means (src/core/prize.mjs): `crew`, the prize crew a claim sends across from the carrier's departments
-// to fly her home (by department: a pilot from flight, hands from the ship's company, an engineer); `salvage`, the
+// to fly her home (by the crew sim's departments: a pilot, an engineer and two marines); `salvage`, the
 // resources scuttling her pays (what her crew can strip from her in the time before the charges go).
 const prize = {
   about: 'Taking her (src/core/prize.mjs): `crew` is the prize crew a claim sends across from the carrier\'s departments to fly her home, by department; `salvage` the resources scuttling her pays; `seize` the room whose helm is held (E, 2 s) to take her once her crew are down.',
-  crew: { flight: 1, engineering: 1, crew: 2 }, salvage: 900, seize: 'flight-deck',
+  crew: { flight: 1, engineering: 1, marines: 2 }, salvage: 900, seize: 'flight-deck',
 };
 
 const L = {
@@ -272,7 +272,10 @@ if (!inHull(dock.skin * 0.98, dock.at[1], dock.at[2], 0) || inHull(dock.skin * 1
 for (const m of mounts) if (m.kind === 'turret' && !(m.up[0] === 0 && m.up[2] === 0 && Math.abs(m.up[1]) === 1)) problems.push(`${m.id}: a turret must stand on top or underneath`);
 for (const m of mounts.filter((m) => m.at)) if (!inHull(m.at[0] * 0.97, m.at[1] * 0.97, m.at[2], -0.3) || inHull(m.at[0] * 1.12, m.at[1] * 1.12, m.at[2], 0)) problems.push(`mount ${m.id} is not on the hull's skin`);
 for (const c of thrusters.rcs) if (!inHull(c.at[0] * 0.97, c.at[1] * 0.97, c.at[2], -0.3)) problems.push(`manoeuvring cluster at ${c.at} is off the hull`);
-for (const k of Object.keys(prize.crew)) if (!['command', 'flight', 'engineering', 'crew'].includes(k)) problems.push(`prize.crew: "${k}" is not a department`);
+{
+  const depts = Object.keys(JSON.parse(readFileSync(here('content/crew/index.json'))).departments);
+  for (const k of Object.keys(prize.crew)) if (!depts.includes(k)) problems.push(`prize.crew: "${k}" is not one of the crew sim's departments (${depts.join(', ')})`);
+}
 
 const Iy = (MASS * (9 ** 2 + (Z1 - Z0) ** 2)) / 12;
 const arms = thrusters.rcs.flatMap((c) => [Math.abs(c.at[2] - com[2]), Math.abs(c.at[0])]);

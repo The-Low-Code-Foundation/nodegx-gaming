@@ -5,7 +5,7 @@
     "costs": "What resources buy between missions and during them (src/carrier/missions.mjs): `repair` per second of a repair job's work (carrier-repair.mjs: a drone's or a damage control party's), at least `repairMin` a job; `ammo` per round of each magazine refilled at the burn; `fighter` and `cutter` to replace one lost; a recruit's cost is each burn's own (`burn.recruits.cost`).",
     "draft": "WORKING DRAFT: the names, words and numbers are placeholders for the story pass, like the career's and the crew's. Nobody and nowhere real."
   },
-  "order": ["first-light", "the-breakers", "the-lantern"],
+  "order": ["first-light", "the-breakers", "the-lantern", "the-prize"],
   "costs": {
     "repair": 0.5,
     "repairMin": 10,

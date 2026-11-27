@@ -717,6 +717,16 @@ export async function check({ root = ROOT, ship = 'carrier' } = {}) {
         const bad = checkMission(M, at, ids);
         problems.push(...bad);
         if (bad.length) continue;
+        // A prize (design/COMMAND.md phase 9) is a ship folder with a docking port and a `prize` entry.
+        for (const T of M.things ?? []) if (T.kind === 'prize') {
+          const dir = `ships/${T.ship}`;
+          if (!existsSync(path(`${dir}/index.json`))) problems.push(`${at}: ${T.id}'s ship "${T.ship}" has no folder (${dir}/)`);
+          else {
+            const Lp = await loadLayout(path(dir), read);
+            if (!Lp.dock || !Lp.prize) problems.push(`${at}: ${dir} wants a dock and a prize entry to be boarded`);
+            if (Lp.stations && (Lp.stations.filter((x) => x.hostile).length < T.crew)) problems.push(`${at}: ${T.id} has crew ${T.crew}, but ${dir} has only ${Lp.stations.filter((x) => x.hostile).length} hostile stations`);
+          }
+        }
         for (const T of M.things ?? []) if (!T.dock && Math.hypot(...T.at) < 1500) problems.push(`${at}: ${T.id} is ${Math.round(Math.hypot(...T.at))} m from the carrier (1.5 km at least: she arrives there)`);
         if (i === 0 && (M.events ?? []).some((E) => E.do === 'raid')) problems.push(`${at}: the opening brings a raid (the first mission is the gentle one)`);
         const P = playThrough(M);

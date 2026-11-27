@@ -1,0 +1,24 @@
+{
+  "id": "the-prize",
+  "name": "The Quiet One",
+  "place": "Past the jump buoy",
+  "brief": "Past the buoy a raider is drifting, dark. Something has shot her drive out and left her: her reactor still runs, her guns are trained in, and her crew are still aboard, six of them by her heat. A ship like that is worth more taken than burned. Survey her, put a cutter alongside her port, and send the cutter's crew across to take her. Then claim her (a prize crew from the carrier's own departments takes her home) or strip her and scuttle her. Whoever shot her up may come back for her.",
+  "things": [
+    { "id": "raider", "kind": "prize", "name": "The Quiet One", "ship": "raider", "crew": 6, "value": 900, "at": [4800, -250, -7200], "spin": 0.6 }
+  ],
+  "objectives": [
+    { "id": "survey", "kind": "scan", "thing": "raider", "reach": 3000, "secs": 20, "reward": 150, "text": "Survey the raider: who is aboard? Twenty seconds within 3 km." },
+    { "id": "take", "kind": "board", "thing": "raider", "after": ["survey"], "want": "either", "reward": 400, "text": "Take her: a cutter docked with her port, her crew fought aboard her, then claim her or scuttle her." },
+    { "id": "raid", "kind": "raid", "event": "raid-1", "after": ["take"], "reward": 300, "text": "See off whoever shot her up." }
+  ],
+  "events": [
+    { "after": "survey", "do": "say", "text": "CIC: six aboard her, by their heat, two on her flight deck. Her port lock is whole. Pick a cutter, then right-click her: the cutter docks with her and her crew go across." },
+    { "after": "take", "delay": 60, "do": "raid", "id": "raid-1", "from": "port", "escorts": 2 }
+  ],
+  "burn": {
+    "to": null,
+    "days": 3,
+    "text": "Past the Quiet One's patch the charts are blank: the written missions end here. She holds where she is, and raiders come by themselves, as in free roam.",
+    "recruits": { "come": 1, "from": "the raider's crew, the one of them who asks to sign on", "cost": 60 }
+  }
+}

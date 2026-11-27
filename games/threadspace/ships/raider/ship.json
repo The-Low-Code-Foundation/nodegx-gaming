@@ -154,7 +154,7 @@
   "crew": {
    "flight": 1,
    "engineering": 1,
-   "crew": 2
+   "marines": 2
   },
   "salvage": 900,
   "seize": "flight-deck"
