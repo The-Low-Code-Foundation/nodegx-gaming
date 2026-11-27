@@ -171,7 +171,7 @@ export class SpaceWalk {
    *  `possession`, `roster`, `orders`. `ctx`: `world` (the group outside the ship), `key` (her berth's voyage key, or
    *  null), `say(text, secs)`. */
   constructor(G, { world, host = null, key = null, say = () => {} }) {
-    Object.assign(this, { G, world, host, key, say });
+    Object.assign(this, { G, world, host, vkey: key, say });
     const { C, L } = G;
     this.C = C;
     this.dk = L.dock;
@@ -205,7 +205,7 @@ export class SpaceWalk {
     this.lanyard.visible = false;
     world.add(this.lanyard);
     // What the crossing handed over (fleet.mjs `crossTo`): the mission's small things near her.
-    const rec = this.key && loadVoyage().eva?.[this.key];
+    const rec = this.vkey && loadVoyage().eva?.[this.vkey];
     for (const t of rec?.things ?? []) if (!(rec.hold ?? []).includes(t.id)) this.addLoot(t);
   }
 
@@ -470,7 +470,9 @@ export class SpaceWalk {
 
   /** Whether hand `c` (or roster entry `e`) is the one outside. */
   isOut(c) {
-    return !!this.w && !!c && (this.w.c === c || this.w.c?.id === c.id || this.w.e?.key === c.key);
+    const w = this.w;
+    if (!w || !c) return false;
+    return (!!w.c && (w.c === c || w.c.id === c.id)) || (!!w.e?.key && w.e.key === c.key);
   }
 
   /** Into the one outside: their walk is yours from where they are. */
@@ -828,10 +830,10 @@ export class SpaceWalk {
     l.taken = false;
     l.stowed = true;
     this.world.remove(l.obj);
-    if (this.key) {
+    if (this.vkey) {
       const v = loadVoyage();
       v.eva ??= {};
-      const rec = (v.eva[this.key] ??= { things: [], hold: [] });
+      const rec = (v.eva[this.vkey] ??= { things: [], hold: [] });
       (rec.hold ??= []).includes(l.id) || rec.hold.push(l.id);
       saveVoyage(v);
     }

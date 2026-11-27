@@ -39,7 +39,7 @@
 // keeps the mission's raids from coming (their objectives pass once their time has gone by).
 
 import * as THREE from 'three';
-import { Mission, KINDS, freshState } from '../core/missions.mjs';
+import { Mission, KINDS, freshState, EVA_SECS } from '../core/missions.mjs';
 import { loadVoyage, saveVoyage } from '../core/voyage.mjs';
 import { lootMesh } from './eva.mjs';
 import { station, derelict, asteroidField } from '../scenery.mjs';
@@ -436,7 +436,8 @@ export class Missions {
     if (st?.gone && !st.credited) return 'aboard: bring her home';
     if (O?.kind === 'scan') return `survey: ${Math.round(m.progress(O) * 100)}%`;
     if (O?.kind === 'escort') return `escort · hull ${Math.round(st.hull)}%`;
-    if (m.wanted(id)) return `${T.take === 'eva' ? 'a cutter, her crew to walk out for it' : T.take === 'cutter' ? 'a cutter' : T.take === 'fighter' ? 'a fighter' : 'a fighter or a cutter'} to take it${m.s.work[id] ? ` · ${Math.round((m.s.work[id] / (T.secs ?? 15)) * 100)}%` : ''}`;
+    if (m.wanted(id) && T.take === 'eva') return `a space walk from a cutter${m.s.work[id] ? ` · ${Math.round((m.s.work[id] / (T.secs ?? EVA_SECS)) * 100)}%` : ''}`;
+    if (m.wanted(id)) return `${T.take === 'cutter' ? 'a cutter' : T.take === 'fighter' ? 'a fighter' : 'a fighter or a cutter'} to take it${m.s.work[id] ? ` · ${Math.round((m.s.work[id] / (T.secs ?? 15)) * 100)}%` : ''}`;
     return '';
   }
 
