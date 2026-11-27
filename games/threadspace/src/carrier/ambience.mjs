@@ -152,11 +152,12 @@ export class Ambience {
     this.out = C.createGain();
     this.out.gain.value = 0;
     this.out.connect(this.sfx.out);
-    const noise = () => {
+    // `at` where in the loop it starts; a new layer passes its own dice's (`D`), so the page's seeded draws stay as they were.
+    const noise = (at = null) => {
       const s = C.createBufferSource();
       s.buffer = this.sfx.noise;
       s.loop = true;
-      s.start(0, Math.random());
+      s.start(0, at ?? Math.random());
       return s;
     };
     const filt = (type, f, q = 0.7) => {
@@ -284,7 +285,7 @@ export class Ambience {
     noise().connect(this.breathF).connect(filt('highpass', 300)).connect(this.breath).connect(this.out);
     // Outside on a space walk (eva.mjs): the puffer's valve, a hiss in the helmet, while it pushes.
     this.puff = gain();
-    noise().connect(filt('highpass', 2200)).connect(filt('lowpass', 6500)).connect(this.puff).connect(this.out);
+    noise(D()).connect(filt('highpass', 2200)).connect(filt('lowpass', 6500)).connect(this.puff).connect(this.out);
     this.cycle = Math.random() * 4;
     this.stride = 0;
     this.loadVoices();

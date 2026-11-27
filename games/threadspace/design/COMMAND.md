@@ -482,12 +482,107 @@ long burn runs the ship's clock forward with the crew living through it. The fir
 - *More missions*: a mission is one file (CLAUDE.md, "How to add a mission"); the burn's `to` chains them. A random
   patch of space (a seed) for after the written ones.
 
-### 8. Space walks from the cutter (after 7) [9]
+### 8. Space walks from the cutter (after 7) [9] **Done, 27 November 2026 (first cut)**
 
 Out of the cutter's airlock in a heavy suit on a lanyard (`weightless.mjs` `tether()` is already the hangar's) with
 the puffer, to grab salvage the ship can't take aboard: crates, a data core, a body, a sensor. Stowed in her hold and
 counted in the mission's resources. The first game's `controllers/eva.mjs` is the starting point. Not from the
 fighter.
+
+**What was built** (`src/carrier/eva.mjs`, `G.eva`, `__carrier.eva`; the seat `eva`):
+
+- **The lock**: her docking port's (the layout's `dock`). On her cradle E there is still "Go aboard the carrier"; out in
+  space it is "Suit up and go out on the lanyard". The lock cycles (the `airlock` call, a hiss; yours is the fade, a
+  hand's six seconds) and you are outside her door in the heavy suit (`vac`), clipped to a reel by the door, a hand on
+  the door's rail. E at the door from outside goes back in (what you carry is stowed on the way). The bottle tops up
+  from her line while you are at the lock (a cyan ring by the reel).
+- **The lanyard** pays out from the reel to its set length (50 m; `[` `]` set 15 to 80 m in 5 m steps), and takes up
+  its own slack, so it is always drawn taut, orange, from your chest to the reel. At its length it stops you (what you
+  had outward is taken off, with a 10% spring back; it never hurts, as the hangar's wire). Space, with no rail in
+  reach, runs the reel's motor: it hauls you in toward the lock at up to 1.5 m/s, slowing at the door.
+- **The puffer** is the suit's (`walker.floater.gas`, the same bottle and the same 12 m/s of Δv as inside): W S A D R F
+  puff along your look's axes (0.45 m/s², Shift 0.9), X brakes you against her. The mouse and the arrows turn you (her
+  frame), Z C roll. Carrying something, every push does less: its mass against your 160 kg in the suit (`LOOT`: a data
+  core 25 kg, a sensor pod 60, a body 140, a crate 220).
+- **Her skin**: rails stood 12 cm off her real hull (found by probing it from the door, collide.mjs `Solids`: 26 on
+  the cutter), the hangar's yellow: uprights either side of the door, a bar over it, a foot bar under it, and two runs
+  along her flank fore and aft in 1.3 m lengths. Space takes the one in reach (or one you look at up to 2.6 m off); A D
+  pull you along it hand over hand, onto the next at its end; W pushes off where you look (held for harder, up to
+  1.8 m/s; never into her); Space lets go. Her hull is solid (the nearest point of her meshes, by their BVH): you meet
+  it, slide along it, and a knock over 2.2 m/s hurts (the Floater's `hurt` and red flash, not `injure()`, which would
+  call a bulkhead and a rescue party).
+- **What is out there**: small things adrift (`lootMesh`: a data core's armoured case with its cyan strip, a sensor pod
+  with its dish and a blinking lamp, a body in a white suit with a gold visor, a strapped crate), each with a ring that
+  keeps its size on the screen. E within reach takes hold of it, it comes with you in front, G lets it go, E by the door
+  stows it in her hold. `scatter()` puts a test set round her (the console and the scripted check).
+- **Seen and heard out there**: first person, or V for a view from behind (your suit, the line); her hull, her rails,
+  the stars and the carrier off her beam. In the helmet the suit's fans and your breathing (no boots), the puffer's
+  valve hissing while it pushes, her machinery only through a hand on a rail or your body on her hull (ambience.mjs
+  `outside`), and the airlock call. The HUD's line: what you are doing, the lanyard paid out of its length, the puffer,
+  the distance to the lock, what you carry. The card `#c-eva`: the puffer and lanyard bars, what you carry, the four
+  nearest things (and which are past the line), what is in her hold.
+- **A hand instead of you** (crew-orders.mjs, **9** on the orders card): the engineer (or whoever is on repairs or
+  standing by) suits up and goes out, takes the nearest thing the line reaches, brings it to the lock, stows it, and
+  comes in when there is nothing more in reach (`brain`: pick, go, take, back, stow, home; over her back when a thing
+  is on her far side). 9 again calls them in. Their body leaves their post (hidden, `m.outside`, which `tickCrew`
+  skips) and goes back to it when they are in; their suit is drawn out there. The crew's line says what they are doing
+  ("outside, going for the sensor pod").
+- **Possession** (phase 3): the roster's seat for a hand outside is `eva`; going into them puts you in their suit where
+  they are, with their walk yours; letting go there hands it back to them (they finish it by themselves) and the view
+  goes to the ship view. If you are in a hand when you go out, you go out as them.
+- **Counted in the mission** (phase 7), two ways. On the map: a thing whose `take` is `"eva"` wants a cutter (a fighter
+  is refused: "it is a space walk"); she holds 30 m off it for its `secs` (90 by default) and still within 70 m and
+  2 m/s of it, and then has it (her crew walked out for it, cheaply); her small things do not count against her hold
+  of three. Across to her (the crossing): fleet.mjs `crossTo` hands her page every such thing within 400 m of her
+  (`voyage.eva["<host>/<berth>"].things`, against the host), where they are adrift for a walk; what is stowed is noted
+  in `voyage.eva[…].hold`, and the carrier's page puts it in her load at its next load (missions.mjs `fromHolds`,
+  core/missions.mjs `walked`), credited when she is on her cradle, as any salvage.
+- **The Breakers** gets four such things round the Meridian (her data core, 300; her navigator's body; a sensor pod
+  off her mast, 200; loose cargo, 150) and two objectives: *Her data core* (200, a space walk) and, optional, *Bring
+  her navigator home* (100).
+- **The scripted check `eva`** (tools/carrier-check.mjs, the berth's page): launch and stop, out through the lock, the
+  test set scattered, W off the door's rail toward the data core, X, E, Space home, E stows, E in; the engineer sent by
+  O 9 brings in the other three by herself; a 15 m line holding a 3 m/s push.
+
+**What was decided, and why** (no one to ask overnight; the sensible default each time):
+
+- *Her docking port is her airlock*: the cutter has one lock, and it is the way in and out of her whether a ship or
+  space is on the other side. On the cradle it goes aboard the carrier, out in space it is a walk.
+- *Only out of a berth, on a host's page*: the walk needs her berth's voyage key to keep her hold for the carrier
+  (`?ship=cutter` on her own has no walk). Not while she is burning (over 0.3 m/s²), not on the cradle, one person
+  outside at a time.
+- *The lanyard is always taut*, drawn straight from your chest to the reel, the reel taking up slack: no catenary or
+  snagging on her structure to model, and it reads at a glance how far out you are. Its pull at the end never hurts.
+- *The suit's bottle is the one you carry inside* (Δv, `HOLD.gas`), refilled at the lock: the limit on a walk is gas
+  and line, not air. The first game's 180 s of O2 is not kept: a heavy suit holds hours.
+- *Moving is weightless.mjs's way taken outside*: rails, hand over hand, push off, Space to take hold; the puffer is on
+  from the start (outside it is how you move, not a stranded measure), and its numbers are a little under the first
+  game's jetpack's so a walk stays slow.
+- *State in the world frame, the look in hers*: whatever she does under you is felt (held to a rail you go with her;
+  adrift, the line catches you). Her velocity at a point (`pointVel`) is her matrix's move over the last step (between
+  frames, the step before: the HUD said "drifting 21 m/s" against a ship under way until that was fixed).
+- *Nobody manoeuvres with someone on the line*: while anyone is outside or the lock is cycling, the hand on the helm
+  holds her (`want()` gives `hold`), the helm orders but hold and as-needed are refused, and L at the helm is refused.
+- *A knock on her hull hurts but never blacks you out into a rescue*: the injury is the Floater's own (it heals as
+  inside); the rescue party's path assumes you are in a room.
+- *Your arms are not drawn outside*: arms.mjs draws them only walking; the figure behind you (V) is the crew's vac suit
+  in a float clip.
+- *Nothing runs until someone goes out*, and the walk draws no random numbers (each thing's tumble is seeded by its id),
+  so the other scripted checks are unchanged (see CLAUDE.md's baselines).
+- *Crossing to her while she is still closing on a thing*: her page does not fly the map's salvage order; she keeps the
+  velocity she had (in a test, 21 m/s and 76 to 114 m from the things), and you bring her alongside at the helm (or
+  tell her helm to hold, O 6) before you go out.
+
+**What is left**:
+
+- *Things are not solid*: you pass through them, and they drift through her hull.
+- *Your hands on the rails*: no arms outside, and the suit figure is not posed on a rail or round what it carries.
+- *A walk across a page load*: nothing of a walk in progress is kept (a reload has everyone in; what was stowed stays
+  stowed, what was carried is adrift where the crossing put it).
+- *Her page and the map's orders*: after a crossing she does not hold station on the thing; a helm order to do so
+  ("alongside it") would be the next step. The cheap walk carries no risk (a raid during a walk, a line parted).
+- *Recorded voices* for the walk's lines; a suit radio's sound for a hand outside.
+- *No lanyard*: a free walk with the puffer only, a second reel, a walk from the carrier's hangar airlock.
 
 ### 9. Boarding and prizes (after 4 and 8) [10]
 
