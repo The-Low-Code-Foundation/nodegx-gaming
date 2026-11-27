@@ -73,7 +73,7 @@ export class Roster {
     } else {
       for (const m of R?.crew ?? []) {
         const s = m.spec;
-        if (!s) continue;
+        if (!s || s.hostile) continue; // a prize's crew are not ours (boarding.mjs)
         const k = G.L.stations.indexOf(s);
         const name = s.person ? (this.people.get(s.person)?.name ?? G.orders?.crew.find((c) => c.id === s.person)?.who ?? null) : null;
         add({ key: s.person ? `officer:${s.person}` : `post:${k}`, m, name, dept: s.dept ?? 'crew', job: s.post ?? 'Hand', room: s.room, seg: s.seg, person: s.person ?? null, seat: s.person ? this.crewSeat(s.person) : this.postSeat(s), watch: 'Stands her watch all the time' });
@@ -96,6 +96,8 @@ export class Roster {
       if (m.passKey == null) continue;
       add({ key: `passer:${m.passKey}`, m, name: null, dept: m.dept ?? 'crew', job: 'Hand, on an errand', room: m.room?.id, seg: null, person: null, seat: null, watch: 'Day work' });
     }
+    // A boarding party across in a prize (boarding.mjs): the cutter's crew, as aboard her.
+    for (const e of G.boarding?.entries() ?? []) add(e);
     // The fighter pilots of her flights (fleet.mjs, the space map): no body drawn, a fighter to go into.
     for (const e of G.fleet?.pilots() ?? []) add(e);
     // Aboard another ship: the player's career's officers who stand on her.

@@ -68,6 +68,8 @@ import { Berths, berthKey } from './berths.mjs';
 import { Upkeep } from './upkeep.mjs';
 import { setShip, goAboard, arrived, loadVoyage, setPrize } from '../core/voyage.mjs';
 import { Docking } from './docking.mjs';
+import { Boarding } from './boarding.mjs';
+import { dockPose } from '../core/prize.mjs';
 import { loadTrades, youOf, applyTrade, leadingHands } from '../core/trade.mjs';
 import { Things } from '../core/things.mjs';
 import { WhoYouAre } from './you.mjs';
@@ -227,7 +229,7 @@ const G = {
 const hooks = {
   ladder: (l, end) => walk.ladder(l, end),
   // The career keeps the helm and the fighters shut until you have earned them (career.mjs).
-  helm: () => (career.allows('helm') ? setMode('helm') : career.refuse('helm')),
+  helm: () => (G.boarding?.helmRefused() ? null : career.allows('helm') ? setMode('helm') : career.refuse('helm')),
   bay: () => doors.setBay(doors.want ? 0 : 1),
   fighter: (i) => (career.allows('fighters') ? fadeThen(() => fighterSeat.board(i)) : career.refuse('fighters')),
   // Suit bottles go into your suit, not your hands (integrity.mjs `don`); the rest are kits you carry to a job (damage.mjs).
@@ -284,7 +286,7 @@ const cockpit = fighter && new Cockpit(document.getElementById('c-fhud'));
 const voices = new Voices({ on: q.get('voice') !== '0' });
 const seed = +q.get('seed') || undefined; // ?seed=N: repeatable runs (carrier.html, tools/carrier-check.mjs)
 const dc = new DamageControl(C, { sfx, auto: false, seed });
-const autoRaids = q.get('dc') !== '0';
+const autoRaids = q.get('dc') !== '0' && !q.has('board'); // no raids while a boarding is fought aboard her (boarding.mjs)
 const ship = new Integrity(C, {
   dc, sfx, thrusters: thrusterList, auto: autoRaids, seed,
   hooks: {
@@ -559,6 +561,7 @@ input.onAction = (code) => {
   if (code === 'Period' || code === 'Comma' || code === 'KeyY') return contacts.key(code); // time compression, general quarters
   if (mode === 'space') return;
   if (mode === 'cutaway') return cutSeat.key(code);
+  if (G.boarding?.key(code)) return; // a prize taken: 1 claim, 2 scuttle (boarding.mjs)
   if (orders?.key(code, mode)) return; // a small ship's crew: O, and with the card up its keys (crew-orders.mjs)
   if (rack?.open) return; // your locker is open: its card has the keys (rack.mjs)
   if (routine.billOpen) {
@@ -714,6 +717,7 @@ function tick(dt, draw = true, real = dt) {
   collide?.frame(dt); // the fighter against the ship: after everything has moved, before her guns fire
   bump?.tick(dt);
   bump?.frame(dt); // the ship you fly against her host (not while her berth carries her)
+  G.boarding?.frame(dt, mode === 'walk' && !fading ? f : IDLE, mode); // a boarding fought aboard her (boarding.mjs)
   G.eva?.frame(dt, mode === 'eva' ? f : IDLE, mode); // a space walk from her airlock: the lock, the line, the one outside (eva.mjs)
   if (fighter) guns.fly(fighter, mode === 'fighter' && !fading && f.trigger); // her cannon: the mouse button, out in space
   guns.frame(dt, mode === 'gun' ? f : IDLE, mode, camera);
@@ -761,6 +765,7 @@ function tick(dt, draw = true, real = dt) {
   tickCrew(crew, dt, drawnDeck);
   if (hands) tickCrew(hands.crew, dt, drawnDeck);
   if (life) tickCrew(life.crew, dt, drawnDeck);
+  if (G.boarding?.crew) tickCrew(G.boarding.crew, dt, drawnDeck); // the boarding party (boarding.mjs)
   if (repairs) tickCrew(repairs.crew, dt, drawnDeck);
   if (hullRepair) tickCrew(hullRepair.crew, dt, drawnDeck);
   if (traffic) tickCrew(traffic.crew, dt, drawnDeck);
@@ -1054,6 +1059,7 @@ function carriedRads(phase, now = false) {
 // outside only: her hull and outside fittings, her drums as seen through the sleeve's ends (turning), her decks,
 // machinery and cutaway overlay hidden. Her point defence guns are not there: those are made by `Weapons`, not the build.
 const HOST_ID = idOf(q.get('host'));
+const DOCKED = !!HOST_ID && q.get('docked') === '1' && !q.has('berth'); // a prize's page: the cutter docked to her
 if (HOST_ID) {
   const HL = await loadLayout(`ships/${HOST_ID}`, fetchJson);
   const H = (host = buildCarrier(HL));
@@ -1065,6 +1071,12 @@ if (HOST_ID) {
   C.obj.updateMatrixWorld(true);
   H.obj.position.copy(C.obj.localToWorld(new THREE.Vector3(-400, 0, 0)));
   H.obj.quaternion.copy(C.obj.quaternion);
+  // `?docked=1` on a prize's page (boarding.mjs): the host is the cutter, docked to her port (prize.mjs `dockPose`).
+  if (DOCKED) {
+    const pose = dockPose(HL, L), qy = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), pose.yaw);
+    H.obj.position.copy(C.frame.localToWorld(new THREE.Vector3(...HL.com).applyQuaternion(qy).add(new THREE.Vector3(...pose.p))));
+    H.obj.quaternion.copy(C.obj.quaternion).multiply(qy);
+  }
   world.add(H.obj);
   window.__carrier.host = H;
   hostBeacons = window.__carrier.hostBeacons = new Beacons(H, { sun: view.sun }); // her lamps and her glint, seen from out here
@@ -1132,7 +1144,7 @@ if (HOST_ID) {
   // finishes her: a white-out, the voyage notes her back on her cradle being rebuilt, and you come round in the host's
   // sick bay (`?at=sickbay`, above).
   const hostName = HL.name?.toLowerCase().includes('carrier') ? 'the carrier' : HL.name ?? 'the ship';
-  bump = new ShipCollisions({
+  if (!DOCKED) bump = new ShipCollisions({
     C, body, host: H, hostDoors, berth, ship, guns, plant, feel, hostName,
     say: (t, secs) => helmSight.say(t, secs),
     onWreck: (hit) => {
@@ -1191,6 +1203,17 @@ if (berth && L.dock && !HAS.fighters) {
     });
     if (q.get('dock') === '1' && orders) orders.helmOrder = 'dock'; // the map's board order: her helm docks her
   }
+}
+
+// The boarding fight (design/COMMAND.md phase 9, boarding.mjs): on a prize's page (`?board=<thing>`, the cutter
+// docked to her), her crew against the cutter's.
+if (q.has('board') && DOCKED && L.prize && L.dock) {
+  G.command = true;
+  startEl.hidden = true;
+  G.boarding = window.__carrier.boarding = new Boarding(G, {
+    C, L, H: host, hostId: HOST_ID, scene: view.scene, camera, rec: loadVoyage().prize, home: q.get('home') ?? 'carrier', from: q.get('from') ?? null,
+    say: (t, secs = 4) => routine.note(t, secs)
+  });
 }
 
 /** Into someone aboard another ship (possess.mjs): her page through the crossing, the airlock's card up (voyage.mjs
