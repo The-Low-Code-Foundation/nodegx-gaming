@@ -282,6 +282,9 @@ export class Ambience {
     this.breath = gain();
     this.breathF = filt('bandpass', 1100, 0.9);
     noise().connect(this.breathF).connect(filt('highpass', 300)).connect(this.breath).connect(this.out);
+    // Outside on a space walk (eva.mjs): the puffer's valve, a hiss in the helmet, while it pushes.
+    this.puff = gain();
+    noise().connect(filt('highpass', 2200)).connect(filt('lowpass', 6500)).connect(this.puff).connect(this.out);
     this.cycle = Math.random() * 4;
     this.stride = 0;
     this.loadVoices();
@@ -316,10 +319,11 @@ export class Ambience {
    *  helmet closed, `moved` metres walked this frame, `engine` drive.mjs's `Drive` (its turbopumps, and how hard it
    *  burns), `ship` integrity.mjs (general quarters and the systems, for the consoles' tone), `host` the ship carrying
    *  you, while you are in a berth: `{ phase, door, push, work, fuel, rearm }` (main.mjs, from berth.mjs and upkeep.mjs). */
-  frame(dt, { room, air = 1, power = true, drive = 0, inside = true, suit = false, moved = 0, engine = null, ship = null, host = null }) {
+  frame(dt, { room, air = 1, power = true, drive = 0, inside = true, suit = false, moved = 0, engine = null, ship = null, host = null, outside = null }) {
     if (!this.on) return;
     const C = this.C, t = C.currentTime;
     this.suitFrame(dt, suit && inside, moved);
+    this.puff?.gain.setTargetAtTime(outside?.puff ? 0.035 : 0, t, 0.05);
     const p = (room && (ROOMS[room.id] ?? PROFILE[lookKey(room)])) ?? PROFILE.corridor;
     const sz = (this.size = (engine?.body?.mass ?? Infinity) > BIG ? SIZE.big : SIZE.small);
     const k = inside ? Math.max(0, Math.min(1, air)) ** 1.5 : 0;
@@ -339,7 +343,9 @@ export class Ambience {
     if (R() < dt * 0.6) this.buzzK = 0.4 + R() * 0.9; // the buzz comes and goes as loads switch
     set(this.buzz, p.hum * MIX.buzz * this.buzzK * k * on, 1.2);
     // The machinery and the rumble come through the deck, so a little of them is left even in vacuum.
-    const deck = (0.25 + 0.75 * k) * (inside ? 1 : 0);
+    // Outside (a space walk, eva.mjs) there is no deck under you: her machinery comes only through your gloves on a rail
+    // or your body against her hull (`outside.touch`), a quarter of it.
+    const deck = outside ? (outside.touch ? 0.25 : 0) : (0.25 + 0.75 * k) * (inside ? 1 : 0);
     set(this.mach, p.mach * sz.mach * (MIX.mach * (power ? 1 : 0.4) + MIX.machDrive * burn) * deck);
     // The chord wanders a little over the minutes, so its beating is never one loop.
     if ((this.driftT -= dt) <= 0) {

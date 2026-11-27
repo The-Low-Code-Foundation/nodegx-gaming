@@ -15,13 +15,18 @@
 //             is silent unless you are in it.
 //   - repair: the hand mends what a hit wrecked, most urgent first (mend.mjs), and works damage control jobs.
 //
-// O shows the orders card (it stays up until O again): 1, 2, 3 change a hand's job, 4 to 8 the helm's order. The
+//   - eva:    out on a space walk (eva.mjs, design/COMMAND.md phase 8): 9 sends a hand on repairs or standing by (the
+//             engineer first) out through her airlock on the lanyard, to bring in what is adrift near her; 9 again calls
+//             them in. While anyone is outside, or the lock is cycling, the hand on the helm only holds her: nobody
+//             manoeuvres with someone on the line.
+//
+// O shows the orders card (it stays up until O again): 1, 2, 3 change a hand's job, 4 to 8 the helm's order, 9 a walk. The
 // crew's line (`#c-crew`) shows what each is doing. `G.orders`, `__carrier.orders`.
 
 import { fetchJson } from '../core/ship.mjs';
 
 const JOBS = ['helm', 'gun', 'repair', 'standby'];
-const JOB_WORD = { helm: 'Helm', gun: 'Gun', repair: 'Repairs', standby: 'Standing by' };
+const JOB_WORD = { helm: 'Helm', gun: 'Gun', repair: 'Repairs', standby: 'Standing by', eva: 'Space walk' };
 export const HELM_ORDERS = [
   { id: 'fight', key: 'Digit4', word: 'Fight', say: 'bring the contact onto the guns, hold her steady' },
   { id: 'evade', key: 'Digit5', word: 'Evade', say: 'guns on the contact, and jink so its rounds miss' },
@@ -61,6 +66,7 @@ export class CrewOrders {
 
   /** Gives hand `c` the next job; a job only one may have (helm, gun) swaps with whoever had it. */
   cycle(c) {
+    if (c.job === 'eva') return this.tell(`${c.who} is out on the lanyard: 9 calls them in first.`);
     const next = JOBS[(JOBS.indexOf(c.job) + 1) % JOBS.length];
     const had = (next === 'helm' || next === 'gun') && this.crew.find((x) => x !== c && x.job === next);
     if (had) had.job = c.job === 'helm' || c.job === 'gun' ? c.job : 'standby';
@@ -73,6 +79,7 @@ export class CrewOrders {
     const o = HELM_ORDERS.find((x) => x.id === id);
     if (!o) return;
     if (id === 'home' && !this.G.berth) return this.tell('She has no berth to go home to from here.');
+    if (id !== 'hold' && id !== 'auto' && this.walking()) return this.tell('Not with someone outside on the lanyard: she holds where she is until they are in (9 calls them in).');
     this.helmOrder = id;
     const h = this.on('helm');
     this.tell(h ? `${h.who}, at the helm: ${o.say}.` : `Helm order: ${o.say}. Nobody is on the helm: give someone the helm (1 to 3), or take it yourself.`);
@@ -92,12 +99,34 @@ export class CrewOrders {
     if (i >= 0 && this.crew[i]) return this.cycle(this.crew[i]), this.draw(mode), true;
     const o = HELM_ORDERS.find((x) => x.key === code);
     if (o) return this.order(o.id), this.draw(mode), true;
+    if (code === 'Digit9') return this.walk(), this.draw(mode), true;
     return false;
+  }
+
+  /** Whether someone is outside on a space walk, or the lock is cycling for one (eva.mjs). */
+  walking() {
+    const E = this.G.eva;
+    return !!(E && (E.w || E.cycling));
+  }
+
+  /** 9: a hand out on a space walk (eva.mjs), or the one out called in. The engineer first, then whoever is standing
+   *  by; never the one on the helm or the gun. */
+  walk() {
+    const E = this.G.eva;
+    if (!E) return this.tell('She has no airlock to walk from.');
+    const out = E.w?.c;
+    if (out && E.w.ai) return E.send(out);
+    if (E.w) return this.tell('You are the one outside: E at her door comes back in.');
+    const c = this.crew.find((x) => x.job === 'repair') ?? this.crew.find((x) => x.job === 'standby');
+    if (!c) return this.tell('Nobody free to go out: put a hand on repairs or standing by first (1 to 3).');
+    if (this.G.possession?.cur?.e?.person === c.id) return this.tell(`You are ${c.who}: go out yourself, by E at her docking port.`);
+    return E.send(c);
   }
 
   /** What the helm's order wants flown now: a plan for the pilot, or null for hands off. */
   want() {
     const R = this.G.guns?.raider, live = R && !R.gone && !R.dead;
+    if (this.walking()) return this.on('helm') && this.helmOrder !== 'none' ? 'hold' : null; // nobody manoeuvres with a hand on the line
     switch (this.helmOrder) {
       case 'auto': return live && !R.target ? 'fight' : null;
       case 'none': return null;
@@ -142,6 +171,8 @@ export class CrewOrders {
       if (pilot?.busy) return pilot.plan === this.flying?.plan ? pilot.phase || 'flying' : `flying · ${pilot.phase}`;
       return this.want() ? 'taking the helm' : 'at the helm, hands off';
     }
+    const ev = this.G.eva?.doing(c);
+    if (ev) return ev;
     if (c.job === 'gun') return mode === 'gun' ? 'standing by: you are on the gun' : this.G.guns?.turrets?.[0]?.layed ? 'on the gun · laid on' : 'on the gun';
     if (c.job === 'repair') {
       const d = mend?.doing(c.id);
@@ -171,7 +202,7 @@ export class CrewOrders {
       this.crew.map((c, i) => `<div class="o-row"><code>${i + 1}</code><b>${c.who}</b> <span class="o-post">${c.post}</span><i>${JOB_WORD[c.job]}</i></div>`).join('') +
       `<div class="o-sub">The helm${this.on('helm') ? ` (${this.on('helm').who})` : ': nobody'}: <b>${order?.word ?? 'Hands off'}</b></div>` +
       HELM_ORDERS.filter((o) => o.id !== 'home' || this.G.berth).map((o) => `<div class="o-row${o.id === this.helmOrder ? ' on' : ''}"><code>${o.key.slice(5)}</code><b>${o.word}</b> <span>${o.say}</span></div>`).join('') +
-      `<div class="o-note">Where you sit is your job: at the helm you fly her, in the turret you fire. 1 to 3 change a hand's job (helm and gun swap).</div>` +
+      `<div class="o-note">Where you sit is your job: at the helm you fly her, in the turret you fire. 1 to 3 change a hand's job (helm and gun swap). 9 sends a hand out on the lanyard for what is adrift near her${this.walking() ? ', or calls them in' : ''}.</div>` +
       (this.said ? `<div class="o-said">${this.said}</div>` : '');
     if (html !== this.cardHtml) (this.el.innerHTML = html), (this.cardHtml = html);
   }

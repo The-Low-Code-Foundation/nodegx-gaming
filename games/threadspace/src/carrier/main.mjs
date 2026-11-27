@@ -98,6 +98,7 @@ import { Contacts } from './contacts.mjs';
 import { Aboard } from './aboard.mjs';
 import { Roster } from './roster.mjs';
 import { Possession, overview } from './possess.mjs';
+import { SpaceWalk } from './eva.mjs';
 import { ShipView } from './ship-view.mjs';
 import { CrewLife } from './crew-life.mjs';
 import { CrewPanel } from './crew-panel.mjs';
@@ -458,7 +459,7 @@ announcer.you = () => {
   const depts = new Set(career.on ? career.nets : DEPTS);
   if (SEAT_NET[mode]) depts.add(SEAT_NET[mode]);
   const room = mode === 'walk' ? walk.roomNow() : mode === 'helm' ? HELM_ROOM : null;
-  return { mode, room, sealed: !!ship.helmet, depts };
+  return { mode, room, sealed: !!ship.helmet || mode === 'eva', depts };
 };
 
 const walker = new Walker(C.decks.get(L.spawn.deck));
@@ -565,6 +566,8 @@ input.onAction = (code) => {
     return;
   }
   if (career.blocks(code, mode)) return; // a key the career keeps from you yet (L: launch and recovery by your own hand)
+  // Nobody flies her home with someone outside on the lanyard (eva.mjs).
+  if (mode === 'helm' && code === 'KeyL' && (G.eva?.w || G.eva?.cycling)) return routine.note('Not with someone outside on the lanyard: bring them in first (crew orders, 9).', 4);
   seats[mode].key(code);
 };
 
@@ -708,6 +711,7 @@ function tick(dt, draw = true, real = dt) {
   collide?.frame(dt); // the fighter against the ship: after everything has moved, before her guns fire
   bump?.tick(dt);
   bump?.frame(dt); // the ship you fly against her host (not while her berth carries her)
+  G.eva?.frame(dt, mode === 'eva' ? f : IDLE, mode); // a space walk from her airlock: the lock, the line, the one outside (eva.mjs)
   if (fighter) guns.fly(fighter, mode === 'fighter' && !fading && f.trigger); // her cannon: the mouse button, out in space
   guns.frame(dt, mode === 'gun' ? f : IDLE, mode, camera);
   contacts.frame(dt); // the CIC's picture of a raid seen coming, general quarters and time compression
@@ -732,7 +736,7 @@ function tick(dt, draw = true, real = dt) {
   const { drumNow, hubNow, swing, ride } = walk;
   C.exterior.visible = out;
   world.visible = out;
-  C.machinery.visible = (mode !== 'helm' || helmSeat.outlook === 'bridge') && !(mode === 'walk' && (drumNow || hubNow || swing || ride));
+  C.machinery.visible = mode !== 'eva' && (mode !== 'helm' || helmSeat.outlook === 'bridge') && !(mode === 'walk' && (drumNow || hubNow || swing || ride));
   // The drums: their blocks through the cutaway, their outside through the sleeve's open ends when you can see out,
   // and the segments round you while you walk in one.
   if (C.drums) {
@@ -800,10 +804,11 @@ function tick(dt, draw = true, real = dt) {
   const placeNow = walk.placeNow();
   const hearRoom = roomNow ?? (mode === 'helm' ? HELM_ROOM : null);
   ambience.frame(dt, {
-    room: hearRoom ? C.rooms.get(hearRoom) : null, air: hearRoom ? ship.airOf(hearRoom) / L.integrity.air.nominal : 1, power: ship.power,
+    room: hearRoom ? C.rooms.get(hearRoom) : null, air: mode === 'eva' ? 0 : hearRoom ? ship.airOf(hearRoom) / L.integrity.air.nominal : 1, power: ship.power,
     drive: Math.min(1, push / 15), inside: mode !== 'fighter' && mode !== 'cutaway', engine: drive, ship,
     host: berth ? hostSound() : null, // the ship carrying her, heard through the cradle until the arms let go
-    suit: mode === 'walk' && ship.helmet, moved: mode === 'walk' ? Math.min(0.5, Math.hypot(walker.pos.x - (ambLast.x ?? walker.pos.x), walker.pos.z - (ambLast.z ?? walker.pos.z))) : 0 // the suit's room tone (ambience.mjs); a jump is not a step
+    outside: mode === 'eva' ? G.eva.sound() : null, // your helmet out on a space walk: her machinery only through a rail or her hull (eva.mjs)
+    suit: (mode === 'walk' && ship.helmet) || mode === 'eva', moved: mode === 'eva' ? 0 : mode === 'walk' ? Math.min(0.5, Math.hypot(walker.pos.x - (ambLast.x ?? walker.pos.x), walker.pos.z - (ambLast.z ?? walker.pos.z))) : 0 // the suit's room tone (ambience.mjs); a jump is not a step
   });
   status.frame(dt, f, mode); // the ship's voice on the drive, power, leaks and jets, as they change (status-calls.mjs)
   ambLast.x = walker.pos.x;
@@ -1097,11 +1102,12 @@ if (HOST_ID) {
     const dk = L.dock, lock = dk && C.rooms.get(dk.room);
     if (lock) {
       const u = C.decks.get(lock.deck).use('dock', '', dk.at[0] - (dk.out?.[0] ?? 0) * 0.6, dk.at[2], () => {
+        if (berth.phase === 'out' && G.eva) return G.eva.goOut(); // out in space: a space walk from her lock (eva.mjs)
         if (berth.phase !== 'berthed') return dc.say(null, 'The docking port stays shut: she is not on her cradle.', 0, 3);
         sfx.cue('hiss', { vol: 0.4 });
         goAboard(HOST_ID, { at: `berth:${spec.id}` }, { line: 'Docking port shut behind you. Pumping the lock down.' });
       }, { r: 1.8 });
-      Object.defineProperty(u, 'label', { get: () => (berth.phase === 'berthed' ? `Go aboard the ${HL.name?.toLowerCase().includes('carrier') ? 'carrier' : HL.name}` : 'Docking port: shut') });
+      Object.defineProperty(u, 'label', { get: () => (berth.phase === 'berthed' ? `Go aboard the ${HL.name?.toLowerCase().includes('carrier') ? 'carrier' : HL.name}` : berth.phase === 'out' && G.eva ? (G.eva.cant() ? `Airlock: ${G.eva.cant()}` : 'Suit up and go out on the lanyard') : 'Docking port: shut') });
     }
     // Come aboard through the port (no `?at=`): you start in her airlock.
     if (lock && !q.has('at')) {
@@ -1145,6 +1151,14 @@ if (!HAS.fighters) {
   orders = G.orders = window.__carrier.orders = new CrewOrders(G);
   for (const k of Object.keys(KEYS)) if (k !== 'cutaway') KEYS[k] += ' · <b>crew orders</b> O';
   hud.keysEl.innerHTML = KEYS[mode] ?? hud.keysEl.innerHTML;
+}
+
+// Space walks (eva.mjs, design/COMMAND.md phase 8): a carried small ship out of her berth, from her airlock (the
+// docking port's lock) on a lanyard, in the heavy suit; you (E at the port) or a hand (crew orders, 9). Its seat is
+// `eva`. Nothing runs until someone goes out.
+if (berth && L.dock && !HAS.fighters) {
+  const eva = (G.eva = window.__carrier.eva = new SpaceWalk(G, { world, host, key: berthKey(HOST_ID, berth.spec.id), say: (t, secs = 4) => routine.note(t, secs) }));
+  seats.eva = { key: (c) => eva.key(c), frame: () => eva.seat(camera) };
 }
 
 /** Into someone aboard another ship (possess.mjs): her page through the crossing, the airlock's card up (voyage.mjs

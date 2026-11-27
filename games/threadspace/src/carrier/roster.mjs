@@ -119,9 +119,11 @@ export class Roster {
     return this.G.L.stations?.find((s) => s.person === id)?.post ?? null;
   }
 
-  /** What going into a small ship's hand puts you in: their job (crew-orders.mjs), the helm or the gun. */
+  /** What going into a small ship's hand puts you in: their job (crew-orders.mjs), the helm or the gun, or their suit
+   *  out on a space walk. */
   crewSeat(id) {
-    const job = this.G.orders?.crew.find((c) => c.id === id)?.job;
+    const c = this.G.orders?.crew.find((x) => x.id === id), job = c?.job;
+    if (c && this.G.eva?.isOut(c)) return 'eva'; // out on a space walk (eva.mjs): going into them is into their suit, out there
     return job === 'helm' ? 'helm' : job === 'gun' && this.G.guns?.turrets?.length ? 'gun' : null;
   }
 

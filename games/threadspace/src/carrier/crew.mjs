@@ -445,7 +445,7 @@ function actStep(m, dt) {
 /** Each frame for the crew on visible decks: the clips play, and anyone with a route walks it, turning at each end. */
 export function tickCrew(crew, dt, visibleDeck) {
   for (const m of crew) {
-    if (m.possessed || !visibleDeck(m.deck)) continue; // possessed: you are in them (possess.mjs)
+    if (m.possessed || m.outside || !visibleDeck(m.deck)) continue; // possessed: you are in them (possess.mjs); outside: on a space walk (eva.mjs)
     m.update(dt);
     actStep(m, dt);
     if (m.float) {

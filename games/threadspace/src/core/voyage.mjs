@@ -44,6 +44,18 @@ export function setShip(id, where) {
   return v;
 }
 
+/** A space walk's record for the carried ship `key` (carrier/eva.mjs, design/COMMAND.md phase 8): `things`, what the
+ *  space map's crossing found adrift near her that only a walk takes ({ id, kind, name, value, p, v } against the host),
+ *  and `hold`, the ids of those her crew stowed in her hold, which the host's page credits to the mission once she is
+ *  home (carrier/missions.mjs `fromHolds`). `patch` is merged into it. */
+export function setEva(key, patch) {
+  const v = loadVoyage();
+  v.eva ??= {};
+  v.eva[key] = { things: [], hold: [], ...(v.eva[key] ?? {}), ...patch };
+  saveVoyage(v);
+  return v;
+}
+
 /** Her damage, reaction mass and rounds (carrier/upkeep.mjs), for the next page that shows her. */
 export function setHurt(id, hurt, more = {}) {
   const v = loadVoyage();

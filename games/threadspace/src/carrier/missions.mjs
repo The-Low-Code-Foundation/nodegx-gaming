@@ -41,6 +41,7 @@
 import * as THREE from 'three';
 import { Mission, KINDS, freshState } from '../core/missions.mjs';
 import { loadVoyage, saveVoyage } from '../core/voyage.mjs';
+import { lootMesh } from './eva.mjs';
 import { station, derelict, asteroidField } from '../scenery.mjs';
 import { freighter, pod } from '../ships.mjs';
 import { mulberry } from '../util.mjs';
@@ -121,6 +122,9 @@ function meshFor(T, seed) {
     const w = ownMaterials(freighter(), 0.45);
     w.rotation.set(0.5, 1.1, 2.4);
     g.add(w);
+  } else if (T.take === 'eva' || T.kind === 'core' || T.kind === 'sensor' || T.kind === 'body') {
+    // Small enough for a space walk (eva.mjs): the walk's own mesh, so it is the same thing from the map and from her lock.
+    g.add(lootMesh(T.kind));
   } else if (T.kind === 'crates' || T.kind === 'lifeboat') {
     const n = T.kind === 'crates' ? 3 : 1;
     for (let i = 0; i < n; i++) {
@@ -185,12 +189,49 @@ export class Missions {
     // The ship's clock goes on from where the voyage left it (the long burns moved it on).
     if (this.st.clock != null && G.routine && this.st.clock > G.routine.t) G.routine.setTime(this.st.clock);
     this.build();
+    this.fromHolds();
     // Repairs are paid for out of the resources (carrier-repair.mjs `paid`).
     if (G.repair) G.repair.stores = (t) => this.spend(Math.max(this.costs.repairMin ?? 10, (this.costs.repair ?? 0.5) * (t.T ?? 0)), `repair: ${t.part?.name ?? t.name ?? 'a job'}`);
     // Recruits come on the long burn now, not on R.
     if (G.crewPanel) G.crewPanel.recruitBlock = () => (this.st.phase === 'end' ? null : 'Recruits come aboard between missions, on the long burn.');
     this.hookCards();
     addEventListener('pagehide', () => this.save());
+  }
+
+  /** What a cutter's crew stowed in her hold on a space walk (eva.mjs, voyage.mjs `eva`): each into her load
+   *  (core/missions.mjs `walked`), credited once she is parked aboard, as anything salvaged is. The record is cleared. */
+  fromHolds() {
+    const v = loadVoyage();
+    if (!v.eva) return;
+    let any = false;
+    for (const [key, rec] of Object.entries(v.eva)) {
+      const [host, berth] = key.split('/');
+      if (host !== this.G.ship_id || !rec?.hold?.length) continue;
+      for (const id of rec.hold) if (this.m.walked(id, `cutter-${berth}`)) this.log.push({ t: this.m.s.t, what: `walked: ${id} (cutter-${berth})` });
+      rec.hold = [];
+      rec.things = [];
+      any = true;
+    }
+    if (any) saveVoyage(v);
+  }
+
+  /** The things only a space walk takes (`take: "eva"`), still here, within `r` m of world point `at`: as fleet.mjs's
+   *  crossing hands them to a cutter's page ({ id, kind, name, value, p, v }, against the carrier). */
+  evaThings(at, r) {
+    if (!this.m) return [];
+    const { C, body } = this.G;
+    C.obj.updateMatrixWorld(true);
+    const qi = C.frame.getWorldQuaternion(new THREE.Quaternion()).invert();
+    const out = [];
+    for (const T of this.M.things ?? []) {
+      if (T.take !== 'eva' || !this.m.here(T.id)) continue;
+      const p = this.posOfThing(T.id);
+      if (p.distanceTo(at) > r) continue;
+      const v = this.velOfThing(T.id).sub(body.vel).applyQuaternion(qi);
+      const r3 = (a) => a.toArray().map((x) => Math.round(x * 1000) / 1000);
+      out.push({ id: T.id, kind: T.kind, name: T.name, value: T.value ?? 0, p: r3(C.frame.worldToLocal(p.clone())), v: r3(v) });
+    }
+    return out;
   }
 
   /** The mission's raids are its own: `ship.auto`'s random ones wait (main.mjs) until the written missions are done. */
@@ -395,7 +436,7 @@ export class Missions {
     if (st?.gone && !st.credited) return 'aboard: bring her home';
     if (O?.kind === 'scan') return `survey: ${Math.round(m.progress(O) * 100)}%`;
     if (O?.kind === 'escort') return `escort · hull ${Math.round(st.hull)}%`;
-    if (m.wanted(id)) return `${T.take === 'cutter' ? 'a cutter' : T.take === 'fighter' ? 'a fighter' : 'a fighter or a cutter'} to take it${m.s.work[id] ? ` · ${Math.round((m.s.work[id] / (T.secs ?? 15)) * 100)}%` : ''}`;
+    if (m.wanted(id)) return `${T.take === 'eva' ? 'a cutter, her crew to walk out for it' : T.take === 'cutter' ? 'a cutter' : T.take === 'fighter' ? 'a fighter' : 'a fighter or a cutter'} to take it${m.s.work[id] ? ` · ${Math.round((m.s.work[id] / (T.secs ?? 15)) * 100)}%` : ''}`;
     return '';
   }
 
@@ -416,7 +457,15 @@ export class Missions {
     if (T.path && open.some((O) => O.kind === 'escort' && O.thing === id)) return { move: 'escort', of: `m:${id}` };
     if (m.wanted(id)) {
       const k = u.kind === 'cutter' ? 'cutter' : 'fighter';
-      if (!m.takes(T, k)) return this.note(`${T.name}: that wants ${T.take === 'cutter' ? 'a cutter' : 'a fighter'}.`), null;
+      if (!m.takes(T, k)) return this.note(`${T.name}: that wants ${T.take === 'eva' ? 'a cutter: it is a space walk' : T.take === 'cutter' ? 'a cutter' : 'a fighter'}.`), null;
+      // A space walk's thing: she holds 30 m off it, and her crew go out on the lanyard (eva.mjs, the cheap fleet's
+      // `secs` alongside).
+      if (T.take === 'eva') {
+        const from = F.posOfUnit(u.id) ?? this.G.C.obj.position.clone();
+        const off = from.clone().sub(p);
+        if (off.lengthSq() < 1) off.set(1, 0, 0);
+        return { move: 'salvage', thing: id, why: 'take', off: off.setLength(30) };
+      }
       return { move: 'salvage', thing: id, why: 'take' };
     }
     const scan = open.find((O) => O.kind === 'scan' && O.thing === id);
@@ -453,7 +502,7 @@ export class Missions {
     if (!T) return null;
     const p = this.posOfThing(id), F = this.G.fleet;
     const groups = F.groups.filter((g) => g.crafts.some((c) => c.state !== 'lost'));
-    const what = this.wantText(id) || { rock: 'a rock', rocks: 'a field of rocks', station: 'a station', derelict: 'a derelict', wreck: 'a wreck', crates: 'crates adrift', hauler: 'a ship', lifeboat: 'a lifeboat', beacon: 'a beacon' }[T.kind];
+    const what = this.wantText(id) || { rock: 'a rock', rocks: 'a field of rocks', station: 'a station', derelict: 'a derelict', wreck: 'a wreck', crates: 'crates adrift', hauler: 'a ship', lifeboat: 'a lifeboat', beacon: 'a beacon', core: 'a data core', sensor: 'a sensor pod', body: 'a body' }[T.kind];
     const worth = T.value ? `<div class="m-row"><span class="m-lbl">Worth</span>${T.value} resources brought home</div>` : T.survivors ? `<div class="m-row"><span class="m-lbl">Aboard</span>${T.survivors} people</div>` : '';
     return `${map.head(T.name, `${km(p.distanceTo(this.G.C.obj.position))} from the carrier · ${esc(what)}`, MARK[this.markOf(id)])}
       ${worth}
@@ -462,6 +511,7 @@ export class Missions {
   }
 
   howTo(T) {
+    if (KINDS[T.kind]?.take && T.take === 'eva') return `Too small and loose for any craft's doors: send a cutter. She holds 30 m off it for ${T.secs ?? 90} s while a hand goes out on the lanyard and brings it to her lock, then comes home with it. Or go across to her (her crew's card) and walk out for it yourself. It counts once she is back aboard.`;
     if (KINDS[T.kind]?.take && T.take) return `To take it: send ${T.take === 'cutter' ? 'a cutter' : T.take === 'fighter' ? 'a fighter' : 'a flight or a cutter'}; she holds alongside for ${T.secs ?? 15} s, then comes home with it. It counts once she is back aboard.`;
     if (T.path) return 'A ship under way: escort her and keep the raiders off.';
     if (KINDS[T.kind]?.scan) return 'Send a ship within range of it to survey it.';

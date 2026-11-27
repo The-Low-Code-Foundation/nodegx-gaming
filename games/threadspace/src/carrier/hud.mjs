@@ -16,6 +16,7 @@ export const KEYS = {
   fighter: '<b>burn</b> hold W (Shift: hard burn) · <b>retro jet</b> S · <b>slide</b> A D · <b>rise / sink</b> R F · <b>aim</b> mouse (M: stick) or arrows · <b>roll</b> Z C · <b>guns</b> hold click · <b>next contact</b> X · <b>missile</b> Q · <b>flares</b> G · <b>hold</b> Space · <b>stop</b> flip onto ⊗ and burn · <b>view</b> V · <b>land</b> fly down the lane, or E near the bay · <b>ship view</b> Tab',
   gun: '<b>lay the guns</b> mouse or arrows · <b>fire</b> hold click · <b>through the sight</b> Z or wheel · <b>leave</b> E · <b>ship view</b> Tab',
   cutaway: '<b>crew</b> click one · <b>follow</b> F · <b>let go</b> L · <b>orbit</b> drag · <b>pan</b> right-drag · <b>zoom</b> wheel · <b>levels</b> 1 – 4 · <b>section</b> M · <b>space map</b> Tab · <b>last person</b> Backspace',
+  eva: '<b>space walk</b> · <b>puff</b> W S A D R F (Shift: harder) · <b>brake</b> X · <b>look</b> mouse, arrows · <b>roll</b> Z C · <b>take hold / let go</b> Space (nothing in reach: the reel hauls you in) · <b>on a rail</b> A D along, W push off (hold for harder) · <b>take, stow, go in</b> E · <b>let go of it</b> G · <b>lanyard</b> [ ] · <b>view</b> V · <b>ship view</b> Tab',
   space: '<b>pick</b> click · <b>order</b> right click (Shift: then) · <b>ships</b> 1 – 9 · <b>move</b> M · <b>attack</b> K · <b>escort</b> J · <b>launch</b> L · <b>recover</b> R · <b>hold</b> H · <b>run / pause</b> P · <b>time</b> , . · <b>turn</b> drag · <b>pan</b> right-drag, W A S D · <b>zoom</b> wheel · <b>carrier</b> C · <b>back to them</b> Tab'
 };
 

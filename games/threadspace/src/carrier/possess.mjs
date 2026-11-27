@@ -18,6 +18,10 @@
 // her cockpit, on her pad or out where she flies (the real fighter takes her over from the cheap model). Out of her
 // while she flies (Tab to a view, or let go) hands her back to her flight's orders; Tab comes back into her.
 //
+// A hand of a small ship out on a space walk (eva.mjs, design/COMMAND.md phase 8: the roster's seat `eva`) is gone
+// into in their suit, where they are out there; letting go of them there hands them back to their own walk (they bring
+// in what they were after and come in by themselves), and the view goes to the ship view.
+//
 // It draws no random numbers and does nothing until you go into someone, so the scripted checks do not move.
 
 import * as THREE from 'three';
@@ -117,7 +121,8 @@ export class Possession {
     }
     // Their own spot: `g` the group they stand in (a deck's, a drum segment's), and how they stood there. (Let go and
     // not back there yet: the spot they were on their way to.)
-    const home = this.away.find((a) => a.m === m)?.home ?? {
+    const walkHome = e.seat === 'eva' && G.eva?.w?.home; // outside: their post is where they left it, not where they float
+    const home = this.away.find((a) => a.m === m)?.home ?? (walkHome ? { g: walkHome.g, pos: walkHome.pos.clone(), yaw: walkHome.rot, pose: walkHome.pose, deck: m.deck, room: m.room } : null) ?? {
       g: m.root.parent, pos: m.root.position.clone(), yaw: m.root.rotation.y, pose: m.pose, deck: m.deck, room: m.room,
       route: m.route, leg: m.leg, once: m.once
     };
@@ -128,7 +133,11 @@ export class Possession {
     // What they wear is what you wear: the uniform, the duty suit, or the heavy suit in the airless hangar.
     if (G.ship) G.ship.suit = m.outfit !== 'uniform';
     const seat = e.seat;
-    if (seat === 'helm') {
+    if (seat === 'eva') {
+      // Out on a space walk (eva.mjs): into their suit, out there.
+      this.cur.mode = 'eva';
+      G.eva.takeOver();
+    } else if (seat === 'helm') {
       G.walk.goDeck(G.helmDeck, G.L.helm.at[0], G.L.helm.at[1], 0);
       // Riding along with the crew's pilot, you take the controls (pilot.mjs): her plan ends, yours begins.
       if (G.pilot?.busy) G.pilot.abort('taken over');
@@ -153,7 +162,9 @@ export class Possession {
   /** Out of the seat you are in, without changing the view (you may be looking at the ship view). */
   outOfSeat() {
     const { G } = this, mode = overview(G.mode()) ? this.cur.mode : G.mode();
-    if (mode === 'gun') {
+    if (mode === 'eva') {
+      this.G.eva?.handBack(); // they carry on out there by themselves (eva.mjs)
+    } else if (mode === 'gun') {
       const gs = this.seats.gun;
       gs.cancelExit?.();
       gs.entering = null;
@@ -186,6 +197,12 @@ export class Possession {
       return;
     }
     m.possessed = false;
+    if (was === 'eva' && G.eva?.w?.m === m) {
+      // Left out there on their walk: their body stays hidden (their suit is what is drawn) until they come in.
+      if (!overview(G.mode())) G.setMode('cutaway');
+      else G.setBefore('walk');
+      return;
+    }
     m.root.visible = true;
     if (!overview(G.mode())) G.setMode('walk');
     else G.setBefore('walk');
@@ -276,6 +293,7 @@ export class Possession {
     const m = this.cur?.m;
     if (!m) return null;
     const { ship } = this.G;
+    if (this.G.mode() === 'eva') return { you: { body: m.name, skin: null }, dept: m.dept ?? 'crew', outfit: 'vac', helmet: true };
     return { you: { body: m.name, skin: null }, dept: m.dept ?? 'crew', outfit: ship?.suit === false ? 'uniform' : 'duty', helmet: !!ship?.helmet };
   }
 
@@ -285,6 +303,7 @@ export class Possession {
     if (e.craft) return G.fleet?.craft(e.craft)?.pos(out) ?? null;
     if (this.cur?.key === e.key) {
       if (this.cur.mode === 'fighter' && G.fighter?.obj) return G.fighter.obj.getWorldPosition(out);
+      if (this.cur.mode === 'eva' && G.eva?.w) return G.eva.worldPos(out);
       const I = G.walk.drumNow?.I ?? G.walker.interior;
       return I ? I.group.localToWorld(out.copy(G.walker.pos).setY(I.floorY + 1)) : null;
     }

@@ -38,7 +38,7 @@ import { Mover, PHASE_NAME, clockOf } from './flightplan.mjs';
 import { foldWings } from '../ships.mjs';
 import { setGear } from './fighter-model.mjs';
 import { thrustersFromLayout } from './newton.mjs';
-import { goAboard } from '../core/voyage.mjs';
+import { goAboard, setEva } from '../core/voyage.mjs';
 import { fetchJson } from '../core/ship.mjs';
 
 export const WEAPONS = { hold: 'HOLD', tight: 'TIGHT', free: 'FREE', auto: 'AUTO' };
@@ -911,6 +911,9 @@ export class Fleet {
       const v = c.s.v.clone().sub(body.vel).applyQuaternion(qi);
       const q = qi.clone().multiply(c.mesh.quaternion);
       params.out = [...p.toArray(), ...v.toArray(), ...q.toArray()].map((x) => Math.round(x * 1000) / 1000).join(',');
+      // What only a space walk brings in, adrift near her (missions.mjs `evaThings`): handed to her page (eva.mjs).
+      const things = this.G.missions?.evaThings?.(g.berth.P.obj.getWorldPosition(new THREE.Vector3()), 400);
+      if (things) setEva(`${this.G.ship_id}/${spec.id}`, { things });
     }
     goAboard(spec.ship, params, { line: `Across to the ${c.name.toLowerCase()}.` });
   }

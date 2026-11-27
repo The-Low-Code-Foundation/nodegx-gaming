@@ -9,8 +9,10 @@
 //   dock                    true: the station she leaves at the start is here (main.mjs's `dock`, already built)
 //   things                  what is in it: { id, kind, name, at: [x, y, z] metres from the carrier on arrival (her nose
 //                           is -z, starboard +x, up +y), and by kind: `size` (a rock), `radius` and `count` (a field
-//                           of rocks), `value` (resources when it is brought home), `take` ('any', 'fighter' or
-//                           'cutter': what can take it aboard), `secs` (seconds alongside to take it), `reach` (metres:
+//                           of rocks), `value` (resources when it is brought home), `take` ('any', 'fighter',
+//                           'cutter' or 'eva': what can take it aboard; 'eva' is a small thing adrift that no craft's
+//                           doors can take, brought in by a space walk from a cutter alongside, phase 8), `secs`
+//                           (seconds alongside to take it; for 'eva', how long her crew are out for it), `reach` (metres:
 //                           how close is alongside), `survivors` (people in it, who come aboard as recruits),
 //                           `path` [to] and `speed` (m/s: a ship under way to `to` once started), `hull`, `hidden`
 //                           (not there until an event reveals it) }
@@ -46,7 +48,11 @@ export const KINDS = {
   rocks: { scan: true },
   derelict: { scan: true, take: true },
   wreck: { scan: true, take: true },
-  crates: { take: true },
+  crates: { take: true, small: true },
+  // Small things adrift, for a space walk (design/COMMAND.md phase 8): a ship's data core, a sensor pod, a body.
+  core: { take: true, small: true },
+  sensor: { take: true, small: true },
+  body: { take: true, small: true },
   station: { scan: true },
   hauler: { scan: true, ship: true },
   lifeboat: { take: true, ship: true },
@@ -55,13 +61,18 @@ export const KINDS = {
 export const OBJECTIVES = ['possess', 'view', 'order', 'scan', 'salvage', 'rescue', 'escort', 'raid'];
 export const DOES = ['raid', 'say', 'reveal', 'start'];
 export const VIEWS = ['cutaway', 'space', 'crew'];
-export const TAKERS = ['any', 'fighter', 'cutter'];
+export const TAKERS = ['any', 'fighter', 'cutter', 'eva'];
 export const SIDES = ['port', 'starboard', 'above', 'below'];
 /** How much each kind of craft can carry home at once (salvage and survivors are loads). */
 export const HOLDS = { fighter: 1, cutter: 3 };
 /** Alongside: within `reach` (metres, the thing's own or this) and slower than `STILL` (m/s) against it. */
 export const REACH = 300;
 export const STILL = 25;
+/** A space walk (take 'eva'): the cutter within `reach` (her lanyard's length and her own size) and as still as a
+ *  hand outside needs her (m/s against it). Its loads are small: they go in her hold lockers, not against `HOLDS`. */
+export const EVA_REACH = 70;
+export const EVA_STILL = 2;
+export const EVA_SECS = 90;
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 const v3 = (a) => ({ x: a[0], y: a[1], z: a[2] });
@@ -158,10 +169,20 @@ export class Mission {
     return (this.M.objectives ?? []).every((O) => O.optional || s.done[O.id] || s.failed[O.id]) && !Object.values(s.raids).some((r) => !r.over);
   }
 
-  /** What can take thing `T` aboard: kind `k` of craft. */
+  /** What can take thing `T` aboard: kind `k` of craft. A space walk's thing is a cutter's (her crew go out for it). */
   takes(T, k) {
     const by = T.take ?? 'any';
-    return by === 'any' ? k === 'fighter' || k === 'cutter' : by === k;
+    return by === 'any' ? k === 'fighter' || k === 'cutter' : by === 'eva' ? k === 'cutter' : by === k;
+  }
+
+  /** Thing `id` was brought in by a space walk (src/carrier/eva.mjs, on her page), stowed in craft `by`'s hold: gone
+   *  from space and her load, credited when she is back aboard. False if it was not there to take. */
+  walked(id, by) {
+    const T = this.byThing.get(id);
+    if (!T || !this.here(id)) return false;
+    this.s.things[id].gone = true;
+    (this.s.carry[by] ??= []).push(id);
+    return true;
   }
 
   /** Whether thing `id` is one an open objective wants taken (a salvage or a rescue), or is worth something. */
@@ -225,18 +246,19 @@ export class Mission {
     // Taking things aboard: one of ours that can, alongside and still against it, with room in her hold.
     for (const T of M.things ?? []) {
       if (!T.take || !this.here(T.id) || !this.wanted(T.id)) continue;
-      const p = this.posOf(T.id), v = this.velOf(T.id), reach = T.reach ?? REACH;
+      const eva = T.take === 'eva', p = this.posOf(T.id), v = this.velOf(T.id), reach = T.reach ?? (eva ? EVA_REACH : REACH);
       let by = null;
       for (const u of ours) {
         if (!u.out || !this.takes(T, u.kind)) continue;
-        if ((s.carry[u.id]?.length ?? 0) >= (HOLDS[u.kind] ?? 1)) continue;
-        if (dist(u.p, p) > reach || dist(u.v, v) > STILL) continue;
+        // A load against her hold; a space walk's small things go in her lockers and do not count.
+        if (!eva && (s.carry[u.id] ?? []).filter((t) => this.byThing.get(t)?.take !== 'eva').length >= (HOLDS[u.kind] ?? 1)) continue;
+        if (dist(u.p, p) > reach || dist(u.v, v) > (eva ? EVA_STILL : STILL)) continue;
         by = u;
         break;
       }
       if (!by) continue;
       s.work[T.id] = (s.work[T.id] ?? 0) + dt;
-      if (s.work[T.id] < (T.secs ?? 15)) continue;
+      if (s.work[T.id] < (T.secs ?? (eva ? EVA_SECS : 15))) continue;
       s.things[T.id].gone = true;
       (s.carry[by.id] ??= []).push(T.id);
       acts.push({ do: 'taken', thing: T.id, by: by.id });
@@ -312,6 +334,7 @@ export function checkMission(M, at, ids) {
     else if (Math.hypot(...T.at) > 60000) out.push(`${w}: ${Math.round(Math.hypot(...T.at) / 1000)} km out (60 km at most: the map and the fleet's plans)`);
     if (T.take && !TAKERS.includes(T.take)) out.push(`${w}: take "${T.take}" (${TAKERS.join(', ')})`);
     if (T.take && K && !K.take) out.push(`${w}: a ${T.kind} cannot be taken aboard`);
+    if (T.take === 'eva' && K && !K.small) out.push(`${w}: a ${T.kind} is too big for a space walk (crates, core, sensor, body)`);
     if (T.path && (!num3(T.path) || !(T.speed > 0))) out.push(`${w}: path wants [x, y, z] and a speed over 0`);
     if (T.path && K && !K.ship) out.push(`${w}: a ${T.kind} does not move`);
     if (T.kind === 'rocks' && !(T.radius > 0 && T.count > 0)) out.push(`${w}: a field wants radius and count`);
