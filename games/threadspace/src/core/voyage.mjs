@@ -8,6 +8,14 @@
 //            `rebuilt`: a wreck brought back to her cradle (collide.mjs). `hurt`: her damage, reaction mass and rounds
 //            as she was last seen (carrier/upkeep.mjs), which the hangar crew work on while she is on her cradle.
 //
+//   prize    the ship adrift being boarded (design/COMMAND.md phase 9, src/core/prize.mjs; `setPrize`): { id (the
+//            mission's thing), ship (her layout folder), name, p, q, w (her place [x, y, z] and attitude [x, y, z, w] in
+//            the carrier's frame, and her tumble, rad/s about her own axes), by (the berth key of the cutter boarding
+//            her), state ('adrift', 'docked', 'fight', 'taken', 'repelled'), fight (the boarding's state: who is down,
+//            prize.mjs `CheapBoarding`), decide (null, 'claim', 'scuttle'), as the cutter's and the prize's pages left
+//            her; the carrier's page reads it back into the mission (carrier/missions.mjs `fromPrize`) }.
+//   prizes   the prizes claimed: [{ id, ship, name, place: { kind: 'berth' | 'mooring' | 'alongside', id } }].
+//
 // The career's own save (career.mjs) is still its own key; it joins this one when the career is rewritten for the
 // cutter (ROADMAP phase 13).
 
@@ -54,6 +62,14 @@ export function setEva(key, patch) {
   v.eva[key] = { things: [], hold: [], ...(v.eva[key] ?? {}), ...patch };
   saveVoyage(v);
   return v;
+}
+
+/** The prize being boarded (`prize` above): `patch` merged into it, or null to clear it. */
+export function setPrize(patch) {
+  const v = loadVoyage();
+  v.prize = patch === null ? null : { ...(v.prize ?? {}), ...patch };
+  saveVoyage(v);
+  return v.prize;
 }
 
 /** Her damage, reaction mass and rounds (carrier/upkeep.mjs), for the next page that shows her. */

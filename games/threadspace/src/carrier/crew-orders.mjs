@@ -32,7 +32,10 @@ export const HELM_ORDERS = [
   { id: 'evade', key: 'Digit5', word: 'Evade', say: 'guns on the contact, and jink so its rounds miss' },
   { id: 'hold', key: 'Digit6', word: 'Hold', say: 'hold her here, as she lies' },
   { id: 'home', key: 'Digit7', word: 'Home', say: 'fly her home to her berth' },
-  { id: 'auto', key: 'Digit8', word: 'As needed', say: 'fight a raider when one comes, else leave her be' }
+  { id: 'auto', key: 'Digit8', word: 'As needed', say: 'fight a raider when one comes, else leave her be' },
+  // A prize alongside (design/COMMAND.md phase 9, docking.mjs): flown by docking mode, not the pilot's plans. Docked, 0
+  // casts off.
+  { id: 'dock', key: 'Digit0', word: 'Dock', say: 'dock with the prize, port to port' }
 ];
 
 /** "Lieutenant Hart" → "Lt Hart". */
@@ -79,6 +82,8 @@ export class CrewOrders {
     const o = HELM_ORDERS.find((x) => x.id === id);
     if (!o) return;
     if (id === 'home' && !this.G.berth) return this.tell('She has no berth to go home to from here.');
+    if (id === 'dock' && !this.G.docking) return this.tell('There is nothing here to dock with.');
+    if (id === 'dock' && this.G.docking.rigid) return this.G.docking.castOff(), (this.helmOrder = 'hold');
     if (id !== 'hold' && id !== 'auto' && this.walking()) return this.tell('Not with someone outside on the lanyard: she holds where she is until they are in (9 calls them in).');
     this.helmOrder = id;
     const h = this.on('helm');
@@ -130,6 +135,7 @@ export class CrewOrders {
     switch (this.helmOrder) {
       case 'auto': return live && !R.target ? 'fight' : null;
       case 'none': return null;
+      case 'dock': return null; // docking.mjs flies it
       default: return this.helmOrder;
     }
   }
@@ -201,7 +207,7 @@ export class CrewOrders {
       `<div class="o-head">Orders <span>O to close</span></div>` +
       this.crew.map((c, i) => `<div class="o-row"><code>${i + 1}</code><b>${c.who}</b> <span class="o-post">${c.post}</span><i>${JOB_WORD[c.job]}</i></div>`).join('') +
       `<div class="o-sub">The helm${this.on('helm') ? ` (${this.on('helm').who})` : ': nobody'}: <b>${order?.word ?? 'Hands off'}</b></div>` +
-      HELM_ORDERS.filter((o) => o.id !== 'home' || this.G.berth).map((o) => `<div class="o-row${o.id === this.helmOrder ? ' on' : ''}"><code>${o.key.slice(5)}</code><b>${o.word}</b> <span>${o.say}</span></div>`).join('') +
+      HELM_ORDERS.filter((o) => (o.id !== 'home' || this.G.berth) && (o.id !== 'dock' || this.G.docking)).map((o) => `<div class="o-row${o.id === this.helmOrder ? ' on' : ''}"><code>${o.key.slice(5)}</code><b>${o.word}</b> <span>${o.say}</span></div>`).join('') +
       `<div class="o-note">Where you sit is your job: at the helm you fly her, in the turret you fire. 1 to 3 change a hand's job (helm and gun swap). 9 sends a hand out on the lanyard for what is adrift near her${this.walking() ? ', or calls them in' : ''}.</div>` +
       (this.said ? `<div class="o-said">${this.said}</div>` : '');
     if (html !== this.cardHtml) (this.el.innerHTML = html), (this.cardHtml = html);

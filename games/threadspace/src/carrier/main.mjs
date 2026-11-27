@@ -66,7 +66,8 @@ import { Mend } from './mend.mjs';
 import { CrewOrders } from './crew-orders.mjs';
 import { Berths, berthKey } from './berths.mjs';
 import { Upkeep } from './upkeep.mjs';
-import { setShip, goAboard, arrived, loadVoyage } from '../core/voyage.mjs';
+import { setShip, goAboard, arrived, loadVoyage, setPrize } from '../core/voyage.mjs';
+import { Docking } from './docking.mjs';
 import { loadTrades, youOf, applyTrade, leadingHands } from '../core/trade.mjs';
 import { Things } from '../core/things.mjs';
 import { WhoYouAre } from './you.mjs';
@@ -671,10 +672,12 @@ function tick(dt, draw = true, real = dt) {
   // The crew's pilot (pilot.mjs), flying a plan, gives the helm its command in place of your hands.
   orders?.frame(dt, mode); // the crew's jobs: starts or stops the pilot's plan for the helm's order
   const crewCmd = pilot?.frame(dt) ?? null;
+  G.docking?.frame(dt, mode); // a prize beside her (docking.mjs): her tumble, the helm's rest, the crew's pilot, the catch
   if (berth?.carried) {
     thrusters.allocate(new Array(6).fill(0));
     berth.frame(dt);
-  } else helm.frame(crewCmd ?? (mode === 'helm' ? f : IDLE), dt, !!crewCmd || mode === 'helm');
+  } else if (G.docking?.rigid) G.docking.hold(dt); // docked: held to the prize, port to port
+  else helm.frame(crewCmd ?? (mode === 'helm' ? f : IDLE), dt, !!crewCmd || mode === 'helm');
   hostDoors?.frame(dt);
   G.tow?.frame(dt); // flight control's tug, after the berth has placed her (tow.mjs)
   berth?.lane?.frame(dt, mode === 'helm' && !fading); // the recovery lane: where she is on it, the capture or the wave-off (recovery.mjs)
@@ -1102,12 +1105,13 @@ if (HOST_ID) {
     const dk = L.dock, lock = dk && C.rooms.get(dk.room);
     if (lock) {
       const u = C.decks.get(lock.deck).use('dock', '', dk.at[0] - (dk.out?.[0] ?? 0) * 0.6, dk.at[2], () => {
+        if (G.docking?.board()) return; // docked with a prize: across into her (docking.mjs)
         if (berth.phase === 'out' && G.eva) return G.eva.goOut(); // out in space: a space walk from her lock (eva.mjs)
         if (berth.phase !== 'berthed') return dc.say(null, 'The docking port stays shut: she is not on her cradle.', 0, 3);
         sfx.cue('hiss', { vol: 0.4 });
         goAboard(HOST_ID, { at: `berth:${spec.id}` }, { line: 'Docking port shut behind you. Pumping the lock down.' });
       }, { r: 1.8 });
-      Object.defineProperty(u, 'label', { get: () => (berth.phase === 'berthed' ? `Go aboard the ${HL.name?.toLowerCase().includes('carrier') ? 'carrier' : HL.name}` : berth.phase === 'out' && G.eva ? (G.eva.cant() ? `Airlock: ${G.eva.cant()}` : 'Suit up and go out on the lanyard') : 'Docking port: shut') });
+      Object.defineProperty(u, 'label', { get: () => G.docking?.label() ?? (berth.phase === 'berthed' ? `Go aboard the ${HL.name?.toLowerCase().includes('carrier') ? 'carrier' : HL.name}` : berth.phase === 'out' && G.eva ? (G.eva.cant() ? `Airlock: ${G.eva.cant()}` : 'Suit up and go out on the lanyard') : 'Docking port: shut') });
     }
     // Come aboard through the port (no `?at=`): you start in her airlock.
     if (lock && !q.has('at')) {
@@ -1159,6 +1163,34 @@ if (!HAS.fighters) {
 if (berth && L.dock && !HAS.fighters) {
   const eva = (G.eva = window.__carrier.eva = new SpaceWalk(G, { world, host, key: berthKey(HOST_ID, berth.spec.id), say: (t, secs = 4) => routine.note(t, secs) }));
   seats.eva = { key: (c) => eva.key(c), frame: () => eva.seat(camera) };
+}
+
+// A prize adrift beside her (design/COMMAND.md phase 9, docking.mjs): the space map's crossing put her in the voyage
+// (`voyage.prize`, for this cutter: `by`), or `?prize=1` lays one 250 m off her bow for a test (and starts her out, 700 m
+// off her berth's door, if she is on her cradle). `?docked=1` (back from the prize's page) starts her held to her.
+if (berth && L.dock && !HAS.fighters) {
+  const myKey = berthKey(HOST_ID, berth.spec.id);
+  let rec = loadVoyage().prize;
+  if (q.get('prize') === '1') {
+    if (berth.phase !== 'out') {
+      const sp = berth.spec;
+      berth.startOut(new THREE.Vector3(sp.at[0] + (sp.out ?? -1) * 700, sp.at[1], sp.at[2]), new THREE.Vector3(), new THREE.Quaternion());
+      carriedRads('out');
+    }
+    host.obj.updateMatrixWorld(true);
+    const at = host.frame.worldToLocal(C.obj.localToWorld(new THREE.Vector3(0, 0, -250)));
+    const qp = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), 2.2);
+    rec = setPrize({ id: 'test', ship: 'raider', name: 'The Quiet One', p: at.toArray(), q: qp.toArray(), w: [0.002, 0.009, 0.001], state: 'adrift', by: myKey, fight: null, decide: null, docked: false });
+  }
+  if (rec?.p && rec.ship && !['scuttled', 'claimed'].includes(rec.state) && (!rec.by || rec.by === myKey)) {
+    const Lp = await loadLayout(`ships/${rec.ship}`, fetchJson);
+    G.docking = window.__carrier.docking = new Docking(G, {
+      C, body, helm, world, H: host, Lp, rec, key: myKey, rest: berth.hostVel, hostId: HOST_ID, sfx, feel, thrusters,
+      docked: q.get('docked') === '1' && !!rec.docked && rec.decide !== 'scuttle' && berth.phase === 'out',
+      say: (t, secs = 4) => helmSight.say(t, secs)
+    });
+    if (q.get('dock') === '1' && orders) orders.helmOrder = 'dock'; // the map's board order: her helm docks her
+  }
 }
 
 /** Into someone aboard another ship (possess.mjs): her page through the crossing, the airlock's card up (voyage.mjs
