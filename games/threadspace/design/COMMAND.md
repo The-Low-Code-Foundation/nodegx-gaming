@@ -377,18 +377,110 @@ roster, your needs as the person you are in) and `crew-panel.mjs` (the crew pane
   it, and the named ones where the sim says they are.
 - The furniture for the bar, library, chapel, meditation and training rooms is plain blocks over parts; the gym uses
   the existing gym fit. The keepers' lines are not recorded (subtitles only).
-- Training raises a group's or a person's `training`/`skill`, but nothing reads it yet: the guns, the helm and damage
-  control should (phase 7's missions are the place).
-- Recruits come only on R; phase 7 brings them between missions, and resources from salvage.
-- Health falls only slowly; hits do not injure the counted crew yet (the sick bay's TREAT is there for it).
+- ~~Training raises a group's or a person's `training`/`skill`, but nothing reads it yet~~: phase 7 feeds it into the
+  guns, the helm, the pilots and damage control.
+- ~~Recruits come only on R~~: phase 7 brings them on the long burn between missions, and resources from salvage.
+- ~~Hits do not injure the counted crew yet~~: phase 7 has them hurt by a hit and treated in the sick bay.
 - The rest of the drums' spares could take more kinds (a cinema, a laundry, a barber); each is a file in
   `content/rooms/bought/`, an entry in `offers.mjs` `BOUGHT`, and a set in `sets/bought-sets.mjs`.
 
-### 7. Missions in patches of space (after 4)
+### 7. Missions in patches of space (after 4) **Done, 27 November 2026 (first cut)**
 
 A mission file per patch of space: what is there, the objectives, what comes in and when, the burn out. Resources
 from salvage and objectives (Homeworld's RUs), spent on rooms, repairs, ammunition and recruits. Between missions the
 long burn runs the ship's clock forward with the crew living through it. The first mission is the opening.
+
+**What was built**:
+
+- **The format** (`content/missions/<id>.json`, the rules in `src/core/missions.mjs`, no three.js): a patch of space's
+  `things` (rock, rocks, station, derelict, wreck, crates, hauler, lifeboat, beacon: a place, a value, what can take it
+  aboard and how long alongside, survivors, a path and speed for a ship under way, hidden until revealed),
+  `objectives` in order (`possess`, `view`, `order`, `scan`, `salvage`, `rescue`, `escort`, `raid`; each `after`
+  others, with a `reward`), `events` (`raid` from a side with escorts, `say`, `reveal`, `start`; at a time or after an
+  objective), and the `burn` out (where to, how many days, the volunteers and what each costs). `index.json` gives the
+  order and the `costs` (repairs a second of work, each kind of round, a fighter, a cutter). `tools/check.mjs` checks
+  every file (kinds, ids, references, things clear of the carrier, the opening with no raid, every mission reached
+  from the opening's burns) and **plays each one through headless** (`playThrough`: a fighter and a cutter sent to
+  each job, raids seen off after a while), so a mission that cannot be finished fails the check.
+- **Three missions**, so the loop goes round: *First light* (the opening, off the yard she left; no raid: go into
+  someone, open the crew panel, open the map, survey an ice rock, salvage a cargo pod), *The Breakers* (a field of
+  hulks: survey the derelict Meridian, salvage two of three, one of them a hulk only a cutter can take, and a raid with
+  two escorts), *The Lantern* (a crippled hauler making for a jump buoy: take her lifeboat's six aboard a cutter, keep
+  her alive to the buoy, two raids, the second from above with three escorts). The words are a working draft for the
+  story pass.
+- **In the game** (`src/carrier/missions.mjs`, `G.missions`, `__carrier.missions`): each thing is a mesh in the world
+  (the station, a lumpy rock, a field of rocks, the Meridian, a darkened freighter for a hulk, pods for crates and a
+  lifeboat, a freighter for the hauler, a beacon), with a marker that keeps its size on the screen (gold: wanted,
+  cyan: to survey, green: a ship to see to, grey: done). The mission's clock is the game's: the paused map pauses it.
+  Raids come through `integrity.attack(from, { escorts })`, so they are seen coming from far out (phase 1). With the
+  campaign on, `ship.auto`'s random raids wait until the written missions are done.
+- **On the map** (space-map.mjs, fleet.mjs): the things as rings with what is wanted of each; click one for its card
+  (Send: any flight, a cutter or the carrier); right-click it with a ship picked for the obvious order. A new fleet
+  step, `salvage` (`thing`, `why`: `take` or `scan`): out to it, alongside or standing off it, keeping station; once
+  the thing is aboard, home by itself (`recover`). `escort` takes a mission's ship (`m:<id>`). The mission's name and
+  the resources are on the map's bar, its things on the list card.
+- **The tracker** (`#c-mission`): bottom left in the ship view and on the map (every objective, with progress), top
+  left and smaller in the person view (only what is open). The briefing (`#c-brief`) at the start of each mission; the
+  long burn's button once it is done.
+- **Resources**: the crew sim's `resources` (1,500 to start). In: salvage brought home, objectives' rewards. Out: the
+  rooms you buy (phase 6), each repair job as it starts (carrier-repair.mjs `stores`: `costs.repair` a second of its
+  work, at least `repairMin`; a job the stores can't pay for waits, "waiting for stores"), rounds, lost craft
+  replaced, volunteers.
+- **The long burn** (`#c-burn`): her craft come home first (the button recalls them), no raid may be on. You tick what
+  to pay for (repairs, rounds, replacements) and how many volunteers to take; it pays in that order as far as the
+  resources go. The ship's clock runs forward `days`, the crew sim stepped a day at a time (they eat, sleep, train;
+  the sick bay sees to the hurt), every repair paid for is finished, the volunteers and the rescued (free) come aboard
+  as recruits for the crew panel, and she arrives at the next patch of space at the origin and at rest, for its
+  briefing. The last mission's burn ends in free roam (the random raids come back).
+- **Phase 6's loose ends**: training feeds the ship, read in steps of ten points from where each department began
+  (`TRAIN_STEP`), so a fresh crew's factors are exactly 1 (sim.mjs `trainingOf`, crew-life.mjs `feel`): the weapons
+  department narrows (or widens) the turret crews' laying spread (`guns.crewK`), engineering speeds damage control's
+  parties and drones (`repair.crewK`), flight control turns a landed fighter round faster (`fleet.rearmK`), each
+  fighter pilot's skill (and the weapons department's, for a cutter's gunner) sets her hit chance in the cheap fight
+  (`fleet.pilotK`), and command sets the helmsman's hands (`helmSkill`). A hit injures counted crew in the room's
+  department and section (and anyone named there: health down, the moodlet "Hurt in the fighting"); the hurt want the
+  sick bay's TREAT, which returns them to duty as it has room. The crew panel shows the hurt by section and what each
+  department's training does. R no longer brings recruits while a mission runs.
+- **What is kept** (`voyage.mission`): the mission, its state, the phase (brief, on, burn, end) and the ship's clock;
+  the resources and crew are the sim's own (`voyage.crew`). Both survive a page load and the crossing to a cutter and
+  back (on the cutter's page the mission waits).
+
+**What was decided, and why** (no one to ask overnight; the sensible default each time):
+
+- *Coordinates*: a mission's places are metres from the carrier as she arrives, nose -z: she starts at the origin,
+  unturned (checked), and the burn puts her back there at rest, so a reload and a burn place things the same way.
+- *Off where it would change something checked*: on `hold=1` pages (the scripted checks), with `?mission=0`, with
+  `?career=` (the deck hand's career is its own story), and off the carrier's page. `?mission=<id>` starts that one
+  fresh. `?dc=0` keeps a mission's raids away (their objectives pass once their time has gone by).
+- *Salvage counts when it is aboard*: a craft that takes a thing carries it (a fighter one load, a cutter three) and it
+  is credited when she is back on her pad or cradle; a craft lost with a load loses it. The map's `salvage` order
+  brings her home by itself once she has it.
+- *Raids come one at a time*: a mission's raid waits while another is on; a raid is over when the raider is gone.
+- *The view objectives count with the map paused* (it opens paused): the rules are stepped at no time gone by.
+- *Injuries do not change how fast or how well anyone works*: that would touch the guns and the parties in the
+  scripted runs; they show in the panels and want the sick bay.
+- *Repairs are paid per job before it starts*, with the campaign on only; a burn finishes every job paid for.
+  Ammunition is bought back at the burn, a round at a time by its kind's cost; the cheap fighters still rearm free on
+  their pads (their rounds are the fleet's, not the magazines').
+- *Recruits*: volunteers at the burn's `cost` each, as many as you take up to `come`; survivors free. R refuses while
+  a mission runs, and works again in free roam.
+- *Not kept across a page load*: her damage, rounds and a raid in progress (the carrier's never were). A reload in the
+  middle of a mission starts her whole and full.
+- *The Lantern's track* was first laid within 3 km of the carrier, and the raid on her sank the hauler with two
+  flights on her; it now passes about 6 km out, with a 3 km threat radius. A first number, not balanced.
+
+**What is left**:
+
+- *Balance*: the rewards, costs and the Lantern's danger are first numbers. In the test play the Lantern came through
+  untouched; the Breakers cost about 200 in repairs and 1,000 in rounds.
+- *Things are not solid* and the cheap model flies through them; the hulk is a darkened freighter; a field of rocks is
+  scaled from the first game's.
+- *The hauler at the buoy* stays there: no jump, no leaving.
+- *Damage, rounds and a raid in progress across a page load*: the carrier's state is still not saved.
+- *The tracker* covers the cutaway's colour key on a small screen.
+- *Recorded voices* for the mission's lines (subtitles only), and for the CIC's raid calls.
+- *More missions*: a mission is one file (CLAUDE.md, "How to add a mission"); the burn's `to` chains them. A random
+  patch of space (a seed) for after the written ones.
 
 ### 8. Space walks from the cutter (after 7) [9]
 
