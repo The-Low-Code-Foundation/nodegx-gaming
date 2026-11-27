@@ -104,6 +104,8 @@ import { CrewPanel } from './crew-panel.mjs';
 import { loadKinds } from '../core/crew/bought.mjs';
 import { Fleet } from './fleet.mjs';
 import { SpaceMap } from './space-map.mjs';
+import { Missions } from './missions.mjs';
+import { loadMissions } from '../core/missions.mjs';
 import { glass as GLASS } from '../interiors.mjs';
 
 // The spin-drum carrier (design/CARRIER-REBUILD.md). The first carrier (400 m, three decks, gravity only while her
@@ -505,7 +507,7 @@ const seats = { walk, helm: helmSeat, ...(fighterSeat ? { fighter: fighterSeat }
 G.cockpit = cockpit;
 Object.assign(G, {
   scene, seats,
-  say: (t) => routine.note(t, 5),
+  say: (t, secs = 5) => routine.note(t, secs),
   // The crew at her helm (pilot.mjs), made the first time the space map gives her an order (fleet.mjs): the carrier's
   // helmsman flies quietly (the pilot's calls are the cutter commander's). A small ship's own pilot is made below.
   // Her hands are the command department's training (crew-life.mjs `helmSkill`; 0.8, the pilot's default, as she began).
@@ -630,6 +632,7 @@ function frame() {
   const real = Math.min(0.1, (now - last) / 1000), steps = G.space ? G.space.steps(real) : contacts.steps(real);
   for (let i = 0; i < steps.length; i++) tick(steps[i], i === steps.length - 1, real);
   G.space?.draw(real);
+  G.missions?.draw(real); // the mission's card (missions.mjs)
   last = now;
   requestAnimationFrame(frame);
 }
@@ -693,7 +696,7 @@ function tick(dt, draw = true, real = dt) {
   }
   machineryFrame(C, time, { power: ship.power, reactor: ship.sys('reactor') });
   setsFrame(C, dt, time);
-  ship.auto = autoRaids && career.allows('raids'); // raiders come by themselves once you are a gunner
+  ship.auto = autoRaids && career.allows('raids') && !G.missions?.holdsRaids; // raiders come by themselves once you are a gunner; in a mission, its own
   dc.frame(dt, f, walker, mode);
   ship.frame(dt, f, walker, mode);
   plant.frame(dt, { stations: ship.stations }); // after integrity has set the thrusters' health: heat and tanks cap the drive
@@ -709,6 +712,7 @@ function tick(dt, draw = true, real = dt) {
   guns.frame(dt, mode === 'gun' ? f : IDLE, mode, camera);
   contacts.frame(dt); // the CIC's picture of a raid seen coming, general quarters and time compression
   G.fleet?.frame(dt); // the space map's ships, cheaply: her flights and cutters flying their orders (fleet.mjs)
+  G.missions?.frame(dt, time); // the mission in this patch of space: its rules, raids, things and resources (missions.mjs)
   guns.fdmg?.frame(dt, { cockpit: mode === 'fighter' && !fading }); // her damage seen and heard: looks only
   repairs?.frame(dt, f, walker, mode); // the repair crews on the damaged fighters' pads; holds the one you are in
   hullRepair?.frame(dt, f, walker, mode); // the drones and damage control parties mending her, by priority
@@ -918,6 +922,7 @@ function go(how) {
     career.free();
     G.command = true;
     setMode('cutaway');
+    G.missions?.begin(); // the mission she is in: its briefing, if it is due (missions.mjs)
   } else {
     const fresh = how === 'fresh' || !Career.saved(K);
     if (fresh && whoCard && career.voy && K.start.ship === SHIP_ID) return whoCard.open(loadVoyage().career?.you ?? null);
@@ -1177,6 +1182,15 @@ window.__carrier.roster = roster;
 // (space-map.mjs), the third view in the Tab cycle. Nothing in either runs until an order is given.
 const fleet = (G.fleet = window.__carrier.fleet = new Fleet(G, { people: PEOPLE }));
 G.space = window.__carrier.space = new SpaceMap(G, { fleet, contacts, possession, roster, input });
+
+// Missions in patches of space (design/COMMAND.md phase 7, missions.mjs): what is out here, what is to be done, the
+// resources, and the long burn to the next. Off on a scripted check's page (`hold=1`), with `?mission=0`, with
+// `?career=` (the deck hand's career is its own story) and on a ship with no fighters; `?mission=<id>` starts that one.
+const MISSION_Q = q.get('mission');
+const campaignOn = q.get('hold') !== '1' && MISSION_Q !== '0' && !careerAsked && SHIP_ID === 'carrier' && fleet.groups.length > 0;
+const MDATA = campaignOn ? await loadMissions(fetchJson).catch((e) => (console.warn('no missions', e), null)) : null;
+G.missions = window.__carrier.missions = new Missions(G, { data: MDATA, world, dock, mode: () => mode, start: MISSION_Q, campaign: !!MDATA, raids: autoRaids });
+if (startEl.hidden) G.missions.begin(); // a page opened at a place (?at=, the crossing back from a cutter): no start screen
 
 // ?hold=1: no frames until a script steps them with `__carrier.tick()` (tools/carrier-check.mjs).
 arrived(); // came through a docking port: she is built, the airlock's card comes down (voyage.mjs)

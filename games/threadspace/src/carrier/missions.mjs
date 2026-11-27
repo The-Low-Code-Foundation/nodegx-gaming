@@ -1,0 +1,755 @@
+// Missions in the game (design/COMMAND.md phase 7): the patch of space she is in, what is in it, what is to be done
+// there, and the long burn to the next. The rules are src/core/missions.mjs (`Mission`, headless; the format is at the
+// top of that file); this is what puts them aboard:
+//
+// - **What is there** (`build`): each thing of the mission as a mesh in the world (`world`, main.mjs: a station, a
+//   rock, a field of rocks, the derelict Meridian, a wreck, crates, a hauler, a lifeboat, a beacon), at its place from
+//   the file (metres, the carrier at the origin as she arrives, nose -z), with a marker that keeps a few pixels on the
+//   screen however far off it is. The opening's yard is main.mjs's own `dock`, already there; a mission without
+//   `dock: true` hides it.
+// - **The rules' world** (`world()`): ours (the carrier and every craft of the fleet, fleet.mjs, as the cheap model has
+//   her or as you fly her), the foes (the raider and its bandits), whether a raid is on, the views you have opened, who
+//   you are in, the orders given on the map. `frame(dt)` steps the mission on the game's own time (a paused map pauses
+//   it) and does what it hands back: a raid (`ship.attack(from, { escorts })`: seen coming from far out, phase 1), a
+//   line on the screen, resources credited, a load lost, a ship sunk.
+// - **The space map** (space-map.mjs): `mapDraw` puts each thing on the map (a ring; gold where an objective wants it,
+//   cyan to be surveyed), `orderFor(u, id)` is the order a right click on it gives the ship picked (salvage it, survey
+//   it, escort it, or go near it), `thingCard` its card, `listHtml` the mission on the list card.
+// - **Resources** (Homeworld's RUs): the crew sim's `s.resources` (crew-life.mjs; 1,500 to start), which pays for the
+//   rooms you buy. Salvage brought home and objectives done add to it; repairs (carrier-repair.mjs `stores`: each job
+//   pays `costs.repair` a second of its work before a drone or a party starts on it), ammunition, replacements for
+//   lost craft and recruits come out of it (content/missions/index.json `costs`).
+// - **The long burn** (`burnCard`, `light`): once a mission is complete, the burn out to the next. Her craft come home
+//   first; you choose what to pay for (repairs, rounds, replacements, volunteers) as far as the resources go; then the
+//   ship's clock runs forward `burn.days` with the crew living through it (the sim stepped a day at a time: they eat,
+//   sleep, train, and the sick bay treats the hurt), the volunteers you took and the survivors you rescued come aboard
+//   to be given jobs (the crew panel's Recruits), every repair paid for is done, and she arrives in the next patch of
+//   space at the origin, at rest, for its briefing (`briefCard`). The last mission's burn has nowhere to go: free roam,
+//   the random raids back.
+// - **The cards**: the tracker (`#c-mission`: the mission, its objectives with their progress, the resources, and the
+//   long burn's button once it is done), the briefing (`#c-brief`) and the burn (`#c-burn`).
+//
+// What is kept (voyage.mission, localStorage, across a page load and the crossing to a cutter): the mission, its
+// state, the phase (brief, on, burn, end) and the ship's clock. The resources and the crew are the crew sim's own
+// (voyage.crew). Her damage, rounds and raids are not kept across a page load (the carrier's never were). On a cutter's
+// page the mission waits: it runs on the carrier's page only.
+//
+// Off (`campaign` false, nothing here runs and `ship.auto`'s random raids are as they were): on a scripted check's page
+// (`hold=1`), with `?mission=0`, or on a ship without fighters. `?mission=<id>` starts mission <id> fresh. `?dc=0`
+// keeps the mission's raids from coming (their objectives pass once their time has gone by).
+
+import * as THREE from 'three';
+import { Mission, KINDS, freshState } from '../core/missions.mjs';
+import { loadVoyage, saveVoyage } from '../core/voyage.mjs';
+import { station, derelict, asteroidField } from '../scenery.mjs';
+import { freighter, pod } from '../ships.mjs';
+import { mulberry } from '../util.mjs';
+
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const km = (d) => (d < 1000 ? `${Math.round(d)} m` : `${(d / 1000).toFixed(d < 10000 ? 1 : 0)} km`);
+const v3 = (a, out = new THREE.Vector3()) => out.set(a[0], a[1], a[2]);
+const DAY = 86400;
+/** A marker's colours: wanted by an objective (to take, to bring home), to survey, there to be seen, done with. */
+const MARK = { take: '#ffc850', scan: '#7dd8ff', ship: '#9fe0b0', plain: '#b8c2cc', done: '#5c6670' };
+const SAVE_T = 5;
+
+/** A marker that keeps its size on the screen (pixels, not metres) and blinks, so a thing reads from far off. */
+let ringTex = null;
+function ringTexture() {
+  if (ringTex) return ringTex;
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d');
+  g.strokeStyle = '#ffffff';
+  g.lineWidth = 5;
+  g.beginPath();
+  g.arc(32, 32, 24, 0, Math.PI * 2);
+  g.stroke();
+  g.fillStyle = '#ffffff';
+  g.beginPath();
+  g.arc(32, 32, 4, 0, Math.PI * 2);
+  g.fill();
+  ringTex = new THREE.CanvasTexture(c);
+  ringTex.colorSpace = THREE.SRGBColorSpace;
+  return ringTex;
+}
+
+/** Its own copies of the shared materials (the cutaway's planes go on the carrier's), darkened by `dim`. */
+function ownMaterials(obj, dim = 1) {
+  obj.traverse((o) => {
+    if (!o.material) return;
+    const one = (m) => {
+      const n = m.clone();
+      if (dim !== 1 && n.color && !n.emissive?.getHex?.()) n.color.multiplyScalar(dim);
+      return n;
+    };
+    o.material = Array.isArray(o.material) ? o.material.map(one) : one(o.material);
+  });
+  return obj;
+}
+
+/** A lumpy rock `size` metres across. */
+function rock(size, seed) {
+  const r = mulberry(seed), geo = new THREE.IcosahedronGeometry(1, 3), p = geo.attributes.position, v = new THREE.Vector3();
+  const bumps = [0, 1, 2, 3, 4].map(() => new THREE.Vector3(r() - 0.5, r() - 0.5, r() - 0.5).normalize());
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i);
+    let k = 1;
+    for (const b of bumps) k += 0.16 * Math.max(0, v.dot(b)) ** 3 - 0.05;
+    k *= 0.9 + 0.2 * r();
+    p.setXYZ(i, v.x * k, v.y * k * 0.8, v.z * k);
+  }
+  geo.computeVertexNormals();
+  const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: '#8d9299', roughness: 0.95, metalness: 0.05, flatShading: true }));
+  m.scale.setScalar(size / 2);
+  m.rotation.set(r() * 6, r() * 6, r() * 6);
+  return m;
+}
+
+/** The mesh for thing `T` (its kind's), not yet placed. */
+function meshFor(T, seed) {
+  const g = new THREE.Group();
+  const r = mulberry(seed);
+  if (T.kind === 'rock') g.add(rock(T.size ?? 120, seed));
+  else if (T.kind === 'rocks') {
+    const f = asteroidField(r, T.count ?? 14);
+    f.scale.setScalar((T.radius ?? 1500) / 2700);
+    g.add(f);
+  } else if (T.kind === 'station') g.add(ownMaterials(station({ seed: 5 + (seed % 7) })));
+  else if (T.kind === 'derelict') g.add(ownMaterials(derelict()));
+  else if (T.kind === 'wreck') {
+    const w = ownMaterials(freighter(), 0.45);
+    w.rotation.set(0.5, 1.1, 2.4);
+    g.add(w);
+  } else if (T.kind === 'crates' || T.kind === 'lifeboat') {
+    const n = T.kind === 'crates' ? 3 : 1;
+    for (let i = 0; i < n; i++) {
+      const p = ownMaterials(pod({ core: T.kind === 'lifeboat' }));
+      p.position.set((r() - 0.5) * 14, (r() - 0.5) * 8, (r() - 0.5) * 14);
+      p.rotation.set(r() * 6, r() * 6, r() * 6);
+      if (T.kind === 'lifeboat') p.scale.setScalar(1.6);
+      g.add(p);
+    }
+  } else if (T.kind === 'hauler') g.add(ownMaterials(freighter()));
+  else if (T.kind === 'beacon') {
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, 6, 8), new THREE.MeshStandardMaterial({ color: '#9aa4ad', roughness: 0.6, metalness: 0.4 }));
+    g.add(m);
+  }
+  // A light on it that blinks (and, from far off, the marker).
+  const lamp = new THREE.Sprite(new THREE.SpriteMaterial({ map: ringTexture(), color: MARK.plain, transparent: true, depthWrite: false, sizeAttenuation: false, opacity: 0.9 }));
+  lamp.scale.set(0.022, 0.022, 1);
+  lamp.renderOrder = 900;
+  g.add(lamp);
+  g.userData.lamp = lamp;
+  return g;
+}
+
+export class Missions {
+  /** `G` the game in hand (main.mjs); `data` the missions (`loadMissions`); `world` the group outside the ship; `dock`
+   *  main.mjs's station; `mode()` the seat you are in; `start` a mission id to start fresh (`?mission=<id>`), or null;
+   *  `campaign` false: nothing runs; `raids` false: the mission's raids never come (`?dc=0`). */
+  constructor(G, { data, world, dock, mode, start = null, campaign = true, raids = true }) {
+    Object.assign(this, { G, data, world, dock, mode, raids });
+    this.campaign = !!campaign && !!data?.index?.order?.length;
+    this.costs = data?.index?.costs ?? {};
+    this.views = new Set();
+    this.meshes = new Map();
+    this.started = false;
+    this.saveT = SAVE_T;
+    this.cardT = 0;
+    this.html = {};
+    this.log = []; // what happened, for tests and the card: { t, what }
+    this.el = document.getElementById('c-mission');
+    this.briefEl = document.getElementById('c-brief');
+    this.burnEl = document.getElementById('c-burn');
+    // The stocks she starts with are full: the burn fills them back to these.
+    const g = G.guns;
+    this.full = {
+      tubes: g.tubeStock ?? 0,
+      broad: Object.fromEntries(Object.entries(g.broad ?? {}).map(([k, b]) => [k, b.stock])),
+      rail: g.rail?.stock != null ? { one: g.rail.stock } : Object.fromEntries(Object.entries(g.rail ?? {}).map(([k, b]) => [k, b.stock])),
+      pdcs: (g.pdcs ?? []).map((p) => p.stock),
+      turrets: (g.turrets ?? []).map((t) => t.stock)
+    };
+    if (!this.campaign) return;
+    // What was kept: the mission she is in, or the opening.
+    const v = loadVoyage();
+    let st = v.mission?.v === 1 && v.mission.campaign ? v.mission : null;
+    if (start && data.byId.has(start)) st = null;
+    if (st && !data.byId.has(st.id)) st = null;
+    const id = st?.id ?? (start && data.byId.has(start) ? start : data.index.order[0]);
+    this.st = st ?? { v: 1, campaign: true, id, phase: 'brief', s: null, clock: null, burn: null };
+    this.M = data.byId.get(this.st.id);
+    this.m = new Mission(this.M, this.st.s);
+    this.st.s = this.m.s;
+    // The ship's clock goes on from where the voyage left it (the long burns moved it on).
+    if (this.st.clock != null && G.routine && this.st.clock > G.routine.t) G.routine.setTime(this.st.clock);
+    this.build();
+    // Repairs are paid for out of the resources (carrier-repair.mjs `paid`).
+    if (G.repair) G.repair.stores = (t) => this.spend(Math.max(this.costs.repairMin ?? 10, (this.costs.repair ?? 0.5) * (t.T ?? 0)), `repair: ${t.part?.name ?? t.name ?? 'a job'}`);
+    // Recruits come on the long burn now, not on R.
+    if (G.crewPanel) G.crewPanel.recruitBlock = () => (this.st.phase === 'end' ? null : 'Recruits come aboard between missions, on the long burn.');
+    this.hookCards();
+    addEventListener('pagehide', () => this.save());
+  }
+
+  /** The mission's raids are its own: `ship.auto`'s random ones wait (main.mjs) until the written missions are done. */
+  get holdsRaids() {
+    return this.campaign && this.st?.phase !== 'end';
+  }
+
+  // --- the patch of space ---------------------------------------------------------------------------------------------
+
+  /** The meshes of this mission's things, in the world; the yard's dock shown only where the mission has it. */
+  build() {
+    for (const o of this.meshes.values()) if (o !== this.dock) this.world.remove(o);
+    this.meshes.clear();
+    if (this.dock) this.dock.visible = !!this.M.dock;
+    (this.M.things ?? []).forEach((T, i) => {
+      let o;
+      if (T.dock && this.dock) {
+        o = this.dock;
+        if (!o.userData.lamp) {
+          const lamp = new THREE.Sprite(new THREE.SpriteMaterial({ map: ringTexture(), color: MARK.plain, transparent: true, depthWrite: false, sizeAttenuation: false, opacity: 0.9 }));
+          lamp.scale.set(0.022, 0.022, 1);
+          lamp.renderOrder = 900;
+          o.add(lamp);
+          o.userData.lamp = lamp;
+        }
+      } else {
+        o = meshFor(T, 11 + i * 37 + this.M.id.length);
+        o.name = `mission-${T.id}`;
+        o.position.copy(v3(T.at));
+        if (T.path) o.lookAt(v3(T.path));
+        this.world.add(o);
+      }
+      this.meshes.set(T.id, o);
+    });
+    this.place();
+  }
+
+  /** Each thing where the rules have it, shown or not, and its marker's colour. */
+  place(time = 0) {
+    for (const [id, o] of this.meshes) {
+      const T = this.m.thing(id), p = this.m.posOf(id), st = this.m.s.things[id];
+      if (!T.dock) o.position.set(p.x, p.y, p.z);
+      o.visible = !!st?.shown && !st.gone && (st.hull > 0 || !T.path);
+      const lamp = o.userData.lamp;
+      if (!lamp) continue;
+      const kind = this.markOf(id);
+      lamp.material.color.set(MARK[kind]);
+      lamp.material.opacity = kind === 'done' ? 0.35 : 0.55 + 0.4 * (Math.sin(time * 3 + id.length) > 0 ? 1 : 0.4);
+    }
+  }
+
+  /** What a thing's marker says: take (an objective wants it brought home, or it is worth something), scan (an open
+   *  survey wants it), ship (a ship of the mission's), plain, or done (nothing more wanted of it). */
+  markOf(id) {
+    const m = this.m, T = m.thing(id);
+    if (m.wanted(id)) return 'take';
+    const open = (this.M.objectives ?? []).filter((O) => m.open(O));
+    if (open.some((O) => O.kind === 'scan' && O.thing === id)) return 'scan';
+    if (open.some((O) => (O.kind === 'escort' || O.kind === 'rescue') && O.thing === id)) return 'ship';
+    if ((this.M.objectives ?? []).some((O) => O.thing === id || O.things?.includes(id))) return 'done';
+    return KINDS[T.kind]?.ship ? 'ship' : 'plain';
+  }
+
+  /** Where thing `id` is now (world). */
+  posOfThing(id, out = new THREE.Vector3()) {
+    const p = this.m?.posOf(id);
+    return p ? out.set(p.x, p.y, p.z) : null;
+  }
+
+  velOfThing(id, out = new THREE.Vector3()) {
+    const v = this.m?.velOf(id) ?? { x: 0, y: 0, z: 0 };
+    return out.set(v.x, v.y, v.z);
+  }
+
+  // --- the rules' world -----------------------------------------------------------------------------------------------
+
+  /** A raid is on: seen coming, or a raider in reach. */
+  raidOn() {
+    const R = this.G.guns.raider;
+    return !!this.G.ship.inbound || !!(R && !R.gone && !R.dead && !R.target);
+  }
+
+  rulesWorld() {
+    const { G } = this, F = G.fleet;
+    return {
+      ours: () => {
+        const out = [{ id: 'carrier', kind: 'carrier', p: G.C.obj.position, v: G.body.vel, out: false, parked: false, lost: false }];
+        for (const g of F?.groups ?? []) {
+          for (const c of g.crafts) {
+            const p = c.pos(new THREE.Vector3());
+            const v = c.real && G.fighter?.body ? G.fighter.body.vel : c.out && c.s ? c.s.v : G.body.vel;
+            out.push({ id: c.id, kind: c.kind, p, v, out: c.out, parked: c.state === 'parked', lost: c.state === 'lost' });
+          }
+        }
+        return out;
+      },
+      foes: () => (F?.foes() ?? []).filter((f) => f.kind === 'raider' || f.kind === 'bandit').map((f) => ({ kind: f.kind, p: f.p })),
+      raidOn: this.raidOn(),
+      views: this.views,
+      possessed: !!G.possession?.cur,
+      ordered: new Set((F?.log ?? []).filter((l) => l.move).map((l) => l.move))
+    };
+  }
+
+  /** Off the start screen (main.mjs `go('free')`, or a page opened at a place): the briefing, if it is due. */
+  begin() {
+    if (!this.campaign) return;
+    this.started = true;
+    if (this.st.phase === 'brief') this.briefCard();
+    else if (this.st.phase === 'burn') this.burnCard();
+  }
+
+  /** Each tick (main.mjs, after the fleet): the views you have opened, the rules, what they hand back, the meshes. */
+  frame(dt, time = 0) {
+    if (!this.campaign) return;
+    this.ticked = true;
+    this.looked();
+    if (this.started && this.st.phase === 'on') {
+      for (const a of this.m.step(dt, this.rulesWorld())) this.act(a);
+      if (this.m.complete && !this.st.doneSaid) {
+        this.st.doneSaid = true;
+        this.note(`${this.M.name}: done. ${this.M.burn?.to ? 'The long burn is yours when you are ready (the mission card).' : 'That is the last of the written missions.'}`, 8);
+        this.save();
+      }
+    }
+    this.place(time);
+    if ((this.saveT -= dt) <= 0) this.save();
+  }
+
+  /** The views you have opened (the objectives that teach them). */
+  looked() {
+    const { G } = this;
+    if (this.mode?.() === 'cutaway') this.views.add('cutaway');
+    if (G.space?.on) this.views.add('space');
+    if (G.crewPanel?.open) this.views.add('crew');
+  }
+
+  /** Does what the rules handed back. */
+  act(a) {
+    const { G } = this;
+    if (a.do === 'raid') {
+      this.log.push({ t: this.m.s.t, what: `raid ${a.id} from ${a.from}` });
+      if (this.raids) G.ship.attack(a.from, { escorts: a.escorts });
+      else this.note('(A raid was due: raids are off on this page.)');
+    } else if (a.do === 'say') this.note(a.text, 8);
+    else if (a.do === 'reveal') this.note(`CIC: new contact, ${this.m.thing(a.thing)?.name ?? 'something'}, on the map.`);
+    else if (a.do === 'credit') {
+      this.earn(a.n);
+      this.note(`+${a.n} resources: ${a.why}.`, 4);
+    } else if (a.do === 'done') this.log.push({ t: this.m.s.t, what: `done ${a.O.id}` });
+    else if (a.do === 'failed') (this.log.push({ t: this.m.s.t, what: `failed ${a.O.id}` }), this.note(`Failed: ${a.O.text}`, 6));
+    else if (a.do === 'taken') this.note(`${this.m.thing(a.thing)?.name} taken aboard ${G.fleet?.craft(a.by)?.name ?? a.by}: bring her home.`, 5);
+    else if (a.do === 'lost') this.note(`${this.m.thing(a.thing)?.name} is lost with ${G.fleet?.craft(a.by)?.name ?? a.by}.`, 6);
+    else if (a.do === 'survivors') this.note(`${a.n} survivors aboard. They will want work: they come to the jobs board on the long burn.`, 6);
+    else if (a.do === 'sunk') this.note(`The ${this.m.thing(a.thing)?.name ?? 'ship'} is gone.`, 6);
+    this.cardHtml = null;
+  }
+
+  note(text, secs = 5) {
+    this.last = text;
+    this.G.say?.(text, secs);
+  }
+
+  // --- resources -----------------------------------------------------------------------------------------------------
+
+  get resources() {
+    return this.G.crew?.sim?.s.resources ?? (this.st.bank ??= 1500);
+  }
+
+  earn(n) {
+    if (this.G.crew?.sim) this.G.crew.sim.s.resources += n;
+    else this.st.bank = this.resources + n;
+  }
+
+  /** Pays `n` if there is that much: true, or false and nothing paid. */
+  spend(n, why = '') {
+    n = Math.ceil(n);
+    if (this.resources < n) return false;
+    this.earn(-n);
+    if (why) this.log.push({ t: this.m?.s.t ?? 0, what: `-${n} ${why}` });
+    return true;
+  }
+
+  // --- the space map -------------------------------------------------------------------------------------------------
+
+  /** Each thing on the map (space-map.mjs `draw`), as a ring with its name and what is wanted of it. */
+  mapDraw(map, planeY) {
+    if (!this.campaign || !this.m) return;
+    const C0 = this.G.C.obj.position;
+    for (const T of this.M.things ?? []) {
+      if (!this.m.here(T.id) && !(T.path && this.m.s.things[T.id]?.shown)) continue;
+      const p = this.posOfThing(T.id), kind = this.markOf(T.id);
+      const sub = [km(p.distanceTo(C0)), this.wantText(T.id)].filter(Boolean).join(' · ');
+      map.blip(p, planeY, { kind: 'thing', id: `m:${T.id}`, col: MARK[kind], size: T.kind === 'rocks' ? 7 : 5, shape: 'ring', label: T.name, sub, vel: T.path ? this.velOfThing(T.id).sub(this.G.body.vel) : null });
+    }
+  }
+
+  /** What is wanted of thing `id`, in a few words. */
+  wantText(id) {
+    const m = this.m, T = m.thing(id), st = m.s.things[id];
+    const O = (this.M.objectives ?? []).find((o) => m.open(o) && (o.thing === id || o.things?.includes(id)));
+    if (st?.gone && !st.credited) return 'aboard: bring her home';
+    if (O?.kind === 'scan') return `survey: ${Math.round(m.progress(O) * 100)}%`;
+    if (O?.kind === 'escort') return `escort · hull ${Math.round(st.hull)}%`;
+    if (m.wanted(id)) return `${T.take === 'cutter' ? 'a cutter' : T.take === 'fighter' ? 'a fighter' : 'a fighter or a cutter'} to take it${m.s.work[id] ? ` · ${Math.round((m.s.work[id] / (T.secs ?? 15)) * 100)}%` : ''}`;
+    return '';
+  }
+
+  /** The order a right click on thing `id` gives unit `u` (space-map.mjs): salvage it, survey it, escort it, or go
+   *  near it. Null, with a line said, when `u` can do nothing with it. */
+  orderFor(u, id) {
+    const m = this.m, T = m?.thing(id), F = this.G.fleet;
+    if (!T) return null;
+    const p = this.posOfThing(id);
+    const near = (d) => {
+      const from = F.posOfUnit(u.id) ?? this.G.C.obj.position.clone();
+      const off = from.clone().sub(p);
+      if (off.lengthSq() < 1) off.set(1, 0, 0);
+      return p.clone().add(off.setLength(d));
+    };
+    if (u.kind === 'carrier') return { move: 'move', at: near(Math.max(1500, (T.radius ?? 0) + 1500)) };
+    const open = (this.M.objectives ?? []).filter((O) => m.open(O));
+    if (T.path && open.some((O) => O.kind === 'escort' && O.thing === id)) return { move: 'escort', of: `m:${id}` };
+    if (m.wanted(id)) {
+      const k = u.kind === 'cutter' ? 'cutter' : 'fighter';
+      if (!m.takes(T, k)) return this.note(`${T.name}: that wants ${T.take === 'cutter' ? 'a cutter' : 'a fighter'}.`), null;
+      return { move: 'salvage', thing: id, why: 'take' };
+    }
+    const scan = open.find((O) => O.kind === 'scan' && O.thing === id);
+    if (scan) {
+      const from = F.posOfUnit(u.id) ?? this.G.C.obj.position.clone();
+      const off = from.clone().sub(p);
+      if (off.lengthSq() < 1) off.set(1, 0, 0);
+      return { move: 'salvage', thing: id, why: 'scan', off: off.setLength(Math.min(800, (scan.reach ?? 2000) * 0.45)) };
+    }
+    return { move: 'move', at: near(Math.max(400, (T.radius ?? 0) + 400)) };
+  }
+
+  /** Whether step `s` (a `salvage`) is done with: the thing taken, or its survey done. */
+  doneWith(s) {
+    const m = this.m;
+    if (!m?.thing(s.thing)) return true;
+    if (s.why === 'take') return !m.here(s.thing) || !m.wanted(s.thing);
+    return !(this.M.objectives ?? []).some((O) => O.kind === 'scan' && O.thing === s.thing && m.open(O));
+  }
+
+  /** Whether any of group `g`'s craft carries something home. */
+  carrying(g) {
+    return g.crafts.some((c) => this.m?.s.carry[c.id]?.length);
+  }
+
+  thingName(id) {
+    return this.m?.thing(id)?.name ?? id;
+  }
+
+  /** The card of thing `id` on the map. */
+  thingCard(id, map) {
+    const m = this.m, T = m?.thing(id);
+    if (!T) return null;
+    const p = this.posOfThing(id), F = this.G.fleet;
+    const groups = F.groups.filter((g) => g.crafts.some((c) => c.state !== 'lost'));
+    const what = this.wantText(id) || { rock: 'a rock', rocks: 'a field of rocks', station: 'a station', derelict: 'a derelict', wreck: 'a wreck', crates: 'crates adrift', hauler: 'a ship', lifeboat: 'a lifeboat', beacon: 'a beacon' }[T.kind];
+    const worth = T.value ? `<div class="m-row"><span class="m-lbl">Worth</span>${T.value} resources brought home</div>` : T.survivors ? `<div class="m-row"><span class="m-lbl">Aboard</span>${T.survivors} people</div>` : '';
+    return `${map.head(T.name, `${km(p.distanceTo(this.G.C.obj.position))} from the carrier · ${esc(what)}`, MARK[this.markOf(id)])}
+      ${worth}
+      <div class="m-row"><span class="m-lbl">Send</span>${groups.map((g) => `<button class="small" data-do="thingWith" data-id="${esc(g.id)}">${esc(g.short)}</button>`).join('')}<button class="small" data-do="thingWith" data-id="carrier">Carrier</button></div>
+      <div class="m-note">${esc(this.howTo(T))}</div>`;
+  }
+
+  howTo(T) {
+    if (KINDS[T.kind]?.take && T.take) return `To take it: send ${T.take === 'cutter' ? 'a cutter' : T.take === 'fighter' ? 'a fighter' : 'a flight or a cutter'}; she holds alongside for ${T.secs ?? 15} s, then comes home with it. It counts once she is back aboard.`;
+    if (T.path) return 'A ship under way: escort her and keep the raiders off.';
+    if (KINDS[T.kind]?.scan) return 'Send a ship within range of it to survey it.';
+    return '';
+  }
+
+  /** The mission on the map's list card. */
+  listHtml() {
+    if (!this.campaign || !this.m) return '';
+    const rows = (this.M.things ?? []).filter((T) => this.m.here(T.id)).map((T) => `<div class="m-person" data-do="pick" data-kind="thing" data-id="m:${esc(T.id)}"><span><b style="color:${MARK[this.markOf(T.id)]}">${esc(T.name)}</b> ${esc(this.wantText(T.id))}</span></div>`).join('');
+    return `<div class="m-crew"><div class="m-lbl">${esc(this.M.name)}</div>${rows}</div>`;
+  }
+
+  barText() {
+    if (!this.campaign || !this.m) return '';
+    return ` · <b>${esc(this.M.name.toUpperCase())}</b> ${esc(this.M.place ?? '')} · ${Math.floor(this.resources)} resources`;
+  }
+
+  // --- the cards -----------------------------------------------------------------------------------------------------
+
+  hookCards() {
+    const on = (el, fn) => el?.addEventListener('pointerdown', (e) => {
+      const b = e.target.closest('[data-do]');
+      if (!b) return;
+      e.stopPropagation();
+      e.preventDefault();
+      fn(b.dataset.do, b.dataset);
+    });
+    on(this.el, (d) => {
+      if (d === 'burn') this.toBurn();
+      if (d === 'fold') (this.folded = !this.folded), (this.cardHtml = null);
+    });
+    on(this.briefEl, (d) => d === 'go' && this.go());
+    on(this.burnEl, (d, ds) => this.burnAct(d, ds));
+  }
+
+  /** The tracker, four times a second (main.mjs `frame`, from the draw). */
+  draw(real) {
+    if (!this.campaign || !this.el) return;
+    // Time stopped (the map opens paused): the views you open still count, at no time gone by.
+    if (!this.ticked && this.started && this.st.phase === 'on') {
+      this.looked();
+      for (const a of this.m.step(0, this.rulesWorld())) this.act(a);
+    }
+    this.ticked = false;
+    if ((this.cardT -= real) > 0 && this.cardHtml != null) return;
+    this.cardT = 0.25;
+    const show = this.started && (this.st.phase === 'on' || this.st.phase === 'end') && (this.briefEl?.hidden ?? true) && (this.burnEl?.hidden ?? true);
+    const mode = this.mode?.(), overview = mode === 'cutaway' || this.G.space?.on;
+    this.el.hidden = !show;
+    if (!show) return;
+    this.el.classList.toggle('person', !overview);
+    const html = this.trackerHtml(overview);
+    if (html !== this.cardHtml) (this.cardHtml = html), (this.el.innerHTML = html);
+  }
+
+  trackerHtml(full) {
+    if (this.st.phase === 'end') return `<div class="mi-head"><b>Free roam</b><span>${Math.floor(this.resources)} resources</span></div><div class="mi-note">The written missions are done. Raiders come as they please.</div>`;
+    const m = this.m, rows = m.list().filter((r) => full || r.state === 'open');
+    const li = rows.map((r) => {
+      const pct = r.prog != null && r.state === 'open' && r.prog > 0 ? ` <i>${Math.round(r.prog * 100)}%</i>` : '';
+      const mark = { done: '✓', failed: '✗', open: '›', later: '·' }[r.state];
+      return `<li class="${r.state}"><span class="mk">${mark}</span><span>${esc(r.text)}${r.O.optional ? ' <i>(optional)</i>' : ''}${pct}</span></li>`;
+    }).join('');
+    const done = m.complete;
+    const raid = Object.values(m.s.raids).some((r) => !r.over) ? '<div class="mi-alert">A raid is on.</div>' : '';
+    return `<div class="mi-head"><b>${esc(this.M.name)}</b><span>${esc(this.M.place ?? '')}</span><button data-do="fold" title="Fold">${this.folded ? '+' : '–'}</button></div>
+      ${this.folded ? '' : `<ol class="mi-obj">${li || '<li class="done"><span class="mk">✓</span><span>Nothing left to do here.</span></li>'}</ol>`}
+      ${raid}
+      <div class="mi-res">${Math.floor(this.resources)} resources${m.s.got ? ` · +${m.s.got} here` : ''}</div>
+      ${done && this.M.burn?.to ? '<button class="primary" data-do="burn">The long burn…</button>' : done ? '<button data-do="burn">Done here…</button>' : ''}`;
+  }
+
+  /** The briefing: where she is and what is to be done. */
+  briefCard() {
+    const el = this.briefEl;
+    if (!el) return this.go();
+    const obj = (this.M.objectives ?? []).filter((O) => !(O.after ?? []).length || O.kind !== 'possess').slice(0, 6);
+    el.innerHTML = `<div class="mi-card"><div class="mi-kicker">${esc(this.M.place ?? '')}</div><h2>${esc(this.M.name)}</h2>
+      <p>${esc(this.M.brief ?? '')}</p>
+      <ol class="mi-obj">${obj.map((O) => `<li class="open"><span class="mk">›</span><span>${esc(O.text)}</span></li>`).join('')}</ol>
+      <div class="mi-res">${Math.floor(this.resources)} resources</div>
+      <button class="primary" data-do="go">Take command</button></div>`;
+    el.hidden = false;
+  }
+
+  go() {
+    if (this.briefEl) this.briefEl.hidden = true;
+    if (this.st.phase === 'brief') this.st.phase = 'on';
+    this.cardHtml = null;
+    this.save();
+  }
+
+  // --- the long burn -------------------------------------------------------------------------------------------------
+
+  /** To the burn's card (the tracker's button). Her craft come home first, and no raid may be on. */
+  toBurn() {
+    if (!this.m.complete) return this.note('Not yet: there is still work here.');
+    const out = this.outCraft();
+    if (out.length) {
+      for (const g of this.G.fleet.groups) if (g.crafts.some((c) => c.out || c.state === 'launch')) this.G.fleet.order(g.id, { move: 'recover' });
+      return this.note(`Bringing them home first: ${out.map((c) => c.name).join(', ')}. The burn waits for them.`, 6);
+    }
+    if (this.raidOn()) return this.note('Not with a raider about.');
+    if (!this.M.burn?.to) {
+      this.st.phase = 'end';
+      this.note('The written missions are done: she is yours to roam. Raiders come as they please.', 8);
+      this.cardHtml = null;
+      return this.save();
+    }
+    this.st.phase = 'burn';
+    this.st.burn = { repair: true, ammo: true, replace: true, take: this.M.burn.recruits?.come ?? 0 };
+    this.save();
+    this.burnCard();
+  }
+
+  /** Craft not aboard: out, launching or landing (the real one you fly too). */
+  outCraft() {
+    return (this.G.fleet?.groups ?? []).flatMap((g) => g.crafts).filter((c) => c.out || c.state === 'launch' || c.state === 'landing' || (c.real && this.G.fighter?.flying));
+  }
+
+  /** What the burn would cost: { repair: { jobs, n }, ammo: { rounds, n }, replace: { list, n }, recruit: { come, cost } }. */
+  bill() {
+    const { G } = this, C = this.costs, g = G.guns, A = C.ammo ?? {};
+    const R = G.repair;
+    R?.scan?.();
+    const jobs = (R?.tasks ?? []).filter((t) => t.phase !== 'done' && !t.paid);
+    const repair = { jobs: jobs.length, n: Math.ceil(jobs.reduce((a, t) => a + Math.max(C.repairMin ?? 10, (C.repair ?? 0.5) * (t.T ?? 0)), 0)) };
+    let rounds = 0, n = 0;
+    const add = (have, full, per) => {
+      const d = Math.max(0, (full ?? 0) - (have ?? 0));
+      rounds += d;
+      n += d * (per ?? 0);
+    };
+    add(g.tubeStock, this.full.tubes, A.torpedo);
+    for (const [k, f] of Object.entries(this.full.broad)) add(g.broad?.[k]?.stock, f, A.broadside);
+    if (this.full.rail.one != null) add(g.rail?.stock, this.full.rail.one, A.slug);
+    else for (const [k, f] of Object.entries(this.full.rail)) add(g.rail?.[k]?.stock, f, A.slug);
+    (g.pdcs ?? []).forEach((p, i) => add(p.stock, this.full.pdcs[i], p.type === 'flak' ? A.flak : A.pdc));
+    (g.turrets ?? []).forEach((t, i) => add(t.stock, this.full.turrets[i], A.shell));
+    const lost = (G.fleet?.groups ?? []).flatMap((x) => x.crafts).filter((c) => c.state === 'lost');
+    const replace = { list: lost, n: lost.reduce((a, c) => a + (c.kind === 'cutter' ? C.cutter ?? 1500 : C.fighter ?? 600), 0) };
+    const rc = this.M.burn?.recruits ?? {};
+    return { repair, ammo: { rounds, n: Math.ceil(n) }, replace, recruit: { come: rc.come ?? 0, cost: rc.cost ?? 0, from: rc.from ?? null }, survivors: this.m.s.survivors ?? 0 };
+  }
+
+  burnCard() {
+    const el = this.burnEl;
+    if (!el) return this.light();
+    const b = this.bill(), c = this.st.burn ?? (this.st.burn = { repair: true, ammo: true, replace: true, take: b.recruit.come });
+    const next = this.data.byId.get(this.M.burn.to);
+    const total = (c.repair ? b.repair.n : 0) + (c.ammo ? b.ammo.n : 0) + (c.replace ? b.replace.n : 0) + c.take * b.recruit.cost;
+    const row = (key, label, n, what) => `<label class="mi-line"><input type="checkbox" data-do="tick" data-key="${key}" ${c[key] ? 'checked' : ''} ${n ? '' : 'disabled'}/><span>${label}</span><i>${what}</i><b>${n}</b></label>`;
+    el.innerHTML = `<div class="mi-card"><div class="mi-kicker">The long burn · ${this.M.burn.days} days</div><h2>To ${esc(next?.name ?? this.M.burn.to)}</h2>
+      <p>${esc(this.M.burn.text ?? '')}</p>
+      <div class="mi-sub">What to pay for on the way</div>
+      ${row('repair', 'Repairs', b.repair.n, b.repair.jobs ? `${b.repair.jobs} job${b.repair.jobs > 1 ? 's' : ''}` : 'she is whole')}
+      ${row('ammo', 'Rounds', b.ammo.n, b.ammo.rounds ? `${b.ammo.rounds} rounds` : 'her magazines are full')}
+      ${row('replace', 'Replacements', b.replace.n, b.replace.list.length ? b.replace.list.map((x) => x.name).join(', ') : 'nothing lost')}
+      <div class="mi-line"><span>Volunteers</span><i>${b.recruit.come ? `${esc(b.recruit.from ?? '')} · ${b.recruit.cost} each` : 'none'}</i>
+        <span class="mi-step"><button class="small" data-do="take" data-d="-1">−</button><b>${c.take}</b><button class="small" data-do="take" data-d="1">+</button></span><b>${c.take * b.recruit.cost}</b></div>
+      ${b.survivors ? `<div class="mi-line"><span>Survivors</span><i>rescued: they come aboard free</i><b>${b.survivors}</b></div>` : ''}
+      <div class="mi-total"><span>${Math.floor(this.resources)} resources</span><b class="${total > this.resources ? 'bad' : ''}">− ${total}</b></div>
+      ${total > this.resources ? '<div class="mi-note">Not enough for all of it: what is paid for first is the repairs, then the rounds, the replacements and the volunteers, as far as it goes.</div>' : ''}
+      <div class="mi-note">The crew live the days through: they eat, sleep, train, and the sick bay sees to the hurt. Recruits wait on the crew panel (C) for a job.</div>
+      <button class="primary" data-do="light">Light the drive</button> <button data-do="stay">Not yet</button></div>`;
+    el.hidden = false;
+  }
+
+  burnAct(d, ds) {
+    const c = this.st.burn;
+    if (d === 'tick') c[ds.key] = !c[ds.key];
+    else if (d === 'take') c.take = Math.max(0, Math.min(this.M.burn?.recruits?.come ?? 0, c.take + Number(ds.d)));
+    else if (d === 'stay') {
+      this.st.phase = 'on';
+      this.burnEl.hidden = true;
+      this.cardHtml = null;
+      return this.save();
+    } else if (d === 'light') return this.light();
+    this.burnCard();
+  }
+
+  /** The burn itself: pay, the days go by, the recruits come aboard, and she arrives in the next patch of space. */
+  light() {
+    const { G } = this, b = this.bill(), c = this.st.burn ?? { repair: true, ammo: true, replace: true, take: 0 }, Bn = this.M.burn;
+    const done = [];
+    // Repairs: every job the stores pay for is finished on the way.
+    if (c.repair && G.repair) {
+      const before = (G.repair.tasks ?? []).length;
+      const left = G.repair.finishAll();
+      if (before) done.push(`${before - left} repair${before - left === 1 ? '' : 's'} done${left ? `, ${left} waiting for stores` : ''}`);
+    }
+    // Rounds, a magazine at a time, as far as the resources go.
+    if (c.ammo && b.ammo.rounds) {
+      const got = this.restock();
+      done.push(`${got} rounds struck down into the magazines`);
+    }
+    // Lost craft replaced from the yard's spares.
+    if (c.replace) {
+      for (const x of b.replace.list) {
+        if (!this.spend(x.kind === 'cutter' ? this.costs.cutter ?? 1500 : this.costs.fighter ?? 600, `replace ${x.name}`)) break;
+        G.fleet.restore(x);
+        done.push(`${x.name} replaced`);
+      }
+    }
+    // The days go by, with the crew living through them.
+    const days = Bn.days ?? 3, t0 = G.routine?.t ?? 0, t1 = t0 + days * DAY;
+    const sim = G.crew?.sim;
+    if (sim) {
+      const ctx = { gq: false, flying: new Set(), you: null };
+      for (let t = t0 + DAY; t < t1 + 1; t += DAY) sim.step(Math.min(t, t1), ctx);
+    }
+    G.routine?.setTime(t1);
+    // Who comes aboard: the volunteers you paid for, and the survivors you brought home, free.
+    let joined = 0;
+    const take = Math.min(c.take, Math.floor(this.resources / Math.max(1, b.recruit.cost || 1)));
+    if (sim && take > 0 && this.spend(take * b.recruit.cost, `${take} volunteers`)) (sim.recruit(take, { from: b.recruit.from }), (joined += take));
+    if (sim && b.survivors > 0) (sim.recruit(b.survivors, { from: `rescued from the ${this.thingNameOfSurvivors() ?? 'wreck'}` }), (joined += b.survivors));
+    if (joined) done.push(`${joined} recruit${joined > 1 ? 's' : ''} aboard, waiting for a job`);
+    G.crew?.save?.();
+    // She arrives: at the origin, at rest, the next mission's patch of space round her.
+    this.arrive(Bn.to);
+    this.log.push({ t: 0, what: `burn to ${Bn.to}: ${done.join('; ')}` });
+    this.burnEl.hidden = true;
+    this.note(`${days} days on the drive. ${done.join('. ')}.`, 8);
+    this.briefCard();
+  }
+
+  thingNameOfSurvivors() {
+    return (this.M.things ?? []).find((T) => T.survivors)?.name?.replace(/^the /i, '');
+  }
+
+  /** Fills her magazines, cheapest per round last, as far as the resources go. Returns the rounds struck down. */
+  restock() {
+    const g = this.G.guns, A = this.costs.ammo ?? {};
+    let got = 0;
+    const fill = (have, full, per, set) => {
+      let d = Math.max(0, (full ?? 0) - (have ?? 0));
+      if (!d) return;
+      if (per > 0) d = Math.min(d, Math.floor(this.resources / per));
+      if (d <= 0) return;
+      this.spend(d * (per ?? 0));
+      set((have ?? 0) + d);
+      got += d;
+    };
+    fill(g.tubeStock, this.full.tubes, A.torpedo, (v) => (g.tubeStock = v));
+    for (const [k, f] of Object.entries(this.full.broad)) if (g.broad?.[k]) fill(g.broad[k].stock, f, A.broadside, (v) => (g.broad[k].stock = v));
+    if (this.full.rail.one != null && g.rail) fill(g.rail.stock, this.full.rail.one, A.slug, (v) => (g.rail.stock = v));
+    else for (const [k, f] of Object.entries(this.full.rail)) if (g.rail?.[k]) fill(g.rail[k].stock, f, A.slug, (v) => (g.rail[k].stock = v));
+    (g.turrets ?? []).forEach((t, i) => fill(t.stock, this.full.turrets[i], A.shell, (v) => (t.stock = v)));
+    (g.pdcs ?? []).forEach((p, i) => fill(p.stock, this.full.pdcs[i], p.type === 'flak' ? A.flak : A.pdc, (v) => (p.stock = v)));
+    return got;
+  }
+
+  /** Into mission `id`: its things built, the carrier at the origin and at rest. */
+  arrive(id) {
+    const { G } = this;
+    this.M = this.data.byId.get(id);
+    this.m = new Mission(this.M, freshState(this.M));
+    Object.assign(this.st, { id, phase: 'brief', s: this.m.s, burn: null, doneSaid: false, clock: G.routine?.t ?? null });
+    if (G.pilot?.busy) G.pilot.abort('arrived');
+    if (G.fleet) G.fleet.carrier.plan = [];
+    G.C.obj.position.set(0, 0, 0);
+    G.C.obj.quaternion.identity();
+    G.body.vel.set(0, 0, 0);
+    G.body.ang.set(0, 0, 0);
+    G.C.obj.updateMatrixWorld(true);
+    this.build();
+    this.cardHtml = null;
+    this.save();
+  }
+
+  save() {
+    if (!this.campaign) return;
+    this.st.s = this.m.s;
+    this.st.clock = this.G.routine?.t ?? this.st.clock;
+    const v = loadVoyage();
+    v.mission = this.st;
+    saveVoyage(v);
+    this.saveT = SAVE_T;
+  }
+
+  /** For the console and tests. */
+  info() {
+    if (!this.campaign) return { campaign: false };
+    return {
+      id: this.st.id, phase: this.st.phase, t: Math.round(this.m.s.t), resources: Math.floor(this.resources), got: this.m.s.got, complete: this.m.complete,
+      objectives: this.m.list().map((r) => `${r.state} ${r.O.id}${r.prog != null ? ` ${Math.round(r.prog * 100)}%` : ''}`),
+      carry: this.m.s.carry, raids: this.m.s.raids, log: this.log.slice(-12)
+    };
+  }
+}

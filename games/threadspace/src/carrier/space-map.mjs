@@ -246,7 +246,7 @@ export class SpaceMap {
   click(x, y, shift) {
     if (this.arm) return this.give(x, y, shift);
     const it = this.pick(x, y);
-    this.select(it ? { kind: it.kind === 'foe' ? 'foe' : 'unit', id: it.id } : null);
+    this.select(it ? { kind: it.kind === 'foe' ? 'foe' : it.kind === 'thing' ? 'thing' : 'unit', id: it.id } : null);
   }
 
   /** Right click: the obvious order for the one picked, at what is under the cursor. */
@@ -254,6 +254,12 @@ export class SpaceMap {
     const u = this.sel?.kind === 'unit' ? this.fleet.unit(this.sel.id) : null;
     if (!u) return;
     const it = this.pick(x, y, { not: u.id });
+    // A mission's thing (missions.mjs): salvage it, survey it, escort it, or go near it.
+    if (it?.kind === 'thing') {
+      const step = this.G.missions?.orderFor(u, it.id.slice(2));
+      if (step) this.send(u, step, shift);
+      return;
+    }
     if (it?.kind === 'foe' && u.kind !== 'carrier') return this.send(u, { move: 'attack', foe: it.id }, shift);
     if (it && it.kind !== 'foe' && u.kind !== 'carrier') return this.send(u, { move: 'escort', of: it.id }, shift);
     const at = this.planeAt(x, y);
@@ -345,6 +351,11 @@ export class SpaceMap {
       if (g && this.sel?.kind === 'foe') this.send(g, { move: 'attack', foe: this.sel.id });
       return;
     }
+    if (what === 'thingWith') {
+      const g = F.unit(d.id), step = g && this.sel?.kind === 'thing' ? this.G.missions?.orderFor(g, this.sel.id.slice(2)) : null;
+      if (step) this.send(g, step);
+      return;
+    }
     if (what === 'pause') return this.togglePause(), (this.cardHtml = '');
     if (what === 'close') return this.select(null);
   }
@@ -353,6 +364,7 @@ export class SpaceMap {
 
   where(id, out = new THREE.Vector3()) {
     if (!id) return null;
+    if (id.startsWith('m:')) return this.G.missions?.posOfThing(id.slice(2), out) ?? null;
     const u = this.fleet.unit(id);
     if (u) return this.fleet.posOfUnit(id, out);
     const f = this.fleet.foe(id);
@@ -386,7 +398,7 @@ export class SpaceMap {
     }
     const lead = u.lead;
     const step = to ? { move: 'move', at: to } : u.step;
-    if (!step || !['move', 'attack', 'escort', 'recover'].includes(step.move)) return null;
+    if (!step || !['move', 'attack', 'escort', 'recover', 'salvage'].includes(step.move)) return null;
     let T = null, vT = new THREE.Vector3();
     if (step.move === 'move') T = step.at.clone();
     else if (step.move === 'attack') {
@@ -399,6 +411,11 @@ export class SpaceMap {
       if (!T) return null;
       T.add(step.off ?? _v.set(0, 0, 0));
       F.velOfUnit(step.of, vT);
+    } else if (step.move === 'salvage') {
+      T = this.G.missions?.posOfThing(step.thing);
+      if (!T) return null;
+      if (step.off) T.add(step.off);
+      this.G.missions.velOfThing(step.thing, vT);
     } else if (step.move === 'recover') {
       const c = u.crafts.find((x) => x.out && !x.real);
       if (!c) return null;
@@ -458,6 +475,8 @@ export class SpaceMap {
     if (this.arm && this.mouse.in) this.armPreview();
     // Where a frigate would lie alongside her (the layout's `moorings`), when near enough to read.
     this.moorings();
+    // The mission's things (missions.mjs): the rocks, wrecks, crates and ships of this patch of space.
+    G.missions?.mapDraw(this, planeY);
     // Ours.
     const cs = F.carrierState();
     this.blip(cs.p, planeY, { kind: 'carrier', id: 'carrier', col: COL.carrier, size: 9, shape: 'carrier', label: F.carrier.name.toUpperCase(), sub: `${Math.round(cs.v.length())} m/s`, nose: cs.nose });
@@ -598,6 +617,14 @@ export class SpaceMap {
       g.fill();
     } else if (o.shape === 'diamond') {
       g.moveTo(s.x, s.y - z), g.lineTo(s.x + z, s.y), g.lineTo(s.x, s.y + z), g.lineTo(s.x - z, s.y), g.closePath(), g.fill();
+    } else if (o.shape === 'ring') {
+      g.lineWidth = 1.6;
+      g.arc(s.x, s.y, z, 0, Math.PI * 2);
+      g.stroke();
+      g.beginPath();
+      g.arc(s.x, s.y, 1.6, 0, Math.PI * 2);
+      g.fill();
+      g.lineWidth = 1;
     } else if (o.shape === 'tri') {
       g.moveTo(s.x, s.y - z), g.lineTo(s.x + z, s.y + z * 0.8), g.lineTo(s.x - z, s.y + z * 0.8), g.closePath(), g.fill();
     } else {
@@ -730,7 +757,7 @@ export class SpaceMap {
   }
 
   drawBar() {
-    const html = `<b>SPACE</b> · the patch round the carrier · ${this.paceText()}${this.arm ? ` · <b class="arm">${esc(this.arm.verb.toUpperCase())}: ${this.arm.verb === 'move' ? 'click the plane' : this.arm.verb === 'attack' ? 'click a contact' : 'click one of ours'}</b> <kbd>Esc</kbd>` : ''}`;
+    const html = `<b>SPACE</b> · the patch round the carrier${this.G.missions?.barText() ?? ''} · ${this.paceText()}${this.arm ? ` · <b class="arm">${esc(this.arm.verb.toUpperCase())}: ${this.arm.verb === 'move' ? 'click the plane' : this.arm.verb === 'attack' ? 'click a contact' : 'click one of ours'}</b> <kbd>Esc</kbd>` : ''}`;
     if (this.bar.innerHTML !== html) this.bar.innerHTML = html;
   }
 
@@ -752,6 +779,10 @@ export class SpaceMap {
     if (s?.kind === 'foe') {
       const f = F.foe(s.id);
       if (f) return this.foeCard(f);
+    }
+    if (s?.kind === 'thing') {
+      const h = this.G.missions?.thingCard(s.id.slice(2), this);
+      if (h) return h;
     }
     return this.listCard();
   }
@@ -812,7 +843,7 @@ export class SpaceMap {
       ${this.planRows(u)}
       <div class="m-crew"><div class="m-lbl">${u.kind === 'flight' ? 'Her fighters' : 'Her state'}</div>${rows}</div>
       ${crew ? `<div class="m-crew"><div class="m-lbl">Her crew${u.crafts[0].state === 'out' ? ' (her page starts her out here)' : ''}</div>${crew}</div>` : ''}
-      <div class="m-note">Right click: move there, attack a contact or escort one of ours · Shift: after the rest of her plan.</div>`;
+      <div class="m-note">Right click: move there, attack a contact, escort one of ours, or work a mission’s thing (salvage, survey, escort) · Shift: after the rest of her plan.</div>`;
   }
 
   foeCard(f) {
@@ -832,6 +863,7 @@ export class SpaceMap {
     return `<div class="m-head" style="--c:${COL.carrier}"><div><b>Command</b><div class="m-sub">Pick a ship: click her, or 1 to ${F.units().length}</div></div></div>
       <div class="m-crew"><div class="m-lbl">Ours</div>${rows}</div>
       ${foes ? `<div class="m-crew"><div class="m-lbl">Contacts</div>${foes}</div>` : ''}
+      ${this.G.missions?.listHtml() ?? ''}
       <div class="m-note">Drag: turn the view · right-drag or W A S D: pan · wheel: zoom · C: the carrier in the middle. The map opens paused: P runs it.</div>`;
   }
 }

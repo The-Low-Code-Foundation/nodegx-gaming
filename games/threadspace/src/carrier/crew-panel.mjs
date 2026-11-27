@@ -5,7 +5,8 @@
 //   by watch section, and the whole crew's needs.
 // - **Jobs**: where the ship is short: the departments short of hands or of training, the rooms too full for those
 //   who want them, the needs nothing aboard meets well, and what to buy for each.
-// - **Recruits**: the recruits waiting (R in the ship view brings three aboard; phase 7 ties them to missions), each
+// - **Recruits**: the recruits waiting (they come aboard on the long burn between missions, missions.mjs; R brings three
+//   aboard only outside a mission, `recruitBlock`), each
 //   given a department, a job (a post on the watch bill or general duties) and a watch section.
 // - **Rooms**: the resources, the kinds of room you can buy into the drums' spare rooms, and the ones bought.
 // It also writes the needs, mood, traits and history onto a person's card (ship-view.mjs `extra`).
@@ -83,6 +84,9 @@ export class CrewPanel {
   }
 
   recruit() {
+    // In a mission, recruits come aboard on the long burn between missions (missions.mjs sets `recruitBlock`).
+    const why = this.recruitBlock?.();
+    if (why) return this.say(why);
     const got = this.sim.recruit();
     this.say(`${got.length} recruits come aboard: ${got.map((r) => r.name).join(', ')}. The jobs board has them.`);
     this.tab = 'recruits';
@@ -135,18 +139,38 @@ export class CrewPanel {
   depts() {
     const rows = Object.keys(this.sim.D.departments).map((id) => {
       const d = this.sim.dept(id);
-      const secs = Object.entries(d.sections).map(([s, x]) => `<tr class="sec"><td>${SEC[s] ?? s}</td><td>${x.n}${x.named ? ` <i>${x.named} named</i>` : ''}</td><td>${pc(x.tired)}</td><td>${pc(x.happy)}</td><td>${pc(x.trained)}</td></tr>`).join('');
-      return `<tr class="dept" style="--c:${DEPTS[d.collar] ?? DEPTS.crew}"><td><b>${esc(d.name)}</b></td><td>${d.n}${d.away ? `+${d.away}` : ''} / ${d.complement}${d.short ? ` <em>${d.short} short</em>` : ''}</td><td>${pc(d.tired)}</td><td>${pc(d.happy)}</td><td>${pc(d.trained)}</td></tr>${secs}`;
+      const hurt = (n) => (n ? `<em>${Math.round(n)}</em>` : '–');
+      const secs = Object.entries(d.sections).map(([s, x]) => `<tr class="sec"><td>${SEC[s] ?? s}</td><td>${x.n}${x.named ? ` <i>${x.named} named</i>` : ''}</td><td>${pc(x.tired)}</td><td>${pc(x.happy)}</td><td>${pc(x.trained)}</td><td>${hurt(x.hurt)}</td></tr>`).join('');
+      return `<tr class="dept" style="--c:${DEPTS[d.collar] ?? DEPTS.crew}"><td><b>${esc(d.name)}</b></td><td>${d.n}${d.away ? `+${d.away}` : ''} / ${d.complement}${d.short ? ` <em>${d.short} short</em>` : ''}</td><td>${pc(d.tired)}</td><td>${pc(d.happy)}</td><td>${pc(d.trained)}</td><td>${hurt(d.hurt)}</td></tr>${secs}`;
     }).join('');
-    return `<table class="cr-t"><tr><th></th><th>Aboard</th><th>Tired</th><th>Happy</th><th>Trained</th></tr>${rows}</table>
+    const hurtAll = this.sim.hurt;
+    return `<table class="cr-t"><tr><th></th><th>Aboard</th><th>Tired</th><th>Happy</th><th>Trained</th><th>Hurt</th></tr>${rows}</table>
+      ${hurtAll ? `<p class="cr-note">${Math.round(hurtAll)} hurt in the fighting, waiting on the sick bay: it sees to them as it has room (the medical department, and a bigger sick bay, see to more at once).</p>` : ''}
+      <div class="cr-sub">What their training does</div>${this.training()}
       <div class="cr-sub">The whole crew's needs</div>${bars(this.sim.needsAll())}
       <p class="cr-note">Counted by department and watch section; the named crew are on the list and their cards. A section on watch gets tired; off watch it goes where the ship has room for what it needs.</p>`;
+  }
+
+  /** What each department's training does aboard (crew-life.mjs `feel`), in steps of ten points from where it began. */
+  training() {
+    const S = this.sim, T = (id) => S.trainingOf(id), pct = (k) => `${k < 1 ? '−' : '+'}${Math.round(Math.abs(1 - k) * 100)}%`;
+    const line = (id, what) => {
+      const t = T(id);
+      if (!S.D.departments[id]) return '';
+      return `<div class="cr-row"><b>${esc(S.D.departments[id].name)}</b><span>${t.q ? what(t) : 'as she began'} · trained ${pc(t.now)}</span></div>`;
+    };
+    return [
+      line('weapons', (t) => `the guns' spread ${pct(t.k)}`),
+      line('engineering', (t) => `repairs ${pct(1 / t.k)} faster`),
+      line('flight', (t) => `a fighter turned round in ${Math.round(25 * t.k)} s`),
+      line('command', () => `the helmsman's hands ${Math.round(this.crew.helmSkill() * 100)}%`)
+    ].join('') + '<p class="cr-note">Training counts in steps of ten points: a gym, a training room or a library makes it climb.</p>';
   }
 
   jobs() {
     const S = this.sim, out = [];
     const short = S.jobs().filter((d) => d.short > 0);
-    if (short.length) out.push(`<div class="cr-sub">Short of hands</div>` + short.map((d) => `<div class="cr-row"><b>${esc(d.name)}</b><span>${d.short} short of ${d.complement}</span></div>`).join('') + (S.s.recruits.length ? `<button data-do="goto-recruits">${S.s.recruits.length} recruits waiting for a job</button>` : `<button data-do="recruit">Bring recruits aboard <kbd>R</kbd></button>`));
+    if (short.length) out.push(`<div class="cr-sub">Short of hands</div>` + short.map((d) => `<div class="cr-row"><b>${esc(d.name)}</b><span>${d.short} short of ${d.complement}</span></div>`).join('') + (S.s.recruits.length ? `<button data-do="goto-recruits">${S.s.recruits.length} recruits waiting for a job</button>` : this.recruitBlock?.() ? '<div class="cr-tip">Recruits come aboard on the long burn between missions.</div>' : `<button data-do="recruit">Bring recruits aboard <kbd>R</kbd></button>`));
     const green = S.jobs().filter((d) => d.trained < 55).sort((a, b) => a.trained - b.trained);
     if (green.length) out.push(`<div class="cr-sub">Short of training</div>` + green.map((d) => `<div class="cr-row"><b>${esc(d.name)}</b><span>trained ${pc(d.trained)}</span></div>`).join('') + this.suggest(['train', 'study']));
     const full = S.shortages();
@@ -188,7 +212,8 @@ export class CrewPanel {
           <button class="primary" data-do="assign" data-id="${r.id}">Give them the job</button>
         </div></div>`;
     }).join('');
-    return (list || '<p class="cr-note">No recruits waiting. Between missions they come aboard a few at a time (phase 7); for now, bring some aboard.</p>') + `<button data-do="recruit">Bring recruits aboard <kbd>R</kbd></button>`;
+    const blocked = this.recruitBlock?.();
+    return (list || `<p class="cr-note">No recruits waiting.${blocked ? ' They come aboard between missions, on the long burn: volunteers for resources, and the survivors you rescue.' : ''}</p>`) + (blocked ? '' : `<button data-do="recruit">Bring recruits aboard <kbd>R</kbd></button>`);
   }
 
   rooms() {
@@ -202,7 +227,7 @@ export class CrewPanel {
         <div class="cr-row"><span>${n ? `${n} aboard` : keeper ? `Kept by ${esc(keeper.name)}` : ''}</span><button data-do="buy" data-kind="${k}"${can ? '' : ' disabled'}>Buy</button></div></div>`;
     }).join('');
     const had = S.s.bought.map((b) => `<div class="cr-row"><b>${esc(this.G.C.rooms.get(b.room)?.name)}</b><span>${esc(this.crew.roomName(b.room).split(' · ').slice(1).join(' · '))}</span></div>`).join('');
-    return `<div class="cr-sub">Resources: ${Math.floor(S.s.resources)} <i>(phase 7: from missions; for now, __carrier.sims.sim.s.resources)</i></div>
+    return `<div class="cr-sub">Resources: ${Math.floor(S.s.resources)} <i>(from salvage and the missions' work; they pay for repairs, rounds and recruits too)</i></div>
       <label class="cr-spare">Into <select id="cr-spare">${opts}</select></label>${kinds}${had ? `<div class="cr-sub">Bought</div>${had}` : ''}`;
   }
 

@@ -811,8 +811,9 @@ export class Integrity {
 
   // --- attacks -------------------------------------------------------------------------------------------------------
 
-  /** A raider's firing pass down one side: the alarm, the call, then its shells a second or so apart. */
-  attack(from) {
+  /** A raider's firing pass down one side: the alarm, the call, then its shells a second or so apart. `more` goes out
+   *  with the bus's `raid` (a mission's `escorts`: missions.mjs). */
+  attack(from, more = {}) {
     const A = this.N.attack;
     from ??= ['port', 'starboard', 'above', 'below'][Math.floor(this.rand() * 4)];
     const n = A.hits[0] + Math.floor(this.rand() * (A.hits[1] - A.hits[0] + 1));
@@ -822,7 +823,7 @@ export class Integrity {
       // (`quarters`), or the captain does before it is in weapons range (contacts.mjs).
       this.wait = A.between[0] + this.rand() * (A.between[1] - A.between[0]);
       this.inbound = { from, side };
-      this.C.bus.emit('raid', { from });
+      this.C.bus.emit('raid', { from, ...more });
       return 0;
     }
     this.stations = true;
@@ -834,7 +835,7 @@ export class Integrity {
       this.C.bus?.emit('call', { id: 'gq-raider', side });
       this.dc?.say(null, `General quarters: a raider closing ${side}. Gun crews to their turrets; all pressure doors closing.`, 0, 6);
       this.standAt = Infinity;
-      this.C.bus.emit('raid', { from });
+      this.C.bus.emit('raid', { from, ...more });
       return 0;
     }
     this.C.bus?.emit('call', { id: 'gq-incoming', side });

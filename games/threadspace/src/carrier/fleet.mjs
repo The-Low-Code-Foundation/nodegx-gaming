@@ -48,7 +48,7 @@ export const WEAPONS_WHY = {
   free: 'at any foe in reach',
   auto: 'fire control follows the raid by itself'
 };
-export const MOVES = { move: 'Move', attack: 'Attack', escort: 'Escort', launch: 'Launch', recover: 'Recover', hold: 'Hold' };
+export const MOVES = { move: 'Move', attack: 'Attack', escort: 'Escort', launch: 'Launch', recover: 'Recover', hold: 'Hold', salvage: 'Salvage' };
 /** The flights, in the order a side's pads are dealt to them: three pads each, forward first (a side's first three to
  *  its first flight). Six fighters made Red and Blue; the twelve of the bigger carrier (COMMAND.md phase 5) add Gold
  *  (port) and Green (starboard), aft of them. */
@@ -264,7 +264,7 @@ export class Fleet {
     step = { ...step, t: this.time };
     if (u.kind === 'carrier') return this.orderCarrier(step);
     // A craft on her pad given somewhere to go is launched first.
-    const needsOut = step.move === 'move' || step.move === 'attack' || step.move === 'escort';
+    const needsOut = step.move === 'move' || step.move === 'attack' || step.move === 'escort' || step.move === 'salvage';
     const steps = needsOut && !u.crafts.some((c) => c.out) && !(then && u.plan.some((s) => s.move === 'launch')) && u.crafts.some((c) => c.state === 'parked') ? [{ move: 'launch', t: this.time }, step] : [step];
     if (step.move === 'escort' && step.of) step.off = this.escortOffset(u, step.of);
     if (then) u.plan.push(...steps);
@@ -345,6 +345,7 @@ export class Fleet {
   /** A unit's place (the carrier's, a group's lead, or its first craft on her pad). */
   posOfUnit(id, out = new THREE.Vector3()) {
     if (id === 'carrier') return out.copy(this.G.C.obj.position);
+    if (id?.startsWith('m:')) return this.G.missions?.posOfThing(id.slice(2), out) ?? null; // a mission's thing (missions.mjs)
     const u = this.unit(id);
     if (!u) return null;
     const c = u.lead ?? u.crafts.find((x) => x.state !== 'lost');
@@ -353,6 +354,7 @@ export class Fleet {
 
   velOfUnit(id, out = new THREE.Vector3()) {
     if (id === 'carrier') return out.copy(this.G.body.vel);
+    if (id?.startsWith('m:')) return this.G.missions?.velOfThing(id.slice(2), out) ?? out.set(0, 0, 0);
     const c = this.unit(id)?.lead;
     return c ? out.copy(c.real ? this.G.fighter.body.vel : c.s.v) : out.copy(this.G.body.vel);
   }
@@ -362,7 +364,8 @@ export class Fleet {
     if (!s) return u?.kind === 'carrier' ? 'no orders: as she is' : 'holding where she is';
     if (s.move === 'move') return `move to a point ${km(s.at.distanceTo(this.G.C.obj.position))} from the carrier`;
     if (s.move === 'attack') return `attack the ${this.foe(s.foe)?.name.toLowerCase() ?? 'contact'}`;
-    if (s.move === 'escort') return `escort the ${this.unit(s.of)?.name.toLowerCase() ?? 'carrier'}`;
+    if (s.move === 'escort') return `escort the ${s.of?.startsWith('m:') ? this.G.missions?.thingName(s.of.slice(2)) ?? 'ship' : this.unit(s.of)?.name.toLowerCase() ?? 'carrier'}`;
+    if (s.move === 'salvage') return `${s.why === 'scan' ? 'survey' : 'salvage'} the ${this.G.missions?.thingName(s.thing) ?? 'thing'}`;
     return { launch: 'launch', recover: 'recover aboard', hold: 'hold station' }[s.move] ?? s.move;
   }
 
@@ -488,10 +491,22 @@ export class Fleet {
       T.copy(of).add(s.off);
       this.velOfUnit(s.of, vT);
       hold = lead.s && lead.s.ph === 'there';
+    } else if (s.move === 'salvage') {
+      // A mission's thing (missions.mjs): alongside it to take it aboard, or off it to survey it; then, with a load,
+      // home (design/COMMAND.md phase 7).
+      const M = G.missions, p = M?.posOfThing(s.thing, _c);
+      if (!p || M.doneWith(s)) {
+        if (M?.carrying(g)) (g.plan = [{ move: 'recover', t: this.time }, ...g.plan.slice(1)]), this.begin(g);
+        else this.next(g);
+        return;
+      }
+      T.copy(p);
+      if (s.off) T.add(s.off);
+      M.velOfThing(s.thing, vT);
     }
     if (!lead.real) {
       const d = g.mover.step(lead.s, T, vT, dt, { hold: hold && (!s || s.move !== 'escort') });
-      if (s?.move === 'escort' && lead.s.ph === 'there') lead.s.ph = 'jets'; // keep station on her: never "done"
+      if ((s?.move === 'escort' || s?.move === 'salvage') && lead.s.ph === 'there') lead.s.ph = 'jets'; // keep station on her: never "done"
       g.note = lead.s.ph === 'jets' && d < 200 ? (s ? '' : 'holding') : `${PHASE_NAME[lead.s.ph] ?? lead.s.ph} · ${km(d)} to go`;
       if (s?.move === 'move' && lead.s.ph === 'there') this.next(g);
       this.place(lead);
@@ -739,6 +754,19 @@ export class Fleet {
     g.sfx?.play?.('boom', g.ear ? Math.min(900, g.ear.distanceTo(p) * 0.5) : 700, 25);
     this.G.say?.(`${c.name} is down.`);
     this.log.push({ t: Math.round(this.time), lost: c.id });
+  }
+
+  /** A lost craft replaced (missions.mjs, the long burn): a new one on her pad or cradle, whole and full. */
+  restore(c) {
+    if (c.state !== 'lost') return;
+    const h = c.home;
+    h.parent.attach(c.mesh);
+    c.mesh.position.copy(h.pos);
+    c.mesh.quaternion.copy(h.quat);
+    c.mesh.visible = true;
+    if (c.kind === 'fighter') foldWings(c.mesh, 1), setGear(c.mesh, 1);
+    Object.assign(c, { state: 'parked', s: null, t: 0, ready: true, rearmT: 0, hull: c.hullMax, ammo: c.ammoMax, prop: 1 });
+    c.v.set(0, 0, 0);
   }
 
   // --- the one you fly -----------------------------------------------------------------------------------------------
