@@ -92,6 +92,18 @@ const CATCH_UP = { step: 0.25, max: 600 };
 /** A frigate's fighter (rider.mjs): seconds for the clamps to open, seconds of the drop, m/s ahead she leaves with,
  *  metres under the drop's end she comes home to. */
 const BAY = { open: 0.8, drop: 5, away: 3, gate: 30 };
+// Formations (design/PLAYABLE.md, "Formations"): ships moved together form up round a point, facing the way they go,
+// fly there as one at the slowest one's pace and stop there together, as Homeworld's do. `gap` metres between two
+// ships' room (`formRoom`); `wait` seconds the formation waits for its stragglers before it goes without them (they
+// catch up), and `slowWait` for the one whose pace it keeps (she never could); a ship within `lock` metres of her slot
+// and under `lockV` m/s off its speed is in it (held there from then on); `clear` metres the form-up point keeps off the
+// carrier's hull, and `astern` metres behind her a formation sent with her stops.
+const FORM = { gap: 140, wait: 90, slowWait: 360, lock: 30, lockV: 3, clear: 300, astern: 300 };
+export const FORM_SHAPES = ['wedge', 'abreast', 'column'];
+export const FORM_NAME = { wedge: 'a wedge', abreast: 'line abreast', column: 'column' };
+/** How much room a unit takes in a formation either side of her place, metres: a flight's wingmen fly up to 90 m off
+ *  their lead (`SLOTS`), a frigate's pods turn 40 m out. */
+const formRoom = (g) => (g.kind === 'frigate' ? 70 : g.kind === 'cutter' ? 30 : g.rider ? 15 : 110);
 const smooth = (k) => k * k * (3 - 2 * k);
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _q = new THREE.Quaternion(), _m = new THREE.Matrix4();
 
@@ -192,6 +204,8 @@ export class Fleet {
     this.yours = null; // the craft you were in when you left her to the map (`swapOut`), to go back into
     this.bayMine = false; // the fleet opened the bay doors (and shuts them when it is done)
     this.log = [];
+    this.forms = new Map(); // id → formation (`formUp`): ships moved together, flying as one
+    this.formN = 0;
     this.carrier = { id: 'carrier', kind: 'carrier', name: G.L.name ?? 'Carrier', plan: [], weapons: 'auto' };
     this.makeFlights();
     this.makeCutters();
@@ -394,6 +408,9 @@ export class Fleet {
     const needsOut = step.move === 'move' || step.move === 'attack' || step.move === 'escort' || step.move === 'salvage';
     const steps = needsOut && !u.crafts.some((c) => c.out) && !(then && u.plan.some((s) => s.move === 'launch')) && u.crafts.some((c) => c.state === 'parked') ? [{ move: 'launch', t: this.time }, step] : [step];
     if (step.move === 'escort' && step.of) step.off = this.escortOffset(u, step.of);
+    // A formation's move puts her in it; any other order given now takes her out (ordered alone, she flies alone).
+    if (step.form) u.form = step.form;
+    else if (!then) u.form = null;
     if (then) u.plan.push(...steps);
     else u.plan = steps;
     if (!then || u.plan.length === steps.length) this.begin(u);
@@ -455,6 +472,7 @@ export class Fleet {
     const s = u.step;
     u.began = this.time;
     u.holdAt = null;
+    if (u.locked && u.locked !== s?.form) u.locked = null; // held in a formation's slot only while on its move
     for (const c of u.crafts) if (c.s && c.s.ph === 'there') c.s.ph = 'plan';
     if (s?.move === 'attack' && u.weapons === 'hold') u.weapons = 'tight';
     if (u.lead?.s) u.lead.s.ph = 'plan';
@@ -489,6 +507,8 @@ export class Fleet {
   /** The step a unit is on, in words. */
   label(s, u = null) {
     if (!s) return u?.kind === 'carrier' ? 'no orders: as she is' : 'holding where she is';
+    const f = s.move === 'move' && s.form ? this.forms.get(s.form) : null;
+    if (f) return `move in ${FORM_NAME[f.shape]} to a point ${km(f.at.distanceTo(this.G.C.obj.position))} from the carrier`;
     if (s.move === 'move') return `move to a point ${km(s.at.distanceTo(this.G.C.obj.position))} from the carrier`;
     if (s.move === 'attack') return `attack the ${this.foe(s.foe)?.name.toLowerCase() ?? 'contact'}`;
     if (s.move === 'escort') return `escort the ${s.of?.startsWith('m:') ? this.G.missions?.thingName(s.of.slice(2)) ?? 'ship' : this.unit(s.of)?.name.toLowerCase() ?? 'carrier'}`;
@@ -514,6 +534,223 @@ export class Fleet {
     return `${bits.join(', ')}${u.note ? ` · ${u.note}` : ''}`;
   }
 
+  // --- formations ----------------------------------------------------------------------------------------------------
+
+  /** Slots for units `us` in `shape`, in the formation's own frame (x to starboard of the way they go, z aft, as a
+   *  ship's), spaced by each one's room (`formRoom`), the formation's middle at 0: a wedge has the first at its point
+   *  and the rest down each arm in turn, starboard then port; line abreast and column put them in order. */
+  formSlots(us, shape = 'wedge') {
+    const r = us.map(formRoom), out = us.map(() => new THREE.Vector3());
+    const sep = (a, b) => r[a] + r[b] + FORM.gap;
+    if (shape === 'abreast' || shape === 'column') {
+      for (let i = 1; i < us.length; i++) out[i].copy(out[i - 1]).add(_c.set(shape === 'abreast' ? sep(i - 1, i) : 0, 0, shape === 'column' ? sep(i - 1, i) : 0));
+    } else {
+      const arm = [0, 0]; // the last one down each arm (0: the point)
+      for (let i = 1; i < us.length; i++) {
+        const k = (i - 1) % 2, j = arm[k], d = sep(j, i);
+        out[i].set(out[j].x + (k ? -0.8 : 0.8) * d, 0, out[j].z + 0.6 * d);
+        arm[k] = i;
+      }
+    }
+    const mid = out.reduce((a, p) => a.add(p), new THREE.Vector3()).divideScalar(out.length);
+    for (const p of out) p.sub(mid);
+    return out;
+  }
+
+  /** A formation for units `ids` (ours, not the carrier) to the point `at` (world), not yet in force: its shape, the
+   *  way it faces (level, from where they are now to the point; `dir` when that is too short to tell), each one's
+   *  slot, its sums (the slowest one's, `formMover`) and its extent. `astern`: sent with the carrier, who makes for the
+   *  point herself, it stops astern of her there. */
+  makeForm(ids, at, { shape = 'wedge', dir = null, astern = false } = {}) {
+    const us = ids.map((id) => this.unit(id)).filter((u) => u && u.kind !== 'carrier' && u.crafts.some((c) => c.state !== 'lost'));
+    if (us.length < 2) return null;
+    const from = new THREE.Vector3();
+    let n = 0;
+    for (const u of us) {
+      const p = this.posOfUnit(u.id, _c);
+      if (p) from.add(p), n++;
+    }
+    from.divideScalar(Math.max(n, 1));
+    const d = at.clone().sub(from).setY(0);
+    if (d.lengthSq() < 2500) d.copy(dir ?? _c.set(0, 0, -1)).setY(0);
+    if (d.lengthSq() < 1e-6) d.set(0, 0, -1);
+    d.normalize();
+    const f = { id: null, shape: FORM_NAME[shape] ? shape : 'wedge', members: us.map((u) => u.id), at: at.clone(), dir: d, q: noseQuat(d), slots: new Map(), phase: 'form', guide: null, t: 0 };
+    this.layForm(f, us);
+    if (astern) f.at.addScaledVector(d, -((this.G.L.length ?? 373) / 2 + f.extent + FORM.astern));
+    return f;
+  }
+
+  /** Each member's slot in `f`'s shape, how far it reaches from its middle, its sums and whose pace it keeps. */
+  layForm(f, us) {
+    const sl = this.formSlots(us, f.shape);
+    f.slots = new Map(us.map((u, i) => [u.id, sl[i]]));
+    f.extent = Math.max(...us.map((u, i) => sl[i].length() + formRoom(u)));
+    f.mover = this.formMover(us);
+    f.pace = this.slowest(us)?.id ?? null;
+    f.nOn = us.length;
+  }
+
+  /** The sums a formation flies by: the slowest of its ships' in everything (drive, turn, jets, top speed). */
+  formMover(us) {
+    const S = us.map((u) => u.mover.S), lo = (k) => Math.min(...S.map((x) => x[k])), hi = (k) => Math.max(...S.map((x) => x[k]));
+    const thr = lo('thr');
+    return new Mover({ aMain: Math.min(...S.map((x) => x.aMain * x.thr)) / thr, thr, alpha: lo('alpha'), slack: hi('slack'), aJets: lo('aJets'), vMax: lo('vMax'), vJets: lo('vJets'), hop: hi('hop'), tol: hi('tol'), short: hi('short'), tauP: hi('tauP') });
+  }
+
+  /** The one whose pace a formation keeps: the weakest drive, then the lowest top speed. */
+  slowest(us) {
+    const a = (u) => u.mover.S.aMain * u.mover.S.thr;
+    return [...us].sort((x, y) => a(x) - a(y) || x.mover.S.vMax - y.mover.S.vMax)[0] ?? null;
+  }
+
+  /** Units `ids` sent to `at` together, in formation (space-map.mjs `moveAll`): the formation put in force, and each
+   *  one's step, her move to her slot at the point with the formation's id, for `order`. Null under two ships. */
+  formUp(ids, at, opts = {}) {
+    const f = this.makeForm(ids, at, opts);
+    if (!f) return null;
+    f.id = `form-${++this.formN}`;
+    this.forms.set(f.id, f);
+    return { form: f, steps: new Map(f.members.map((id) => [id, { move: 'move', at: this.slotAt(f, id), form: f.id }])) };
+  }
+
+  /** Member `id`'s slot off the formation's middle (world); `slotAt`, where it is at the point. */
+  slotOff(f, id, out = new THREE.Vector3()) {
+    const s = f.slots.get(id);
+    return s ? out.copy(s).applyQuaternion(f.q) : out.set(0, 0, 0);
+  }
+
+  slotAt(f, id, out = new THREE.Vector3()) {
+    return this.slotOff(f, id, out).add(f.at);
+  }
+
+  /** The formation unit `u` is in, or null; `formMembers`, its ships still in it, in its order. */
+  formOf(u) {
+    return (u?.form && this.forms.get(u.form)) || null;
+  }
+
+  formMembers(f) {
+    return f.members.map((id) => this.unit(id)).filter((g) => g && g.form === f.id && g.crafts.some((c) => c.state !== 'lost'));
+  }
+
+  /** Out of her formation: her steps are her own again (a move to her slot stays a move to that point). */
+  leaveForm(g) {
+    g.form = null;
+    g.locked = null;
+    for (const s of g.plan) delete s.form;
+  }
+
+  /** Where a formation's guide starts, once the first of its ships is out on its move: the middle of those out, going
+   *  as they go, moved off the carrier along the way to the point if it would put a slot inside her (then at her
+   *  speed: they form up clear of her). */
+  formStart(f, gs) {
+    const p = new THREE.Vector3(), v = new THREE.Vector3();
+    let n = 0;
+    for (const g of gs) {
+      const c = g.lead;
+      if (!c) continue;
+      p.add(c.pos(_c));
+      v.add(c.real ? this.G.fighter.body.vel : c.s?.v ?? this.G.body.vel);
+      n++;
+    }
+    if (!n) for (const g of gs) {
+      // None out yet (a formation still to come, on the map): from where they lie.
+      const q = this.posOfUnit(g.id, _c);
+      if (q) p.add(q), v.add(this.G.body.vel), n++;
+    }
+    p.divideScalar(Math.max(n, 1));
+    v.divideScalar(Math.max(n, 1));
+    const C = this.G.C.obj.position, R = (this.G.L.length ?? 373) / 2 + f.extent + FORM.clear;
+    if (p.distanceTo(C) < R) {
+      const way = f.at.clone().sub(C).setY(0);
+      if (way.lengthSq() < 1) way.copy(f.dir);
+      p.copy(C).addScaledVector(way.normalize(), R);
+      v.copy(this.G.body.vel);
+    }
+    return Mover.state(p, v, f.dir);
+  }
+
+  /** The plan a formation's guide flies (or will, from where it would start), for the map: its middle's path. */
+  formPlan(f) {
+    const on = f.id ? this.formMembers(f) : f.members.map((id) => this.unit(id)).filter(Boolean); // (one not yet in force: `makeForm`)
+    const out = on.filter((g) => g.lead);
+    const G0 = f.guide ?? this.formStart(f, out.length ? out : on);
+    const s = { ...G0, p: G0.p.clone(), v: G0.v.clone(), nose: G0.nose.clone(), ph: f.phase === 'go' ? G0.ph : 'plan', t: 0 };
+    return f.mover.predict(s, f.at, ZERO, { dt: 1, max: 3600, every: 2 });
+  }
+
+  /** Each formation, before its ships (`frame`, `catchUp`): its guide, the point whose path its ships' slots ride on.
+   *  Forming up, it drifts as they were going until every ship on its move is in her slot (or `FORM.wait` has gone by,
+   *  and a straggler catches up); then it flies to the point by the slowest one's sums; stopped there, each ship in
+   *  her slot is there, any other flies on to her slot as a plain move. With under two ships left in it, it is over. */
+  formsFrame(dt) {
+    const { G } = this;
+    for (const f of [...this.forms.values()]) {
+      const on = this.formMembers(f);
+      if (on.length < 2) {
+        for (const g of on) this.leaveForm(g);
+        this.forms.delete(f.id);
+        continue;
+      }
+      if (f.phase === 'there') continue;
+      // One gone (ordered alone, or lost): the pace is the slowest of the rest.
+      if (on.length !== f.nOn) (f.nOn = on.length), (f.mover = this.formMover(on)), (f.pace = this.slowest(on)?.id ?? null);
+      const flying = on.filter((g) => g.step?.form === f.id);
+      if (!f.guide) {
+        const out = flying.filter((g) => g.lead);
+        if (!out.length) continue;
+        f.guide = this.formStart(f, out);
+        f.t = 0;
+      }
+      const Gd = f.guide;
+      f.t += dt;
+      if (f.phase === 'form') {
+        Gd.p.addScaledVector(Gd.v, dt);
+        const waiting = on.filter((g) => (g.step?.form === f.id ? g.locked !== f.id && !g.lead?.real : g.plan.some((s) => s.form === f.id)));
+        if (!waiting.length || (f.t > FORM.wait && (f.t > FORM.slowWait || !waiting.some((g) => g.id === f.pace)))) (f.phase = 'go'), (Gd.ph = 'plan'), (Gd.t = 0);
+        continue;
+      }
+      // Under way: round the carrier, not through her, and at a cutter's pace near her, as each would go alone.
+      const C = G.C.obj.position;
+      const near = on.some((g) => g.kind !== 'flight') ? NEAR.speed + Math.max(0, Gd.p.distanceTo(C) - NEAR.range - f.extent) * NEAR.ramp : Infinity;
+      const m = Math.max(...on.map((g) => (g.kind === 'flight' ? 15 : g.kind === 'frigate' ? 45 : 30))) + f.extent;
+      const W = this.roundHer(f, Gd.p, f.at, m, dt, Gd);
+      f.mover.step(Gd, W ?? f.at, W ? G.body.vel : ZERO, dt, { vMax: near });
+      if (W && Gd.ph === 'there') Gd.ph = 'jets';
+      if (Gd.ph !== 'there' || W) continue;
+      f.phase = 'there';
+      for (const g of flying) {
+        const c = g.lead;
+        if (g.locked === f.id && c?.s && !c.real) {
+          this.slotAt(f, g.id, c.s.p);
+          c.s.v.copy(Gd.v);
+          c.s.ph = 'there';
+          this.place(c);
+          this.next(g);
+        } else delete g.step.form; // on to her slot by herself
+      }
+      this.log.push({ t: Math.round(this.time), id: f.id, move: 'formation there' });
+    }
+  }
+
+  /** Formation `id` in a new shape (space-map.mjs, V): each ship to her new slot; stopped, it forms up again there. */
+  reshape(id, shape) {
+    const f = this.forms.get(id);
+    if (!f || !FORM_NAME[shape]) return null;
+    const on = this.formMembers(f);
+    f.shape = shape;
+    f.members = on.map((g) => g.id);
+    this.layForm(f, on);
+    if (f.phase === 'there') {
+      f.phase = 'form';
+      f.t = 0;
+      if (f.guide) f.guide.ph = 'plan';
+      for (const g of on) this.order(g.id, { move: 'move', at: this.slotAt(f, g.id), form: f.id });
+    } else for (const g of on) for (const s of g.plan) if (s.form === f.id) s.at = this.slotAt(f, g.id);
+    for (const g of on) g.locked = null;
+    return f;
+  }
+
   // --- each frame ----------------------------------------------------------------------------------------------------
 
   frame(dt) {
@@ -526,6 +763,7 @@ export class Fleet {
     if (!any && !this.carrier.plan.length) return;
     // The carrier: a finished plan is done with.
     if (this.carrier.plan.length && !G.pilot?.busy) this.carrier.plan = [];
+    this.formsFrame(dt);
     for (const g of this.groups) this.groupFrame(g, dt);
     this.fight(dt);
     this.bay();
@@ -616,13 +854,20 @@ export class Fleet {
     }
     if (s?.move === 'recover') return this.recoverFrame(g, dt);
     const T = _a, vT = _b.set(0, 0, 0);
-    let hold = false;
+    let hold = false, form = null;
     if (!s || s.move === 'hold' || s.move === 'launch') {
       g.holdAt ??= lead.pos(new THREE.Vector3());
       T.copy(g.holdAt);
       hold = true;
-    } else if (s.move === 'move') T.copy(s.at);
-    else if (s.move === 'attack') {
+    } else if (s.move === 'move') {
+      // In a formation under way: her slot off its guide, moving with it (`formsFrame`).
+      const f = s.form && g.form === s.form ? this.forms.get(s.form) : null;
+      if (f?.guide && f.phase !== 'there') {
+        form = f;
+        T.copy(f.guide.p).add(this.slotOff(f, g.id, _c));
+        vT.copy(f.guide.v);
+      } else T.copy(s.at);
+    } else if (s.move === 'attack') {
       const F = this.foe(s.foe);
       if (!F) return this.next(g);
       const stand = g.kind === 'flight' ? 900 : 3000;
@@ -650,7 +895,18 @@ export class Fleet {
       if (s.off) T.add(s.off);
       M.velOfThing(s.thing, vT);
     }
-    if (!lead.real) {
+    if (!lead.real && form && g.locked === form.id) {
+      // In her slot: held there, flying as the formation flies (its guide's sums are the slowest one's).
+      const Gd = form.guide;
+      lead.s.p.copy(T);
+      lead.s.v.copy(vT);
+      lead.s.nose.copy(Gd.nose);
+      lead.s.w = Gd.w;
+      lead.s.ph = Gd.ph === 'plan' || Gd.ph === 'there' ? 'jets' : Gd.ph;
+      g.note = form.phase === 'form' ? 'in her slot, waiting on the rest' : `in formation · ${PHASE_NAME[Gd.ph] ?? Gd.ph} · ${km(Gd.p.distanceTo(form.at))} to go`;
+      this.place(lead);
+      lead.prop = Math.max(0, lead.prop - (Gd.ph === 'burn' || Gd.ph === 'brake' ? dt / 600 : Gd.ph === 'jets' ? dt / 6000 : 0));
+    } else if (!lead.real) {
       // A cutter keeps to flight control's speed near the carrier, as her crew pilot does when she is flown for real
       // (berth.mjs `RECOVER`: 20 m/s inside 900 m), and opens up to her cruise over the next kilometre.
       const near = g.kind !== 'flight' ? NEAR.speed + Math.max(0, lead.s.p.distanceTo(G.C.obj.position) - NEAR.range) * NEAR.ramp : Infinity;
@@ -661,7 +917,12 @@ export class Fleet {
       if (W && lead.s.ph === 'there') lead.s.ph = 'jets'; // a waypoint is not the end: on to the next
       if ((s?.move === 'escort' || s?.move === 'salvage') && lead.s.ph === 'there') lead.s.ph = 'jets'; // keep station on her: never "done"
       g.note = lead.s.ph === 'jets' && d < 200 ? (s ? '' : 'holding') : `${PHASE_NAME[lead.s.ph] ?? lead.s.ph} · ${km(d)} to go`;
-      if (s?.move === 'move' && lead.s.ph === 'there' && !W) this.next(g);
+      if (form) {
+        // Coming up into her slot: in it once close and matched with it.
+        g.note = `${form.phase === 'form' ? 'forming up' : 'catching up the formation'} · ${km(d)} to her slot`;
+        if (lead.s.ph === 'there') lead.s.ph = 'jets';
+        if (!W && d < FORM.lock && _c.copy(lead.s.v).sub(vT).length() < FORM.lockV) g.locked = form.id;
+      } else if (s?.move === 'move' && lead.s.ph === 'there' && !W) this.next(g);
       this.place(lead);
       lead.prop = Math.max(0, lead.prop - (lead.s.ph === 'burn' || lead.s.ph === 'brake' ? dt / 600 : lead.s.ph === 'jets' ? dt / 6000 : 0));
     } else g.note = 'flown by you';
@@ -1276,7 +1537,7 @@ export class Fleet {
     };
     const groups = this.groups.map((g) => ({
       id: g.id, weapons: g.weapons, plan: g.plan.map(step), holdAt: g.holdAt ? pt(g.holdAt) : null,
-      began: g.began, lastLaunch: g.lastLaunch ?? null,
+      began: g.began, lastLaunch: g.lastLaunch ?? null, form: g.form ?? null, locked: g.locked ?? null,
       crafts: g.crafts.map((c) => {
         const o = { id: c.id, state: c.state === 'launch' ? 'parked' : c.state === 'landing' ? 'parked' : c.state, hull: c.hull, ammo: c.ammo, prop: c.prop, missiles: c.missiles, ready: c.ready, rearmT: c.rearmT };
         if (c.state === 'landing') Object.assign(o, { ready: false, rearmT: REARM * (this.rearmK ?? 1) });
@@ -1295,7 +1556,12 @@ export class Fleet {
     // What her page was told to fly (`orderFor`, as `crossTo` sent it), so `arrive` can tell whether it was changed there.
     const ag = away ? this.unit(away) : null;
     const sent = ag?.crafts[0]?.state === 'out' ? this.orderFor(ag) : null;
-    return { ship: this.G.ship_id, time: this.time, away, sent, groups };
+    // The formations: each one's shape, ships, point, facing and guide (its slots are worked out again from them).
+    const forms = [...this.forms.values()].map((f) => ({
+      id: f.id, shape: f.shape, members: f.members, at: pt(f.at), dir: dir(f.dir), phase: f.phase, t: f.t,
+      guide: f.guide ? { p: pt(f.guide.p), v: dir(f.guide.v.clone().sub(body.vel)), nose: dir(f.guide.nose), ph: f.guide.ph, w: f.guide.w } : null
+    }));
+    return { ship: this.G.ship_id, time: this.time, away, sent, groups, forms, formN: this.formN };
   }
 
   /** Puts back what `save` noted (main.mjs, as this ship's page loads), all but the unit `away`, whose own way back
@@ -1321,9 +1587,10 @@ export class Fleet {
       if (!g) continue;
       if (g.id === snap.away) {
         this.pending = { id: g.id, plan: planOf(s), weapons: s.weapons, sent: snap.sent ?? null };
+        g.form = s.form ?? null; // still one of hers until she is back (`arrive`), but never held in her slot: her page flew her
         continue;
       }
-      Object.assign(g, { weapons: s.weapons ?? g.weapons, began: s.began ?? 0, holdAt: s.holdAt ? pt(s.holdAt) : null });
+      Object.assign(g, { weapons: s.weapons ?? g.weapons, began: s.began ?? 0, holdAt: s.holdAt ? pt(s.holdAt) : null, form: s.form ?? null, locked: s.locked ?? null });
       if (s.lastLaunch !== null && s.lastLaunch !== undefined) g.lastLaunch = s.lastLaunch;
       g.plan = planOf(s);
       for (const cs of s.crafts ?? []) {
@@ -1350,6 +1617,22 @@ export class Fleet {
         }
       }
     }
+    this.formN = snap.formN ?? this.formN;
+    this.forms = new Map();
+    for (const fs of snap.forms ?? []) {
+      const us = (fs.members ?? []).map((id) => this.unit(id)).filter(Boolean);
+      if (us.length < 2 || !fs.at || !fs.dir) continue;
+      const d = dir(fs.dir).setY(0);
+      if (d.lengthSq() < 1e-6) d.set(0, 0, -1);
+      d.normalize();
+      const f = { id: fs.id, shape: FORM_NAME[fs.shape] ? fs.shape : 'wedge', members: us.map((u) => u.id), at: pt(fs.at), dir: d, q: noseQuat(d), slots: new Map(), phase: fs.phase ?? 'form', guide: null, t: fs.t ?? 0 };
+      this.layForm(f, us);
+      if (fs.guide) {
+        f.guide = Mover.state(pt(fs.guide.p), dir(fs.guide.v).add(body.vel), dir(fs.guide.nose), fs.guide.w ?? 0);
+        f.guide.ph = fs.guide.ph ?? 'plan';
+      }
+      this.forms.set(f.id, f);
+    }
   }
 
   /** The fleet flies on through the game time `secs` you spent aboard another ship (Richard, 28 November 2026: before,
@@ -1366,6 +1649,7 @@ export class Fleet {
     const { G } = this, dt = CATCH_UP.step;
     for (let i = 0; i < n; i++) {
       this.time += dt;
+      this.formsFrame(dt);
       for (const g of groups) this.groupFrame(g, dt);
       this.bay();
       G.doors?.frame(dt);
@@ -1407,6 +1691,8 @@ export class Fleet {
       c.berth.P.fittings?.snap(false);
       g.holdAt = null;
     }
+    g.locked = null; // her own page flew her: she comes back into her slot, if she has one, not snapped into it
+    if (!same) this.leaveForm(g);
     if (same) {
       g.plan = P.plan;
       if (P.weapons) g.weapons = P.weapons;

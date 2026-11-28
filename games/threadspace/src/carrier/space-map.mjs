@@ -32,6 +32,13 @@
 // M move, K attack, J escort, L launch, R recover, H hold; F follows the picked one, C the carrier; Esc drops the
 // order; W A S D pan. Tab goes on to the person you are in (main.mjs).
 //
+// Formations (design/PLAYABLE.md, "Formations"): a move given to two or more of ours picked together (not the carrier)
+// forms them up, Homeworld style (fleet.mjs `formUp`): each to her slot round the point, facing the way they go, then
+// as one at the slowest one's pace, and stopped there together. V picks the shape (a wedge, line abreast, a column);
+// with the ships of one formation picked, it changes that formation's shape there and then. While a move is armed the
+// slots are drawn at the point (`drawSlots`); while one of a formation is picked, its slots at its point. Ordered
+// alone, a ship leaves her formation.
+//
 // Possession from the map: a flight's card lists her pilots and a cutter's her crew, each with "Go into them" (a
 // fighter's pilot: into her cockpit here, possess.mjs; a cutter's crew: across to her page, fleet.mjs `crossTo`).
 //
@@ -40,7 +47,7 @@
 
 import * as THREE from 'three';
 import { clockOf, legsOf } from './flightplan.mjs';
-import { WEAPONS, WEAPONS_WHY } from './fleet.mjs';
+import { WEAPONS, WEAPONS_WHY, FORM_SHAPES, FORM_NAME } from './fleet.mjs';
 import { WARP } from './contacts.mjs';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -100,6 +107,7 @@ export class SpaceMap {
     this.paceRun = 1; // what P runs it at
     this.sel = null; // { kind: 'unit' | 'foe', id }
     this.many = []; // more of ours picked with her (Shift and a box, or Shift-click): their unit ids; orders go to all
+    this.shape = 'wedge'; // what a move of several forms them up in (V: `cycleShape`)
     this.box = null; // { x0, y0, x1, y1 }: the box being dragged out (screen pixels)
     this.backs = []; // where the view was before each focus, for B (`focusBack`)
     this.arm = null; // { verb, id }: an order waiting for its target
@@ -181,6 +189,7 @@ export class SpaceMap {
     if (code === 'Period' || code === 'Comma') return this.paceKey(code), true;
     if (code === 'KeyF' && this.sel) return this.focusOn(this.sel.id), true;
     if (code === 'KeyB') return this.focusBack(), true;
+    if (code === 'KeyV') return this.cycleShape(), true;
     if (code === 'KeyM') return this.armVerb('move'), true;
     if (code === 'KeyK') return this.armVerb('attack'), true;
     if (code === 'KeyJ') return this.armVerb('escort'), true;
@@ -523,6 +532,45 @@ export class SpaceMap {
     return at.clone().add(_f.set(Math.cos(this.yaw), 0, -Math.sin(this.yaw)).multiplyScalar((i - (n - 1) / 2) * SPREAD));
   }
 
+  /** A move for the ships picked. Two or more of ours but the carrier form up and go as one (fleet.mjs `formUp`), in
+   *  the shape V picks; the carrier picked with them makes for the point herself, and they stop astern of her. One
+   *  ship, or one with the carrier: each to her own point (`spread`). */
+  moveAll(at, then = false) {
+    const us = this.picked(), ships = us.filter((u) => u.kind !== 'carrier');
+    const F = ships.length > 1 ? this.fleet.formUp(ships.map((u) => u.id), at, { shape: this.shapeFor(ships), dir: this.camFwd(), astern: ships.length < us.length }) : null;
+    this.plans.delete('armform');
+    if (!F) return this.orderAll((g, i, n) => ({ move: 'move', at: this.spread(at, i, n) }), then);
+    return this.orderAll((g) => (g.kind === 'carrier' ? { move: 'move', at: at.clone() } : F.steps.get(g.id) ?? null), then);
+  }
+
+  /** The shape ships `us` would form up in: their formation's, if they are all of one, else V's. */
+  shapeFor(us) {
+    const f = this.fleet.formOf(us[0]);
+    return f && us.every((u) => u.form === f.id) ? f.shape : this.shape;
+  }
+
+  /** The way the camera looks, level: a formation's facing when the way to its point is too short to tell. */
+  camFwd() {
+    return new THREE.Vector3(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
+  }
+
+  /** V: the next shape for the ships picked. All of one formation: it changes shape now (fleet.mjs `reshape`);
+   *  otherwise their next move together forms them up in it. */
+  cycleShape() {
+    const F = this.fleet, us = this.picked().filter((u) => u.kind !== 'carrier');
+    const f = us.length > 1 ? F.formOf(us[0]) : null, one = !!f && us.every((u) => u.form === f.id);
+    this.shape = FORM_SHAPES[(FORM_SHAPES.indexOf(one ? f.shape : this.shape) + 1) % FORM_SHAPES.length];
+    this.cardHtml = '';
+    this.plans.delete('armform');
+    if (!one) return this.say(us.length > 1 ? `Moved together, they form up in ${FORM_NAME[this.shape]}.` : `Formation: ${FORM_NAME[this.shape]}. Pick two or more and move them.`);
+    F.reshape(f.id, this.shape);
+    for (const u of us) this.plans.delete(u.id);
+    const lead = F.formMembers(f)[0] ?? us[0];
+    const who = lead.kind === 'flight' && !lead.rider ? `${lead.short ?? lead.name} lead` : lead.name;
+    if (this.G.screen) this.G.screen.radio(who, `Copy, re-forming in ${FORM_NAME[this.shape]}.`, lead.colour ?? COL.carrier);
+    else this.say(`${lead.name}: re-forming in ${FORM_NAME[this.shape]}.`);
+  }
+
   /** Right click: the obvious order for the ships picked, at what is under the cursor. */
   rightClick(x, y, shift) {
     const u = this.sel?.kind === 'unit' ? this.fleet.unit(this.sel.id) : null;
@@ -533,7 +581,7 @@ export class SpaceMap {
     if (it?.kind === 'foe') return this.orderAll((g) => (g.kind !== 'carrier' ? { move: 'attack', foe: it.id } : null), shift);
     if (it) return this.orderAll((g) => (g.kind !== 'carrier' && g.id !== it.id ? { move: 'escort', of: it.id } : null), shift);
     const at = this.planeAt(x, y, new THREE.Vector3(), this.where(u.id)?.y);
-    if (at) this.orderAll((g, i, n) => ({ move: 'move', at: this.spread(at, i, n) }), shift);
+    if (at) this.moveAll(at, shift);
   }
 
   select(s, centre = false) {
@@ -566,7 +614,7 @@ export class SpaceMap {
     if (a.verb === 'move') {
       const at = this.armAt?.clone() ?? this.planeAt(x, y);
       if (!at) return;
-      this.orderAll((g, i, n) => ({ move: 'move', at: this.spread(at, i, n) }), shift);
+      this.moveAll(at, shift);
     } else if (a.verb === 'attack') {
       const it = this.pick(x, y, { kinds: ['foe'] });
       if (!it) return this.say('Click a contact to attack.');
@@ -597,11 +645,13 @@ export class SpaceMap {
     const at = step.at ?? (step.foe ? this.where(step.foe) : step.of ? this.where(step.of) : step.thing ? this.where(`m:${step.thing}`) : null) ?? this.where(u.id);
     if (at) this.pings.push({ p: at.clone(), col: u.colour ?? COL.carrier, t0: performance.now() });
     const P = then ? null : this.planOf(u);
-    const eta = P?.eta != null ? `, there in ${clockOf(P.eta)}` : '';
+    const f = step.form ? this.fleet.forms.get(step.form) : null, slow = f ? this.fleet.unit(f.pace) : null;
+    const eta = P?.eta != null ? `, there in ${clockOf(P.eta)}${f && f.phase === 'form' ? ' once formed up' : ''}` : '';
+    const pace = slow && slow !== u ? `, at ${slow.kind === 'frigate' ? `the ${slow.name}` : slow.short ?? slow.name}'s pace` : '';
     const who = u.kind === 'carrier' ? 'Helm' : u.kind === 'flight' && !u.rider ? `${u.short ?? u.name} lead` : u.name;
     if (others === false) return; // given with the first, who answers for them all
     const along = others?.length ? ` With ${others.map((o) => (o.kind === 'carrier' ? 'the carrier' : o.short ?? o.name)).join(', ')}.` : '';
-    const words = `${then ? 'After that, ' : 'Copy, '}${this.fleet.label(step, u)}${eta}.${along}${this.pace <= 0 ? ' Queued: we go when you run time.' : ''}`;
+    const words = `${then ? 'After that, ' : 'Copy, '}${this.fleet.label(step, u)}${eta}${pace}.${along}${this.pace <= 0 ? ' Queued: we go when you run time.' : ''}`;
     if (this.G.screen) this.G.screen.radio(who, words, u.colour ?? COL.carrier);
     else this.say(`${u.name}: ${words}`);
   }
@@ -697,6 +747,9 @@ export class SpaceMap {
       this.plans.set(key, { P: P2, t: performance.now(), at: at.clone() });
       return P2;
     }
+    // In formation under way: the formation's path, out at her slot.
+    const fm = !to && u.step?.form && u.form === u.step.form ? F.forms.get(u.step.form) : null;
+    if (fm && fm.phase !== 'there') return this.formPlanOf(u, fm);
     const lead = u.lead;
     const step = to ? { move: 'move', at: to } : u.step;
     if (!step || !['move', 'attack', 'escort', 'recover', 'salvage'].includes(step.move)) return null;
@@ -732,6 +785,33 @@ export class SpaceMap {
     const P = u.mover.predict(s, T, vT, { dt: u.kind === 'flight' ? 0.5 : 1, max: 3600, every: u.kind === 'flight' ? 4 : 2 });
     this.plans.set(key, { P, t: performance.now(), at: (to ?? T).clone() });
     return P;
+  }
+
+  /** A ship's plan in formation: the formation's path (its guide's, worked out once for all of them, fleet.mjs
+   *  `formPlan`), moved out to her slot. */
+  formPlanOf(u, f) {
+    const now = performance.now(), k = this.plans.get(u.id);
+    if (k?.form === f.id && now - k.t < 500) return k.P;
+    let g = this.plans.get(`form:${f.id}`);
+    if (!g || now - g.t >= 500) this.plans.set(`form:${f.id}`, (g = { P: this.fleet.formPlan(f), t: now }));
+    const off = this.fleet.slotOff(f, u.id, new THREE.Vector3()), P0 = g.P;
+    const P = { ...P0, pts: P0.pts.map((p) => p.clone().add(off)), marks: P0.marks.map((m) => ({ ...m, p: m.p.clone().add(off) })), end: P0.end.clone().add(off) };
+    this.plans.set(u.id, { P, t: now, form: f.id, at: P.end });
+    return P;
+  }
+
+  /** The formation a move to `at` would make of the ships picked (two or more of ours but the carrier), not yet in
+   *  force, and its path: worked out again when the point moves on screen or the shape changes. */
+  formPreview(at) {
+    const all = this.picked(), ships = all.filter((u) => u.kind !== 'carrier');
+    if (ships.length < 2) return null;
+    const k = this.plans.get('armform');
+    const shape = this.shapeFor(ships);
+    if (k && k.shape === shape && k.n === ships.length && performance.now() - k.t < 500 && k.at.distanceTo(at) < this.dist * 0.004) return k.fp;
+    const f = this.fleet.makeForm(ships.map((u) => u.id), at, { shape, dir: this.camFwd(), astern: ships.length < all.length });
+    const fp = f && { f, P: this.fleet.formPlan(f) };
+    this.plans.set('armform', { fp, t: performance.now(), at: at.clone(), shape, n: ships.length });
+    return fp;
   }
 
   // --- drawing -------------------------------------------------------------------------------------------------------
@@ -784,8 +864,11 @@ export class SpaceMap {
     for (const u of F.units()) {
       const P = this.planOf(u);
       const on = this.sel?.id === u.id || this.many.includes(u.id);
-      if (P) this.path(P, on ? COL.plan : 'rgba(125, 216, 255, 0.28)', u, on);
+      const fm = F.formOf(u), words = on && (!fm || fm.phase === 'there' || F.formMembers(fm)[0] === u); // a formation's times once
+      if (P) this.path(P, on ? COL.plan : 'rgba(125, 216, 255, 0.28)', u, words);
     }
+    // A formation under way with one of hers picked: its slots at its point.
+    for (const f of F.forms.values()) if (f.phase !== 'there' && f.members.some((id) => id === this.sel?.id || this.many.includes(id))) this.drawSlots(f, 0.55);
     // An order waiting for its target: the move disc, or the words under the cursor.
     this.armAt = null;
     if (this.arm && this.mouse.in) this.armPreview();
@@ -1190,17 +1273,53 @@ export class SpaceMap {
     g.beginPath();
     g.arc(t.x, t.y, 6, 0, Math.PI * 2);
     g.stroke();
-    const P = this.planOf(u, at);
+    // Several picked: the formation they would make, its slots at the point and its path at the slowest one's pace.
+    const fp = this.formPreview(at);
+    const P = fp?.P ?? this.planOf(u, at);
     if (P) this.path(P, COL.arm, u, false);
+    if (fp) this.drawSlots(fp.f, 0.9, true);
     const hText = Math.abs(L.h) > 0.5 ? ` · ${L.h > 0 ? 'above' : 'below'} her ${km(Math.abs(L.h))}` : '';
+    const slow = fp ? this.fleet.unit(fp.f.pace) : null;
     const l1 = `${km(at.distanceTo(base))} out${hText} · ${P?.eta != null ? `there in ${clockOf(P.eta)}` : 'over an hour'}`;
+    const l3 = fp ? `in ${FORM_NAME[fp.f.shape]}, at ${slow?.kind === 'frigate' ? `the ${slow.name}` : slow?.short ?? slow?.name ?? 'the slowest'}'s pace · V: another shape` : '';
     const l2 = `click: go · Shift + mouse: height · Ctrl: after the rest${P ? `  ·  ${legsOf(P)}` : ''}`;
     // Beside the point, on whichever side has room.
-    const wide = Math.max(g.measureText(l1).width, g.measureText(l2).width), x = t.x + 14 + wide > this.W - 8 ? t.x - 14 - wide : t.x + 14;
+    const wide = Math.max(g.measureText(l1).width, g.measureText(l2).width, g.measureText(l3).width), x = Math.max(8, t.x + 14 + wide > this.W - 8 ? t.x - 14 - wide : t.x + 14);
     g.fillStyle = COL.arm;
     g.fillText(l1, x, t.y - 4);
+    if (l3) g.fillText(l3, x, t.y + 10);
     g.fillStyle = COL.muted;
-    g.fillText(l2, x, t.y + 10);
+    g.fillText(l2, x, t.y + (l3 ? 24 : 10));
+  }
+
+  /** A formation's slots at its point: a dashed ring for each ship, the room she takes, in her colour (her name with
+   *  `words`), and an arrow from its middle the way it faces. */
+  drawSlots(f, alpha = 1, words = false) {
+    const g = this.g, F = this.fleet;
+    g.globalAlpha = alpha;
+    g.setLineDash([3, 3]);
+    for (const id of f.members) {
+      const u = F.unit(id), p = F.slotAt(f, id, new THREE.Vector3()), s = this.scr(p, {});
+      if (!s.ok) continue;
+      const r = Math.max(5, this.px(p, u?.kind === 'flight' && !u.rider ? 90 : this.radiusOf(id)));
+      g.strokeStyle = g.fillStyle = u?.colour ?? COL.arm;
+      g.beginPath();
+      g.arc(s.x, s.y, r, 0, Math.PI * 2);
+      g.stroke();
+      if (words) g.fillText(u?.short ?? id, s.x + r + 3, s.y + 4);
+    }
+    g.setLineDash([]);
+    const a = this.scr(f.at, {}), b = this.scr(_p.copy(f.dir).multiplyScalar(Math.max(f.extent, 200)).add(f.at), {});
+    if (a.ok && b.ok && Math.hypot(b.x - a.x, b.y - a.y) > 6) {
+      const t = Math.atan2(b.y - a.y, b.x - a.x);
+      g.strokeStyle = COL.arm;
+      g.beginPath();
+      g.moveTo(a.x, a.y), g.lineTo(b.x, b.y);
+      g.moveTo(b.x, b.y), g.lineTo(b.x - 8 * Math.cos(t - 0.45), b.y - 8 * Math.sin(t - 0.45));
+      g.moveTo(b.x, b.y), g.lineTo(b.x - 8 * Math.cos(t + 0.45), b.y - 8 * Math.sin(t + 0.45));
+      g.stroke();
+    }
+    g.globalAlpha = 1;
   }
 
   raid(foes, y) {
@@ -1349,7 +1468,9 @@ export class SpaceMap {
       const u = F.unit(s.id);
       // Several picked: her card, under a line naming the rest (each a click to pick her alone).
       const more = this.many.map((id) => F.unit(id)).filter(Boolean);
-      const also = more.length ? `<div class="m-many">With her: ${more.map((o) => `<span data-do="pick" data-kind="unit" data-id="${esc(o.id)}" style="--c:${o.colour ?? COL.carrier}">${esc(o.kind === 'carrier' ? 'the carrier' : o.short ?? o.name)}</span>`).join(', ')} · orders go to all ${more.length + 1} · Shift-click one to drop her</div>` : '';
+      const ships = [u, ...more].filter((o) => o && o.kind !== 'carrier'), fm = ships.length > 1 ? F.formOf(ships[0]) : null;
+      const forms = ships.length > 1 && !(fm && ships.every((o) => o.form === fm.id)) ? ` · a move forms them up in ${FORM_NAME[this.shape]} (<kbd>V</kbd>)` : '';
+      const also = more.length ? `<div class="m-many">With her: ${more.map((o) => `<span data-do="pick" data-kind="unit" data-id="${esc(o.id)}" style="--c:${o.colour ?? COL.carrier}">${esc(o.kind === 'carrier' ? 'the carrier' : o.short ?? o.name)}</span>`).join(', ')} · orders go to all ${more.length + 1}${forms} · Shift-click one to drop her</div>` : '';
       if (u) return also + (u.kind === 'carrier' ? this.carrierCard(u) : this.groupCard(u));
     }
     if (s?.kind === 'foe') {
@@ -1417,6 +1538,7 @@ export class SpaceMap {
     const R = u.carries, rc = R?.crafts[0];
     const rider = rc ? `<div class="m-row"><span class="m-lbl">Her fighter</span>${rc.state === 'parked' && !u.crafts.every((c) => c.state === 'lost') ? (rc.ready ? `<button class="small" data-do="rider" data-id="${esc(R.id)}">Launch fighter</button>` : `<span>${esc(F.whereOf(rc))}</span>`) : `<span>${esc(F.whereOf(rc))}</span>`}${rc.state !== 'parked' || R.plan.length ? `<button class="small" data-do="pick" data-kind="unit" data-id="${esc(R.id)}">Her card</button>` : ''}</div>` : '';
     return `${this.head(u.name, esc(F.status(u)), u.colour)}
+      ${this.formRow(u)}
       <div class="m-row">
         ${canLaunch ? `<button data-do="now" data-move="launch">${u.kind === 'frigate' ? 'Cast off' : u.rider ? 'Drop' : 'Launch'} <kbd>L</kbd></button>` : ''}
         <button class="primary" data-do="arm" data-verb="move">Move <kbd>M</kbd></button>
@@ -1430,6 +1552,17 @@ export class SpaceMap {
       ${rider}
       <details class="m-crew"${u.rider ? ' open' : ''}><summary>${u.kind === 'flight' && !u.rider ? 'Her fighters and pilots' : 'Her state'}</summary>${rows}</details>
       ${crew ? `<details class="m-crew"><summary>Her crew</summary>${this.closeOn === u.id ? `<div class="m-note">Her decks are on her own page: take control of one of her crew and you go aboard.</div>` : ''}${crew}</details>` : ''}`;
+  }
+
+  /** Her formation, if she is in one: its shape, who with (each a click to pick her), how it is going, V for the next. */
+  formRow(u) {
+    const F = this.fleet, f = F.formOf(u);
+    if (!f) return '';
+    const on = F.formMembers(f), slow = F.unit(f.pace), inSlot = on.filter((g) => g.locked === f.id).length;
+    const nm = (g) => (g.kind === 'frigate' ? `the ${g.name}` : g.short ?? g.name);
+    const st = f.phase === 'there' ? 'formed up at the point' : !f.guide ? 'getting out to form up' : f.phase === 'form' ? `forming up: ${inSlot} of ${on.length} in their slots` : `under way as one, at ${slow === u ? 'her' : slow ? nm(slow) + "'s" : 'the slowest'} pace`;
+    const next = FORM_SHAPES[(FORM_SHAPES.indexOf(f.shape) + 1) % FORM_SHAPES.length];
+    return `<div class="m-many">In formation (${esc(FORM_NAME[f.shape])}) with ${on.filter((g) => g !== u).map((g) => `<span data-do="pick" data-kind="unit" data-id="${esc(g.id)}" style="--c:${g.colour ?? COL.carrier}">${esc(nm(g))}</span>`).join(', ')} · ${esc(st)} · <kbd>V</kbd> ${esc(FORM_NAME[next])} · ordered alone, she leaves it</div>`;
   }
 
   foeCard(f) {

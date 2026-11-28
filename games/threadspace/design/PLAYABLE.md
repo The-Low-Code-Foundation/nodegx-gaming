@@ -450,6 +450,61 @@ Worked from the known list in the last handoff (Richard had not played it since;
   dev origin's voyage was cleared during this session's testing, and no load since logged it. If it comes back, it
   needs the saved crew state that causes it.
 
+## Formations (28 November 2026, late)
+
+Richard asked for it for fun: ships picked together and moved should get into formation the way Homeworld's do, fly
+in it and stop in it, not each fly her own plan to her own point (a frigate is far slower than a flight, so the 400 m
+abreast spread arrived strung out over minutes).
+
+- **A move for two or more of ours picked together forms them up** (fleet.mjs `formUp`, space-map.mjs `moveAll`).
+  Each gets a slot round the point, facing the way they go (level, from where they are to the point), spaced by the
+  room each takes (`formRoom`: a flight 110 m either side, her wingmen included; a cutter 30; a frigate 70; a
+  frigate's fighter 15) and `FORM.gap` (140 m) between. Their move is still a `move` step, to her slot at the point,
+  carrying the formation's id (`form`).
+- **How it flies.** A formation has a guide, a point with the slowest one's sums (`formMover`: the weakest drive, the
+  slowest turn and jets, the lowest top speed; `slowest` names her for the card and the reply). The guide starts once
+  the first of them is out on the move (`formStart`: the middle of those out, moved clear of the carrier's hull along
+  the way to the point if a slot would be inside her). Forming up, it drifts as they were going while each flies to her
+  slot off it on her own sums (a moving target, so the Mover's usual plan) and is held there once within 30 m and
+  3 m/s of it (`locked`). When all are in, it goes: the guide flies the plan (round the carrier, at a cutter's pace
+  near her, as each would alone) and every ship in her slot rides it, nose and all, so they burn, flip and brake
+  together. Stopped at the point, each is there; the formation stays (its card line says "formed up") until they are
+  given other orders. It waits up to `FORM.wait` (90 s) for stragglers, who catch up under way, but up to
+  `FORM.slowWait` (6 minutes) for the one whose pace it keeps, since she never could.
+- **Out of it.** Any order given to one of them now without the others (a move alone, an attack, an escort, hold,
+  recover) takes her out; under two left, the formation is over and the last one's move is a plain move to her slot.
+  One lost, or gone, and the pace is the slowest of the rest.
+- **V** cycles the shape: a wedge (the first picked at the point, the rest down each arm in turn), line abreast,
+  column. With the ships of one formation picked it changes that formation there and then: each to her new slot,
+  under way or stopped (a stopped one forms up again at its point). Otherwise it sets the shape of the next move.
+  V was free on the map (it is in `ACTIONS` for the helm's outlook, which the map never sees).
+- **The carrier picked with them** makes for the point herself, by her helmsman, and the formation stops `FORM.astern`
+  (300 m) behind her there, past her stern and its own reach.
+- **On the map.** While a move is armed with several picked, the slots are drawn at the point (`drawSlots`: a dashed
+  ring each in her colour, the room she takes, her name) with an arrow the way it will face, the path at the slowest
+  one's pace, and a line "in a wedge, at the Heron's pace · V: another shape". While one of a formation under way is
+  picked, its slots at its point, faintly. Each ship's drawn plan is the formation's path moved out to her slot
+  (`formPlan`, `formPlanOf`), with the times written once. Her card says "In formation (a wedge) with …", how it goes
+  (getting out, forming up 2 of 3 in their slots, under way as one at the Heron's pace, formed up at the point) and V's
+  next shape; the reply says "move in a wedge to a point 12 km from the carrier, at the Heron's pace. With Green,
+  Heron, Cutter 2." The keys help has V.
+- **Across a crossing.** `save` keeps each formation (shape, ships, point, facing, phase, guide) and each group's
+  `form` and `locked`; `load` lays its slots out again. The ship you go across in keeps her place in it while she is
+  away (her page flies her to her slot's point, `orderFor`); back with that order unchanged (`arrive`'s `same`), her
+  plan is put back with the formation's id and she flies back into her slot, never snapped into it; changed aboard
+  her, she is out of it. `catchUp` steps the formations before the ships.
+- **Checked by script** in the browser pane: Red, Blue and Cutter 1 from their pads to 7.8 km (launch, form up clear of
+  her, the cutter last, then burn, flip and brake as one, stopped within a metre of their slots, all at 0 m/s); V there
+  to line abreast (re-formed and stopped again); the slots and path drawn while a move was armed; Gold, the Heron and
+  Cutter 2 to 9.8 km at the Heron's pace (she cast off and came round the carrier, and they waited for her); a crossing
+  to Cutter 2 under way and back by the zoom out ("move, as before", catching up her slot, the others still in theirs,
+  21 s caught up); `catchUp(60, [])` (6 ms); Gold ordered alone (out of it, the other two flying on); the Heron told to
+  hold (the formation over, the cutter on to her slot); the carrier with Red and Blue (she takes the point, they stop
+  776 m astern). Not played by hand.
+- **Not done.** Attack and escort are as they were (each her own). A straggler chasing a slot that is braking hard
+  gains on it slowly (her Mover plans for a target at a steady speed). A formation does not keep station on the move
+  of a ship it escorts; Homeworld's formation tactics (aggressive, passive) are not here.
+
 ## Next (handoff, 28 November 2026, evening, the commit after `e125943`)
 
 **Where it stands.** `threadspace/playable`, local only, not pushed; `main` waits until Richard has played it. This
@@ -465,8 +520,17 @@ Readings, 28 November 2026, on this session's tree (the commit after `e125943`),
   the Heron's fighter across, the Shift box, Shift-click, a move for three, B through four focuses, and both ways out
   of a prize to the map.
 
+Formations (the section above) are one more commit on top, tested the same way. Its readings, browser pane hidden:
+`node tools/check.mjs` prints "No problems."; approach eb5d359c, raid 7d6a3f56, cutter 0a74c059, berth b9ac3154,
+board d0370b47 and pilot 2ad28144 match CLAUDE.md (no scripted page gives a fleet order). `pilot` threw from
+`runAll` twice ("Cannot read properties of undefined (reading 'stats')"): `ready()` waits for the guns and the
+officers but not for `__carrier.bump`, which a cutter's page sets after an `await` at the end of its setup, and with
+`crew=0` and a hidden pane the scenario got there first. Run by hand on its page once `bump` was there, it gave its
+hash. Making `ready()` wait for it on a carried ship's page would end the race.
+
 **Next, an agent can do alone (in this order).**
-1. Ask Richard what in the map still feels unplayable after he has played this, and fix that first.
+1. Ask Richard what in the map still feels unplayable after he has played this, and fix that first (formations too:
+   the shapes, the spacing, how long they wait for each other).
 2. Unbuilt from COMMAND.md step 10: the carrier's card on the map while she is open, and the cut deck following the
    person you are in without F.
 3. The voiced replies: the map's radio lines are subtitles only (Gemini lines to record, with the radio effect in Web
@@ -478,7 +542,7 @@ Readings, 28 November 2026, on this session's tree (the commit after `e125943`),
    `onLeave` and the next page's `catchUp` for anything still under way.
 
 **Needs Richard.**
-- Play the map loop: order the fleet (try the Shift box and B), go into someone on the Heron and in a cutter, change or
+- Play the map loop: order the fleet (try the Shift box and B; box a few ships and move them, V for the shape), go into someone on the Heron and in a cutter, change or
   keep their orders there, zoom back out, Tab back. And a boarding: zoom out from the prize mid-fight.
 - Is Shift and a left drag right for the box, or should a plain left drag be the box and the view turn on the right
   button (Homeworld's way, which changes the camera everyone has learned)?
@@ -490,7 +554,8 @@ Readings, 28 November 2026, on this session's tree (the commit after `e125943`),
 - Drive the page through `__carrier.fleet`: `order(id, step, { then })`, `crossTo(fleet.unit('cutter-berth-port'),
   null)`, `crossToFrigate(fleet.unit('frigate-heron'), null)`, `info()`, `catchUp(secs, skip)`, `log`. On a carried
   page `__carrier.setMode('space')` is the zoom out. The map is `__carrier.space` (`picked()`, `boxPick({x0,y0,x1,y1})`,
-  `toggle(id)`, `key('KeyB')`); a Shift box can be driven with `PointerEvent`s on `space.canvas` (`shiftKey: true`).
+  `toggle(id)`, `key('KeyB')`, `moveAll(at)`, `key('KeyV')`; formations are `fleet.forms`, each with `phase`, `guide`
+  and `slots`, and a group's `form` and `locked`); a Shift box can be driven with `PointerEvent`s on `space.canvas` (`shiftKey: true`).
 - A prize: `carrier.html?mission=the-prize`, `missions.go()`, then `fleet.order(id, missions.orderFor(unit,
   'raider'))` twice (survey, then board), at ×20 (`contacts.key('Period')`); `missions.goFight('raider')` goes in.
 - Run the scripted checks from a bare page of the site (`/game.json`) with
