@@ -91,6 +91,28 @@ const STAGGER = 2.5; // seconds between launches in a flight
 const BAY = { open: 0.8, drop: 5, away: 3, gate: 30 };
 const smooth = (k) => k * k * (3 - 2 * k);
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _q = new THREE.Quaternion(), _m = new THREE.Matrix4();
+
+/** A fighter's drive and jets for the map to light as it flies her (`drives`), as a cutter's are: her layout's
+ *  thrusters (fighter.json, the ones the real flight model pushes with), each a bare point on her model (`plume`) where
+ *  the exhaust (gas.mjs) and the jets' puffs (puff.mjs) come from. No meshes: her model has its own nozzles, and
+ *  nothing is added that a ray or a collider could meet. Built once for each model and kept on it. Before this the map
+ *  slid her about with nothing alight (Richard, 28 November 2026: "magic sliding, no drive, no puffers"). */
+function fighterJets(mesh, F) {
+  if (!F?.thrusters) return null;
+  if (mesh.userData.mapJets) return mesh.userData.mapJets;
+  const thr = thrustersFromLayout(F, { s: 0.2 });
+  const up = new THREE.Vector3(0, 1, 0);
+  for (const t of thr) {
+    const o = new THREE.Object3D();
+    o.name = 'map-jet';
+    o.quaternion.setFromUnitVectors(up, t.dir);
+    o.position.copy(t.at);
+    if (t.kind === 'main') o.position.z += t.r * 1.8, (o.visible = false);
+    mesh.add(o);
+    t.plume = o;
+  }
+  return (mesh.userData.mapJets = thr);
+}
 const ZERO = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
 const km = (d) => (d < 1000 ? `${Math.round(d)} m` : `${(d / 1000).toFixed(d < 10000 ? 1 : 0)} km`);
 
@@ -188,7 +210,7 @@ export class Fleet {
         const mesh = C.fighters[pad];
         g.crafts.push(new Craft({
           id: `${f.id}-${k + 1}`, kind: 'fighter', name: `${f.name} ${k + 1}`, group: g, pad, slot: k, mesh,
-          home: { parent: mesh.parent, pos: mesh.position.clone(), quat: mesh.quaternion.clone() },
+          home: { parent: mesh.parent, pos: mesh.position.clone(), quat: mesh.quaternion.clone() }, thr: fighterJets(mesh, F),
           outward: f.side === 'port' ? -1 : 1, hullMax: this.G.L.weapons?.fighter?.hull ?? 100, ammoMax: this.G.L.weapons?.fighter?.rounds ?? 600,
           missiles: this.G.L.weapons?.missile?.rail ?? 2
         }));
@@ -256,7 +278,7 @@ export class Fleet {
     const g = new Group({ id: `rider-${m.spec.ship}`, kind: 'flight', rider: true, mother: fg, name, short: `${fg.short}'s fighter`, side: fg.side, colour: '#e6d2ff', mover: new Mover(spec), spec, crafts: [] });
     g.crafts.push(new Craft({
       id: g.id, kind: 'fighter', bay: R, name, group: g, slot: 0, mesh: w,
-      home: { parent: w.parent, pos: w.position.clone(), quat: w.quaternion.clone() },
+      home: { parent: w.parent, pos: w.position.clone(), quat: w.quaternion.clone() }, thr: fighterJets(w, F),
       outward: fg.crafts[0]?.outward ?? 1, hullMax: L.weapons?.fighter?.hull ?? 100, ammoMax: L.weapons?.fighter?.rounds ?? 600,
       missiles: L.weapons?.missile?.rail ?? 2
     }));

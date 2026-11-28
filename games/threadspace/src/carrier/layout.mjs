@@ -81,6 +81,12 @@ export function buildCarrier(L, hooks = {}) {
   C.overlay.visible = false;
   for (const c of L.compartments) C.rooms.set(c.id, c);
   C.holes = ladderHoles(C); // the openings the ladders climb through, cut in the rooms' decks and deckheads
+  // A room's `ceilGaps` ([z0, z1] each, across its whole width): where its deckhead is left open, as the Heron's passage
+  // is under her collars (pods.mjs draws what turns there). The deckhead's handles and lamps keep out of them.
+  for (const c of L.compartments) for (const [a, b] of c.ceilGaps ?? []) {
+    const list = C.holes.get(c.id) ?? C.holes.set(c.id, []).get(c.id);
+    list.push({ kind: 'ceil', x: [...c.x], z: [a, b], gap: true, ladders: new Set() });
+  }
   C.hatchLids = new Map();
   C.ways = plan(C); // the routes between rooms, for the floor lines and signs (wayfinding.mjs)
   C.atlas = new SignAtlas(); // every sign aboard on a few shared textures
@@ -172,6 +178,8 @@ function buildDeck(C, deck, hooks) {
   for (const c of rooms) {
     for (const w of c.windows ?? []) open.get(c.id)[w.side].push({ a: w.from, b: w.to, kind: 'window', sill: w.sill ?? 1, head: w.head });
     for (const bd of bayDoorsOf(c)) open.get(c.id)[bd.side].push({ a: bd.from, b: bd.to, kind: 'bay', head: bd.height });
+    // `gaps`: a stretch of wall left out altogether (no wall, no collider; the room's own x and z still bound you).
+    for (const g of c.gaps ?? []) open.get(c.id)[g.side].push({ a: g.from, b: g.to, kind: 'gap' });
   }
   const passages = [];
   for (const d of C.L.doors) {
@@ -239,12 +247,21 @@ export function room(I, c, open, holes = []) {
     }
   };
   const floorHole = holes.find((o) => o.kind === 'floor'), ceilHole = holes.find((o) => o.kind === 'ceil');
+  // More than one opening in the deckhead (`ceilGaps`, each across the whole width): the slab in lengths between them.
+  const ceilHoles = holes.filter((o) => o.kind === 'ceil');
   slab(y - 0.05, S.floor, floorHole);
-  slab(y + h + 0.05, S.ceil, ceilHole);
+  if (ceilHoles.length > 1) {
+    let z = z1;
+    for (const o of [...ceilHoles].sort((a, b) => a.z[0] - b.z[0])) {
+      if (o.z[0] - z > 0.01) g.add(at(box(w, 0.1, o.z[0] - z, S.ceil), cx, y + h + 0.05, (z + o.z[0]) / 2));
+      z = Math.max(z, o.z[1]);
+    }
+    if (z2 - z > 0.01) g.add(at(box(w, 0.1, z2 - z, S.ceil), cx, y + h + 0.05, (z + z2) / 2));
+  } else slab(y + h + 0.05, S.ceil, ceilHole);
   const across = w < d, span = across ? d : w, step = h > 6 ? 6 : 3;
   for (let t = -span / 2 + step / 2; t < span / 2 - 0.5; t += step) {
     // No deckhead beam across a ladder's opening.
-    if (ceilHole && (across ? cz + t + 0.16 > ceilHole.z[0] && cz + t - 0.16 < ceilHole.z[1] : cx + t + 0.16 > ceilHole.x[0] && cx + t - 0.16 < ceilHole.x[1])) continue;
+    if (ceilHoles.some((o) => (across ? cz + t + 0.16 > o.z[0] && cz + t - 0.16 < o.z[1] : cx + t + 0.16 > o.x[0] && cx + t - 0.16 < o.x[1]))) continue;
     g.add(across ? at(box(w, 0.16, 0.32, S.trim), cx, y + h - 0.08, cz + t) : at(box(0.32, 0.16, d, S.trim), cx + t, y + h - 0.08, cz));
   }
   const sides = { n: [z1, x1, x2, true], s: [z2, x1, x2, true], w: [x1, z1, z2, false], e: [x2, z1, z2, false] };
@@ -751,6 +768,7 @@ function ladderHoles(C) {
 function hatches(C, I, c) {
   const h0 = c.h ?? H;
   for (const h of C.holes.get(c.id) ?? []) {
+    if (h.gap) continue; // an open deckhead (`ceilGaps`) has no hatch
     const w = h.x[1] - h.x[0] + 0.16, d = h.z[1] - h.z[0] + 0.16, cx = (h.x[0] + h.x[1]) / 2, cz = (h.z[0] + h.z[1]) / 2;
     const lid = at(box(w, 0.06, d, hazardMat()), cx, I.floorY + (h.kind === 'floor' ? 0.03 : h0 - 0.03), cz);
     lid.userData.live = true;

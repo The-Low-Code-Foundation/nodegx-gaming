@@ -68,11 +68,27 @@ export const turretParts = {
         if (f.keys.has('ArrowDown')) t.wantElev = Math.max(G.elevation[0] * DEG, t.wantElev - dt * 0.3);
         t.wantTrain = Math.atan2(Math.sin(t.wantTrain), Math.cos(t.wantTrain));
       } else if (target && !t.unmanned) this.crewLay(t, target); // `unmanned`: nobody on the gun (crew-orders.mjs)
-      else t.layed = false;
-      // Slew toward the order.
-      const dT = turn(t.train, t.wantTrain), dE = t.wantElev - t.elev;
+      else {
+        t.layed = false;
+        // One with a resting bearing (weapons.json `rest`) goes back to it with nothing to shoot at.
+        if (t.spec.rest != null) (t.wantTrain = t.rest), (t.wantElev = 0);
+      }
+      // Training stops (weapons.json `stops`): an order inside them goes to the nearer stop, and the guns do not bear.
+      const S = t.stops;
+      if (S && t.wantTrain > S[0] && t.wantTrain < S[1]) {
+        t.wantTrain = t.wantTrain - S[0] < S[1] - t.wantTrain ? S[0] : S[1];
+        t.layed = false;
+      }
+      // Slew toward the order (round the long way where the short way runs through the stops).
+      let dT = turn(t.train, t.wantTrain);
+      const dE = t.wantElev - t.elev;
+      if (S) {
+        const mid = turn(t.train, (S[0] + S[1]) / 2);
+        if (Math.sign(mid) === Math.sign(dT) && Math.abs(mid) < Math.abs(dT)) dT -= Math.sign(dT) * 2 * Math.PI;
+      }
       const mT = G.train * DEG * t.rate * dt, mE = G.elevate * DEG * t.rate * dt;
       t.train += clamp(dT, -mT, mT);
+      if (S) t.train = Math.atan2(Math.sin(t.train), Math.cos(t.train));
       t.elev += clamp(dE, -mE, mE);
       t.slewing = Math.abs(dT) > mT + 0.002 || Math.abs(dE) > mE + 0.002; // could not catch the order this frame
       t.house.rotation.y = t.train;

@@ -526,13 +526,17 @@ weapons.turrets = [
     { mount: `turret-h${i + 1}d`, name: `Hangar dorsal turret ${i + 1}`, barbette: `barbette-h${i + 1}d`, magazine: `barbette-h${i + 1}d`, from: hatch(2, [-1.2, z], -1.5708, `Up to hangar dorsal turret ${i + 1}`) },
     { mount: `turret-h${i + 1}v`, name: `Hangar ventral turret ${i + 1}`, barbette: `barbette-h${i + 1}v`, magazine: `barbette-h${i + 1}v`, from: hatch(7, [1.2, z], 1.5708, `Across to hangar ventral turret ${i + 1}`) },
   ]),
-  { mount: 'turret-stern-d', name: 'Stern dorsal turret', barbette: 'barbette-sd', magazine: 'barbette-sd', from: hatch(2, [0, sz0 + 44], 3.14159, 'Up to the stern dorsal turret') },
+  // The stern dorsal turret stands abaft the bridge tower, its barrels at the tower's height: it rests trained aft
+  // (`rest`, degrees of train, 0 the bow) and has training stops (`stops`, the arc its barrels would run into the
+  // tower), so it never points through the bridge (Richard, 28 November 2026).
+  { mount: 'turret-stern-d', name: 'Stern dorsal turret', barbette: 'barbette-sd', magazine: 'barbette-sd', rest: 180, stops: [-40, 40], from: hatch(2, [0, sz0 + 44], 3.14159, 'Up to the stern dorsal turret') },
   { mount: 'turret-stern-v', name: 'Stern ventral turret', barbette: 'barbette-sv', magazine: 'magazine-sv', from: hatch(7, [0, sz0 + 4], 3.14159, 'Down to the stern ventral turret') },
 ];
 // Ten turrets where the first carrier had two: her crews killed v1's raider (hull 320) in about 25 s, inside its first
 // pass. A tougher raider makes a raid last about as long as it did (about a minute, two passes): 800, then 940 once
 // the broadside fired too (it took about a sixth off a raid from either beam).
 weapons.raider.hull = 940;
+weapons.about = weapons.about.replace('(deck, spot, the way you face when you leave).', "(deck, spot, the way you face when you leave). `rest` (degrees of train, 0 the bow, as the sight's dial reads it for a dorsal turret) is where it lies trained with nothing to shoot at (the bow, without one), and `stops` an arc of train it cannot enter, its barrels being in the way of the ship's own structure: it trains the long way round.");
 // Eight point defence guns instead of eighteen (the mounts above): each fires 26 tracers a second where it fired 22, and a
 // tracer's burst kills a torpedo within 4 m where it was 3.
 weapons.pdc = { ...weapons.pdc, rate: 26, radius: 4 };

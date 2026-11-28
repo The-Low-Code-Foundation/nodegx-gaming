@@ -351,3 +351,29 @@ Also seen while testing, and not from this step: with the voyage saved on the de
 "THREE.Object3D.add: object not an instance of THREE.Object3D" at load (the committed code does too; a fresh voyage
 does not), so something in the saved crew state adds a missing object.
 
+
+## Play-test fixes (28 November 2026, later)
+
+- **A frigate's fighter slid about the map with nothing alight.** The fleet's fighters (the carrier's flights and the
+  frigates' riders) now carry their layout's thrusters as bare points on the model (`fleet.mjs` `fighterJets`), so
+  `drives()` lights them as it does a cutter's: the main drive on the burn and the brake, the reaction jets on the turn,
+  the flip and the small corrections at the end.
+- **The stern gun pointed through the bridge.** Weapons.json now has `rest` (the bearing a gun goes back to with nothing
+  to shoot at) and `stops` (a band of bearings it will not train through). The stern turret rests at 180°, aft, with
+  stops at ±40° over the bow, so it never swings into the tower: an order inside the band goes to the nearer stop, and
+  a slew whose short way crosses the band goes round the long way (`weapons/turrets.mjs`). This moved the raid, helm,
+  bandits and missiles hashes (CLAUDE.md has the new ones; each goes back to the old one with `rest` and `stops` out).
+- **The Heron's lifts.** The lift trunk in each pod is thinner (0.55 m from 0.9), and the mess's tables are against the
+  side walls, so you can walk past the lift to the galley.
+- **The Heron's collars, felt.** At each collar the spine passage opens into a well (`pods.mjs` `well`): end walls with
+  the passage's mouth through them, a catwalk with rails, and round it the collar's race, turning at her 4 rpm, with rows
+  of handholds and the two lift hatches, signed with the pod each goes to. Float to the catwalk and Space catches a
+  passing handhold (the hint says so). The view jerks round as you are taken with it, and from then on you turn with the
+  race. A D go round it hand over hand, W S along it. E at a hatch takes the lift out to that pod, and the lift back up
+  puts you on the race beside the hatch. Space lets go: you drift back into the passage with a little of the race's
+  speed.
+
+Not done: **the carrier's hub, given the same treatment** (the spine opening at the hub ring, the turning base of the
+spokes in view, and a handhold to catch). It is the same build on `hub.mjs` (`hubHatch`, `startSwing`), and it waits
+on how the Heron's version plays. **Map and cutaway as one view** is a proposal in design/COMMAND.md, step 10, waiting
+on a choice.

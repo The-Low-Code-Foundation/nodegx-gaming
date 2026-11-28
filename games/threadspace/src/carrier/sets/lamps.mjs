@@ -26,6 +26,10 @@ export function roomLights(I, c) {
   const step = big ? 16 : 8;
   const nx = Math.max(1, Math.round(w / step)), nz = Math.max(1, Math.round(d / step));
   for (let i = 0; i < nx; i++) for (let k = 0; k < nz; k++) {
-    I.light(x1 + (w * (i + 0.5)) / nx, z1 + (d * (k + 0.5)) / nz, L.lamp, inten, dist, I.floorY + h);
+    let z = z1 + (d * (k + 0.5)) / nz;
+    // Not under a stretch of open deckhead (`ceilGaps`): moved to its nearer end.
+    const gap = (c.ceilGaps ?? []).find(([a, b]) => z > a - 0.5 && z < b + 0.5);
+    if (gap) z = z - gap[0] < gap[1] - z ? gap[0] - 0.8 : gap[1] + 0.8;
+    I.light(x1 + (w * (i + 0.5)) / nx, z, L.lamp, inten, dist, I.floorY + h);
   }
 }

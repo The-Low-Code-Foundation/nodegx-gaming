@@ -51,7 +51,7 @@
 // The layout's `weapons` entry has every number. In the console: `__carrier.guns.raid('port')`, `.raider`, `.torps`,
 // `.pdcs`, `.turrets`.
 
-import { THREE, metal, at, box, glow, clamp, mulberry, hazardMat, ROUND_MAX, pdcMesh, flakMesh } from './weapons/shared.mjs';
+import { THREE, metal, at, box, glow, clamp, mulberry, hazardMat, ROUND_MAX, pdcMesh, flakMesh, DEG } from './weapons/shared.mjs';
 import { raidParts } from './weapons/raid.mjs';
 import { projectileParts } from './weapons/projectiles.mjs';
 import { torpedoParts } from './weapons/torpedoes.mjs';
@@ -152,10 +152,15 @@ export class Weapons {
     if (guns.parent !== house) house.attach(guns); // the guns train with the gunhouse
     const s = Math.sign(m.up[1]) || 1;
     const G = this.W.gun;
+    // Where it rests, and its training stops (weapons.json `rest`, `stops`: the dial's degrees, so for a turret upside
+    // down under the hull the other way round), in train (radians, house.rotation.y).
+    const rest = spec.rest != null ? Math.atan2(Math.sin(-spec.rest * s * DEG), Math.cos(-spec.rest * s * DEG)) : 0;
+    const stops = spec.stops ? spec.stops.map((d) => -d * s * DEG).sort((a, b) => a - b) : null;
+    if (spec.rest != null) house.rotation.y = rest;
     return {
-      spec, m, house, guns, s, name: spec.name,
+      spec, m, house, guns, s, name: spec.name, rest, stops,
       home: guns.position.clone(),
-      train: 0, elev: 0, wantTrain: 0, wantElev: 0,
+      train: rest, elev: 0, wantTrain: rest, wantElev: 0,
       cool: [0, 0], barrel: 0, recoil: 0,
       ready: G.rack, stock: G.stock, hoistT: 0,
       phase: this.rand() * 10, fouled: false, rate: 1, hoist: 'running', bears: false

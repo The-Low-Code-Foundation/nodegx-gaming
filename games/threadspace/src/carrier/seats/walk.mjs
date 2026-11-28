@@ -49,6 +49,7 @@ export class WalkSeat {
     this.podNow = null; // the frigate's crew pod you stand in (pods.mjs): { r, c, I, g, … }
     this.ride = null; // a lift car on its way up or down a spoke
     this.hubNow = null; // the hub ring you walk in (hub.mjs): { hub }
+    this.collarNow = null; // holding on to a frigate's collar race as it turns (pods.mjs `well`): { w, a, z, ease }
     this.swing = null; // between the spine and a hub ring: catching it ('catch') or pushing off it ('push')
     this.climb = null; // on a ladder between two decks, climbing (drawn, not a fade)
     this.catwalk = null; // on the hangar's catwalk (`C.catwalks`, sets.mjs): which length
@@ -128,6 +129,7 @@ export class WalkSeat {
    *  segment `seg` whose frame x and z are in. */
   goDeck(id, x, z, yaw, seg = 0) {
     this.leaveHub();
+    this.collarNow = null;
     this.catwalk = null;
     const k = parseKey(id);
     if (k) return this.enterDrum(k.hid, k.did, seg, x, z, yaw);
@@ -145,6 +147,7 @@ export class WalkSeat {
   enterDrum(hid, did, seg, x, z, yaw = this.G.walker.yaw) {
     const walker = this.G.walker;
     this.leaveHub();
+    this.collarNow = null;
     const b = drumWindow(this.G.C, hid, did, seg);
     this.podNow = null;
     this.drumNow = b;
@@ -158,6 +161,7 @@ export class WalkSeat {
   enterPod(p, x, z, yaw = this.G.walker.yaw) {
     const walker = this.G.walker;
     this.leaveHub();
+    this.collarNow = null;
     this.drumNow = null;
     this.catwalk = null;
     this.podNow = p;
@@ -165,6 +169,65 @@ export class WalkSeat {
     walker.float = false;
     walker.pos.set(x, p.I.floorY, z);
     walker.yaw = yaw;
+  }
+
+  // --- a frigate's collar race (pods.mjs `well`): holding on as it turns, round it, and letting go ------------------
+
+  /** Holding on to well `w`'s race at its angle `a`, `z` along her: you turn with it. `ease`: seconds the camera takes
+   *  to come to you there from where it is (a catch), or 0 (out of a lift). */
+  holdCollar(w, a, z, ease = 0.7) {
+    const { G } = this, walker = G.walker, cam = G.camera;
+    this.leaveHub();
+    this.drumNow = null;
+    this.podNow = null;
+    this.catwalk = null;
+    this.deckNow = w.I.deck.id;
+    walker.interior = w.I;
+    walker.float = false;
+    walker.vel?.set(0, 0, 0);
+    walker.floater?.reset?.();
+    if (ease) walker.pitch = Math.max(-0.6, Math.min(0.6, walker.pitch));
+    this.collarNow = { w, a, z, ease: ease ? { t: 0, dur: ease, pos: cam.position.clone(), quat: cam.quaternion.clone() } : null };
+    G.sfx?.cue?.('clunk', { vol: 0.35 });
+  }
+
+  /** Lets go of the race: you float off across the well from where your eye is, with a little of the race's way, facing
+   *  where you looked. */
+  letGo() {
+    const { G } = this, { C, camera, walker } = G, c = this.collarNow;
+    if (!c) return;
+    const w = c.w, I = w.I, eye = C.frame.worldToLocal(camera.position.clone());
+    const look = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion).applyQuaternion(C.frame.getWorldQuaternion(new THREE.Quaternion()).invert());
+    // The race's way where you were: round the axis, at its speed there, as a drift across the well (a third of it:
+    // you push yourself clear as you let go).
+    const col = G.C.fittings?.collars.find((x) => x.col === w.col), om = (col?.dir ?? 1) * (col?.omega ?? 0) * (G.C.fittings?.spin ?? 0);
+    const vx = -om * eye.y, vy = om * eye.x;
+    this.collarNow = null;
+    const x = Math.max(-0.6, Math.min(0.6, eye.x)), y = Math.max(I.floorY + 1.0, Math.min(I.floorY + 2.5, eye.y));
+    this.goDeck(I.deck.id, x, Math.max(w.z[0] + 0.4, Math.min(w.z[1] - 0.4, eye.z)), Math.atan2(-look.x, -look.z));
+    walker.float = true;
+    walker.pos.y = y - 1.6;
+    walker.pitch = Math.asin(Math.max(-1, Math.min(1, look.y)));
+    walker.vel?.set(vx * 0.35, vy * 0.35, 0);
+    G.sfx?.cue?.('servo', { dur: 0.4 });
+  }
+
+  /** Each frame holding the race: A D round it hand over hand, W S along her, the way you look; Space lets go. */
+  collarStep(f, dt) {
+    const c = this.collarNow, w = c.w, keys = f.keys, walker = this.G.walker;
+    const pressed = (k) => keys.has(k) && !this.keysWas?.has(k);
+    if (pressed('Space') && !c.ease) return this.letGo();
+    let fx = 0, fz = 0;
+    if (keys.has('KeyW')) fz -= 1;
+    if (keys.has('KeyS')) fz += 1;
+    if (keys.has('KeyA')) fx -= 1;
+    if (keys.has('KeyD')) fx += 1;
+    if (!fx && !fz) return;
+    const sp = (keys.has('ShiftLeft') || keys.has('ShiftRight') ? 1.8 : 1.1) * dt / Math.hypot(fx, fz);
+    const cy = Math.cos(walker.yaw), sy = Math.sin(walker.yaw);
+    const dx = (fx * cy + fz * sy) * sp, dz = (-fx * sy + fz * cy) * sp;
+    c.a += dx / w.R;
+    c.z = Math.max(w.z[0] + 0.6, Math.min(w.z[1] - 0.6, c.z + dz));
   }
 
   /** Past a segment floor's edge you are on the next segment's floor: the same point, in the next frame. */
@@ -476,7 +539,11 @@ export class WalkSeat {
     const { walker, routine, career } = this.G;
     if (code === 'KeyB') routine.read || !career.on ? routine.openBill() : routine.tell(null, 'You have not read the watch bill yet: it is on the board outside the ship\'s office.', 5);
     else if (code === 'KeyE' && (this.swing || this.climb)) return;
-    else if (code === 'KeyE') {
+    else if (code === 'KeyE' && this.collarNow) {
+      // At a hatch on the race: its lift, out along the arm to the pod.
+      const h = this.G.pods?.hatchAt(this.collarNow.w, this.collarNow.a);
+      if (h) this.G.pods.down(h.p);
+    } else if (code === 'KeyE') {
       const u = walker.nearestUse();
       if (u) u.use();
       else if (this.hubNow) this.startSwing('push', this.hubNow.hub); // nothing to use in the hub ring: push off up into the spine
@@ -489,9 +556,21 @@ export class WalkSeat {
     const { C, walker, routine, mode } = this.G, walking = mode() === 'walk';
     // Weightless rooms (`float` in the layout: the spin-drum carrier's spine, crew tunnel and trunks): by the handholds
     // (weightless.mjs, `walker.floater`).
-    if (walking) walker.float = !this.drumNow && !this.podNow && !this.hubNow && !this.climb && !!roomAt(C, this.deckNow, walker.pos.x, walker.pos.z)?.float;
-    if (walking) walker.frame(f, dt, { canMove: !this.G.fading && !routine.billOpen && !this.G.rack?.open && !this.ride && !this.swing && !this.climb });
-    if (walking && !walker.float) {
+    if (walking) walker.float = !this.drumNow && !this.podNow && !this.hubNow && !this.collarNow && !this.climb && !!roomAt(C, this.deckNow, walker.pos.x, walker.pos.z)?.float;
+    // In a frigate's collar well (pods.mjs): a handhold on the turning race within reach is yours with Space, before
+    // the handholds' own Space (weightless.mjs) sees it.
+    this.collarHint = null;
+    if (walking && walker.float && this.G.pods?.wells?.length && !this.G.fading) {
+      const c = (this.collarHint = this.G.pods.catchable(walker.eye(_v)));
+      if (c && f.keys.has('Space') && !this.keysWas?.has('Space')) {
+        this.holdCollar(c.w, c.a, c.z);
+        walker.floater?.was?.add('Space');
+      }
+    }
+    if (walking && this.collarNow && !this.G.fading) this.collarStep(f, dt);
+    this.keysWas = new Set(f.keys);
+    if (walking) walker.frame(f, dt, { canMove: !this.G.fading && !routine.billOpen && !this.G.rack?.open && !this.ride && !this.swing && !this.climb && !this.collarNow });
+    if (walking && !walker.float && !this.collarNow) {
       walker.floater?.idle(dt); // where there is weight the suit's puffer tops up
       // Floated into a room with weight (or off a ladder): your feet back on its deck.
       if (!this.drumNow && !this.podNow && !this.hubNow && !this.climb && !this.catwalk && !this.ride && !this.swing) {
@@ -529,7 +608,23 @@ export class WalkSeat {
   frame(dt, drive) {
     const { C, L, camera, walker, hud, SPIN } = this.G, fading = this.G.fading, push = drive.push;
     const { swing, hubNow, drumNow, ride, climb } = this;
-    if (swing) {
+    if (this.collarNow) {
+      // Holding a frigate's collar race (pods.mjs): the camera turns with it, standing on it with your feet to it.
+      const c = this.collarNow, w = c.w, pods = this.G.pods;
+      hud.float(false);
+      drumCamera(camera, pods.place(w, c.a), 0, -w.R, c.z, 1.3, 0, walker.quat(_q));
+      if (c.ease) {
+        // The catch: from where you were to the handhold, the camera carried round with it, and the jerk as your arm takes it.
+        const e = c.ease, u = Math.min(1, (e.t += dt) / e.dur), k = u * u * (3 - 2 * u);
+        camera.position.lerpVectors(e.pos, camera.position.clone(), k);
+        camera.quaternion.slerpQuaternions(e.quat, camera.quaternion.clone(), k);
+        if (u > 0.55 && u < 0.8) camera.rotateZ((Math.sin(e.t * 60) * 0.5) * 0.03);
+        if (u >= 1) c.ease = null;
+      }
+      const F = C.fittings, rpm = (L.pods.rpm * (F?.spin ?? 1)).toFixed(1), h = pods.hatchAt(w, c.a);
+      hud.where(`Holding the ${w.cd.id} collar's race · turning with it at ${rpm} rpm · A D round it hand over hand, W S along it · Space let go`);
+      hud.use(fading ? null : h ? { key: 'E', label: pods.hatchLabel(h) } : { key: 'Space', label: 'Let go' });
+    } else if (swing) {
       this.swingFrame(dt);
       hud.where(this.swing ? (this.swing.kind === 'catch' ? `Catching the ${this.swing.hub.h.name.toLowerCase()}'s hub ring` : 'Pushing off up into the spine') : '');
       hud.use(null);
@@ -585,7 +680,9 @@ export class WalkSeat {
       else hud.where(`${I.deck.name}${r ? ' · ' + r.name : ''}${this.catwalk ? ', on the catwalk' : ''}${walker.float && walker.floater ? ' · ' + walker.floater.status(walker) : ''} · frame ${frameOf(L, walker.pos.z)}, ${sideOf(walker.pos.x)}${push > 0.3 ? ` · drive burning, ${(push / 9.81).toFixed(2)} g aft${walker.float && !walker.floater?.held ? ': take hold (Space)' : ''}` : ''}`);
       hud.float(walker.float);
       // Weightless, with nothing to use (E) in front of you, the prompt says how to move.
-      hud.use(fading || climb ? null : walker.nearestUse() ?? (walker.float ? walker.floater?.prompt() : null));
+      // A handhold on a frigate's turning collar race in reach (pods.mjs): Space catches it.
+      const ch = this.collarHint ? { key: 'Space', label: `Catch a handhold on the ${this.collarHint.w.cd.id} collar's race as it comes round` } : null;
+      hud.use(fading || climb ? null : walker.nearestUse() ?? ch ?? (walker.float ? walker.floater?.prompt() : null));
       C.decks.get(this.deckNow).tick(dt);
     }
   }

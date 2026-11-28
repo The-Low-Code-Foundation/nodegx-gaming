@@ -8,9 +8,17 @@
 // the spin: the walls with windows face along it), z along her. The lift comes down the arm into a trunk in the middle
 // of the room (where the arm meets the roof); its door faces +z.
 //
-// The way in: a lift where each collar meets the spine passage (`pods.lifts`), one use for each of its two pods; it
-// runs only while the pods are out and turning (`fittings.podsOut()`). The way out: E at the trunk's door. The ride is
-// a fade for now. seats/walk.mjs keeps `podNow` (the pod you stand in) as it keeps `drumNow`.
+// The way in: the collar's well (`pods.well`). Under each collar the spine passage opens out (its walls and deckhead
+// left out there: the layout's `gaps` and `ceilGaps`) and its floor runs on as a catwalk through the well, with a rail
+// each side. Round it turns the collar's inner race, in step with the collar outside (fittings.mjs): plated, lit, with
+// a row of handholds round it either side of its middle and, where each arm leaves, that pod's lift hatch, a lit sign
+// by it. From the catwalk you see the hatches come round over you, past you and under you. Space with a handhold in
+// reach (`catchable`) catches it, and you turn with the race (seats/walk.mjs `collarNow`): the passage wheels round you.
+// A and D pull you round it hand over hand, W and S along it; E at a hatch takes its lift out along the arm (it runs
+// only while the pods are out and turning: `fittings.podsOut()`); Space lets go, and you drift off across the well
+// with a little of the race's way. Coming back, the lift lets you out holding the race beside the hatch. (Richard, 28
+// November 2026: it was a hatch in the deckhead, and the spin was a fade.) The way out of a pod: E at the trunk's
+// door. seats/walk.mjs keeps `podNow` (the pod you stand in) as it keeps `drumNow`.
 //
 // Built only on her own page (main.mjs), after `C.exterior` is gathered; looks and colliders only, no random numbers
 // but the racks' own seeded ones.
@@ -22,10 +30,18 @@ import { roomSurfaces, roomLights } from './sets.mjs';
 import { P, G, rack, locker, messTable, place } from './sets/parts.mjs';
 import { box, cyl, at, mat, glow } from '../util.mjs';
 import { drawSign } from '../decor.mjs';
+import { hold } from './weightless.mjs';
 
 const SYSTEM = { berths: 'quarters', mess: 'mess', medical: 'medical' };
-const TRUNK = 0.75; // the lift trunk's half width
+const TRUNK = 0.55; // the lift trunk's half width: a car for one (0.75 left no way round it in the mess, Richard, 28 November 2026)
 const _m = new THREE.Matrix4();
+const _v = new THREE.Vector3();
+/** How far from your eye a handhold on the race can be and still be caught (m): you reach out as it comes by. */
+export const CATCH = 2.15;
+/** How near a hatch's middle (m round the race) you must be for E to take its lift. */
+const AT_HATCH = 1.0;
+/** Turn `a` to (-π, π]. */
+const norm = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
 export class Pods {
   /** `G`: the game in hand (main.mjs), with `C.fittings` built. */
@@ -63,16 +79,14 @@ export class Pods {
       I.finish();
       this.list.push(p);
     }
-    // The lifts in the spine passage, where each collar's arms come down: one use for each of its pods.
-    const spine = C.decks.get(L.decks[0].id);
-    for (const lf of PD.lifts ?? []) {
-      const pods = this.list.filter((p) => p.r.collar === lf.collar);
-      pods.forEach((p, j) => {
-        const u = spine.use('pod-lift', '', lf.at[0] + (j ? 0.5 : -0.5), lf.at[1], () => this.down(p, lf), { r: 1.0 });
-        Object.defineProperty(u, 'label', { get: () => this.label(p) });
-      });
-      lifts(C, spine, lf);
-    }
+    // The collars' wells in the spine passage, where each collar's arms come down to its race.
+    const spine = (this.spine = C.decks.get(L.decks[0].id));
+    this.wells = [];
+    if (PD.well) PD.collars.forEach((cd, ci) => {
+      const col = F?.collars[ci]?.col, z = PD.well.z[ci];
+      if (!col || !z) return;
+      this.wells.push(well(C, spine, cd, col, z, PD.well, this.list.filter((p) => p.r.collar === cd.id)));
+    });
     this.sync();
   }
 
@@ -83,7 +97,42 @@ export class Pods {
     return `Lift to the ${p.r.name.toLowerCase()}: ${F.podsIn() ? 'the pods are stowed' : F.goal.pods ? 'the pods are going out' : 'the pods are coming in'}`;
   }
 
-  /** Down the arm into pod `p` (from the spine, at lift `lf`). */
+  // --- the wells: the collars' races, and holding on to one ---
+
+  /** The handhold on a race nearest your eye (`eye`, the deck's frame), if one is within `CATCH`: { w, a, z, d }, `a`
+   *  the race's own angle of it (so it goes round with the race), `z` along her. */
+  catchable(eye) {
+    let best = null;
+    for (const w of this.wells) {
+      if (eye.z < w.z[0] - 0.6 || eye.z > w.z[1] + 0.6) continue;
+      const rot = w.race.rotation.z;
+      for (const h of w.holds) {
+        const t = rot + h.a, r = w.R - 0.12;
+        const d = Math.hypot(eye.x - r * Math.sin(t), eye.y + r * Math.cos(t), eye.z - h.z);
+        if (d < CATCH && (!best || d < best.d)) best = { w, a: h.a, z: h.z, d };
+      }
+    }
+    return best;
+  }
+
+  /** The frame on well `w`'s race at its angle `a`: you stand in it at (0, -R, z), +x round the race (as hub.mjs's). */
+  place(w, a) {
+    w.you.rotation.z = a;
+    w.you.updateWorldMatrix(true, false);
+    return w.you;
+  }
+
+  /** The hatch on well `w`'s race you are at, holding on at angle `a`, or null. */
+  hatchAt(w, a) {
+    return w.hatches.find((h) => Math.abs(norm(a - h.a)) * w.R < AT_HATCH) ?? null;
+  }
+
+  /** The words for E at hatch `h`. */
+  hatchLabel(h) {
+    return this.label(h.p);
+  }
+
+  /** Down the arm into pod `p` (from its hatch on the race). */
   down(p) {
     const { G } = this, F = G.C.fittings;
     if (!F.podsOut()) return G.dc?.say(null, `The lift won't run: ${F.podsIn() ? 'the pods are stowed against her neck' : 'the pods are not out and turning yet'}.`, 0, 4);
@@ -91,14 +140,16 @@ export class Pods {
     G.fadeThen(() => G.walk.enterPod(p, 0, TRUNK + 0.7, Math.PI)); // out of the trunk's door, facing into the room
   }
 
-  /** Up the arm from pod `p` to the spine passage, where its collar's lift is. */
+  /** Up the arm from pod `p`: out of its hatch onto the race, holding on beside it (`collarNow`), turning with it. */
   up(p) {
-    const { G } = this, lf = G.L.pods.lifts?.find((x) => x.collar === p.r.collar);
-    if (!lf) return;
+    const { G } = this, w = this.wells.find((x) => x.hatches.some((h) => h.p === p)), h = w?.hatches.find((x) => x.p === p);
     G.sfx?.cue?.('clunk', { vol: 0.3 });
     G.fadeThen(() => {
-      G.walk.goDeck(G.L.decks[0].id, lf.at[0], lf.at[1] + (lf.at[1] < 0 ? 1.2 : -1.2), lf.at[1] < 0 ? Math.PI : 0);
       G.walker.floater?.reset?.();
+      if (w) return G.walk.holdCollar(w, h.a + 0.9 / w.R, w.zc + w.row, 0);
+      // (No well: out into the spine passage where the collar is.)
+      const lf = G.L.pods.lifts?.find((x) => x.collar === p.r.collar);
+      if (lf) G.walk.goDeck(G.L.decks[0].id, lf.at[0], lf.at[1] + (lf.at[1] < 0 ? 1.2 : -1.2), lf.at[1] < 0 ? Math.PI : 0);
     });
   }
 
@@ -131,6 +182,7 @@ export class Pods {
    *  is hidden (its lit windows stood outside the room's). */
   frame(walking) {
     this.sync();
+    for (const w of this.wells) w.race.rotation.z = w.col.rotation.z; // the race turns with its collar
     const now = walking ? this.now : null;
     // Called in while you are in one: the lift takes you up to the spine before the arm reels in.
     if (now && !this.G.C.fittings.goal.pods && !this.leaving) {
@@ -159,13 +211,126 @@ function trunk(C, I, H) {
   I.group.add(at(sign, 0, y + 2.55, t + 0.08));
 }
 
-/** The lifts' doors in the spine passage's deckhead, where the arms come down: a hatch ring and a lit sign. */
-function lifts(C, I, lf) {
-  const y = I.floorY, [x, z] = lf.at;
-  I.group.add(at(cyl(0.7, 0.7, 0.08, mat('#3a4049'), 20), x, y + 2.9, z));
-  I.group.add(at(cyl(0.55, 0.55, 0.09, glow('#d99a2b', 0.6), 20), x, y + 2.9, z));
-  const sign = C.atlas.plane(1.4, 0.24, (cg, pw, ph) => drawSign(cg, pw, ph, 'LIFTS · CREW PODS', '#d99a2b'), 180);
-  I.group.add(at(sign, x, y + 2.45, z + (z < 0 ? 0.9 : -0.9), 0, z < 0 ? 0 : Math.PI, 0));
+/** Collar `cd`'s well in the spine deck `I` (in the ship's frame, as the deck is), between `z`: the fixed end walls
+ *  with the passage's mouth through them, the bearing seams, the catwalk's rails, and the race that turns with the
+ *  collar `col` (`race`, its rotation copied from the collar each frame): plated so you see it go round, lit, with its
+ *  handholds (`holds`: { a, z } in its own angles) and a lift hatch where each arm leaves (`hatches`: { p, a, k }).
+ *  (The passage's own dressing keeps out of the open stretch: its plates and plans keep off any gap in a wall, its
+ *  rails and lamps too, and its deckhead handles off an open deckhead.) Built after the deck is baked, so its own. */
+function well(C, I, cd, col, z, spec, pods) {
+  const R = spec.r, [z0, z1] = z, zc = (z0 + z1) / 2, len = z1 - z0, y = I.floorY, H = 3;
+  const g = new THREE.Group();
+  g.name = `well-${cd.id}`;
+  // The end walls: fixed, the passage's mouth through each.
+  const wallMat = new THREE.MeshStandardMaterial({ color: '#5a626c', roughness: 0.8, metalness: 0.3, side: THREE.DoubleSide });
+  const end = new THREE.Shape();
+  end.absarc(0, 0, R + 0.05, 0, Math.PI * 2, false);
+  const mouth = new THREE.Path();
+  mouth.moveTo(-1, y - 0.1), mouth.lineTo(1, y - 0.1), mouth.lineTo(1, y + H + 0.1), mouth.lineTo(-1, y + H + 0.1), mouth.lineTo(-1, y - 0.1);
+  end.holes.push(mouth);
+  const endGeo = new THREE.ShapeGeometry(end, 48);
+  for (const zz of [z0, z1]) g.add(at(new THREE.Mesh(endGeo, wallMat), 0, 0, zz));
+  // The bearing seams where the race meets the fixed walls: a lit line round each end, and a lip.
+  const seam = glow('#ffb347', 0.85), lip = mat('#3a4048');
+  for (const zz of [z0 + 0.14, z1 - 0.14]) {
+    g.add(at(new THREE.Mesh(new THREE.TorusGeometry(R - 0.02, 0.025, 6, 96), seam), 0, 0, zz));
+    g.add(at(new THREE.Mesh(new THREE.CylinderGeometry(R + 0.02, R + 0.02, 0.22, 64, 1, true), lip), 0, 0, zz).rotateX(Math.PI / 2));
+  }
+  // The catwalk: the passage's floor runs on through; kick plates along its edges, and a rail each side at hand height
+  // on stanchions, which you can hold (weightless.mjs `hold`) and push off from.
+  const passage = C.rooms.get('passage') ?? { id: 'passage' }, steel = mat('#4a525c');
+  for (const s of [-1, 1]) {
+    g.add(at(box(0.04, 0.16, len, mat('#d8a530')), s * 0.98, y + 0.08, zc));
+    for (let zz = z0 + 0.4; zz <= z1 - 0.3; zz += 1.15) g.add(at(box(0.04, 1.0, 0.04, steel), s * 0.97, y + 0.5, zz));
+    hold(I, passage, new THREE.Vector3(s * 0.97, y + 1.0, z0 + 0.3), new THREE.Vector3(s * 0.97, y + 1.0, z1 - 0.3), new THREE.Vector3(-s, 0, 0), 'rail');
+  }
+  // Lamps on the fixed walls, high and low, so the race is lit all round (the light pool's anchors: no fittings).
+  for (const [zz, yy, col, k] of [[z0 + 0.5, y + H + 0.7, '#fff1d6', 9], [z1 - 0.5, y + H + 0.7, '#fff1d6', 9], [zc, y - 0.7, '#d8e6ff', 6]]) {
+    const anchor = new THREE.Object3D();
+    anchor.position.set(0, yy, zz);
+    g.add(anchor);
+    I.lights.push({ anchor, color: new THREE.Color(col), intensity: k * (I.lightLevel ?? 1), distance: 7, decay: 1.6, room: 'passage' });
+  }
+  for (const zz of [z0 + 0.02, z1 - 0.02]) for (const yy of [y + H + 0.7, y - 0.7]) g.add(at(box(1.2, 0.08, 0.04, glow('#fff1d6', 0.9)), 0, yy, zz));
+  // The race: turning with the collar.
+  const race = new THREE.Group();
+  race.name = `race-${cd.id}`;
+  g.add(race);
+  const plates = raceTexture(), band = len - 0.3;
+  plates.repeat.set(Math.round((2 * Math.PI * R) / 1.6), 1);
+  const shell = new THREE.Mesh(new THREE.CylinderGeometry(R, R, band, 96, 1, true), new THREE.MeshStandardMaterial({ map: plates, color: '#9aa2ac', roughness: 0.75, metalness: 0.35, side: THREE.BackSide }));
+  shell.rotation.x = Math.PI / 2;
+  shell.position.z = zc;
+  race.add(shell);
+  // Lit strips along it, every eighth of the way round: you see it go by even where it is dim.
+  for (let k = 0; k < 8; k++) {
+    const a = ((k + 0.5) / 8) * Math.PI * 2, q = new THREE.Group();
+    q.rotation.z = a;
+    q.add(at(box(0.08, 0.03, band - 0.6, glow('#cfe2ff', 0.8)), 0, -R + 0.03, zc));
+    race.add(q);
+  }
+  // Handholds: a row round the race either side of its middle, and one down its middle except by the hatches, each a
+  // bar along her on posts.
+  const holds = [], row = Math.min(1.45, band / 2 - 0.45), rail = mat('#d8a530'), n = spec.rungs ?? 24;
+  const byHatch = (a) => pods.some((p) => Math.abs(norm(a - p.k * Math.PI)) * R < (spec.hatch?.[0] ?? 1.3) / 2 + 0.6);
+  for (let i = 0; i < n; i++) {
+    const a = ((i + 0.5) / n) * Math.PI * 2, q = new THREE.Group();
+    q.rotation.z = a;
+    for (const s of byHatch(a) ? [-1, 1] : [-1, 0, 1]) {
+      const zz = zc + s * row;
+      q.add(at(box(0.04, 0.04, 0.5, rail), 0, -R + 0.12, zz));
+      for (const e of [-0.2, 0.2]) q.add(at(box(0.03, 0.12, 0.03, steel), 0, -R + 0.06, zz + e));
+      holds.push({ a, z: zz });
+    }
+    race.add(q);
+  }
+  // The hatches: where each arm leaves the collar (k = 0 straight down at rest, k = 1 half a turn on: fittings.mjs),
+  // a lit frame round the lift's mouth, hazard-striped, the shaft's light coming up through it, and a sign by it.
+  const [hw, hd] = spec.hatch ?? [1.3, 1.5], hatches = [];
+  for (const p of pods) {
+    const a = p.k * Math.PI, q = new THREE.Group();
+    q.rotation.z = a;
+    const fr = mat('#2a2f36');
+    for (const [w, d, ox, oz] of [[hw + 0.3, 0.15, 0, -hd / 2 - 0.07], [hw + 0.3, 0.15, 0, hd / 2 + 0.07], [0.15, hd, -hw / 2 - 0.07, 0], [0.15, hd, hw / 2 + 0.07, 0]]) q.add(at(box(w, 0.1, d, fr), ox, -R + 0.05, zc + oz));
+    q.add(at(box(hw, 0.02, hd, new THREE.MeshBasicMaterial({ color: '#ffd9a0', transparent: true, opacity: 0.55 })), 0, -R - 0.02, zc));
+    q.add(at(box(hw + 0.5, 0.012, 0.1, glow('#d99a2b', 0.9)), 0, -R + 0.11, zc - hd / 2 - 0.2));
+    q.add(at(box(hw + 0.5, 0.012, 0.1, glow('#d99a2b', 0.9)), 0, -R + 0.11, zc + hd / 2 + 0.2));
+    // Grab bars either side of the mouth, across the race, to swing yourself in by.
+    for (const s of [-1, 1]) q.add(at(box(0.04, 0.04, hd * 0.8, rail), s * (hw / 2 + 0.3), -R + 0.12, zc));
+    const t = `LIFT · ${p.r.name.toUpperCase()}`;
+    const sign = C.atlas.plane(Math.min(2.4, 0.11 * t.length), 0.24, (cg, pw, ph) => drawSign(cg, pw, ph, t, '#d99a2b'), 180);
+    q.add(at(sign, 0, -R + 0.02, zc - hd / 2 - 0.5, -Math.PI / 2, 0, 0));
+    race.add(q);
+    hatches.push({ p, a, k: p.k });
+  }
+  const you = new THREE.Object3D();
+  race.add(you);
+  I.group.add(g);
+  return { cd, col, race, R, z: [z0, z1], zc, row, holds, hatches, you, g, I };
+}
+
+/** The race's plating: one 1.6 m plate per repeat round it, seams and rivets, a worn yellow band down its middle. */
+function raceTexture() {
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = 128;
+  const g = cv.getContext('2d');
+  g.fillStyle = '#8b9199';
+  g.fillRect(0, 0, 128, 128);
+  for (let i = 0; i < 220; i++) {
+    g.fillStyle = `rgba(${(i * 37) % 2 ? '255,255,255' : '0,0,0'},0.05)`;
+    g.fillRect((i * 53) % 128, (i * 29) % 128, 2 + (i % 5), 1 + (i % 3));
+  }
+  g.strokeStyle = '#3e434a';
+  g.lineWidth = 3;
+  g.strokeRect(1, 1, 126, 126);
+  g.fillStyle = '#3e434a';
+  for (const x of [8, 120]) for (let y = 10; y < 128; y += 18) g.fillRect(x - 1, y - 1, 3, 3);
+  g.fillStyle = 'rgba(216,165,48,0.4)';
+  g.fillRect(0, 58, 128, 12);
+  const t = new THREE.CanvasTexture(cv);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
 }
 
 // The pods' sets: small rooms round a lift trunk. x across (±3.25), z along (±2.4), the trunk in the middle, its door
@@ -178,15 +343,16 @@ const SETS = {
     place(I, rack(seed + 7, { lived: true }), 2.05, z0 + 0.45);
     for (const x of [-2.75, -2.15, 2.15, 2.75]) place(I, locker(0.6), x, z1 - 0.3, Math.PI);
   },
-  /** A servery on the -z wall, two tables off the trunk's door. */
+  /** A servery on the -z wall; two tables along the window walls, so you can eat looking out at the stars going by,
+   *  with a clear way round the trunk either side (they stood off its door and boxed it in). */
   mess(I, c) {
-    const z0 = c.z[0], z1 = c.z[1];
+    const z0 = c.z[0];
     const W = 2.4;
     const ctr = G(at(box(W, 0.9, 0.62, P.stainlessDk), 0, 0.45, 0), at(box(W + 0.1, 0.05, 0.68, P.stainless), 0, 0.925, 0), at(box(W, 0.04, 0.3, P.stainless), 0, 1.45, -0.16));
     for (let i = 0; i < 3; i++) ctr.add(at(box(0.5, 0.06, 0.4, P.chrome), -W / 2 + 0.6 + i * 0.6, 0.97, 0));
     ctr.userData.spots = [{ x: 0, z: 0.7, yaw: 0, pose: 'workTable' }];
     place(I, ctr, 1.75, z0 + 0.32);
-    for (const x of [-1.95, 1.95]) place(I, messTable(2.1, 2), x, z1 - 0.95);
+    for (const x of [-2.3, 2.3]) place(I, messTable(1.8, 2), x, 0.3, Math.PI / 2);
   },
   /** Two bunks and a medicine cabinet on the -z wall; a bike and a weights rack on the +z side. */
   medical(I, c) {

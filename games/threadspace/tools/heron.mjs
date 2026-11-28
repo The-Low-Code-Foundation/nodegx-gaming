@@ -53,7 +53,12 @@ const X = (id, name, system, x, y, z, more = {}) => comps.push({ id, name, acces
 // Forward block: the bridge in the bow (the carrier's bridge set, sets/bridge.mjs, laid out from the helm), then the
 // captain's cabin to port and her airlock and damage control locker to starboard.
 W('bridge', 'Bridge', 'bridge', [-4.8, 4.8], [-30, -19], { windows: [{ side: 'n', from: -3.4, to: 3.4, sill: 1.0, head: 2.4 }] });
-W('passage', 'Spine passage', 'corridor', [-1, 1], [-19, 25]);
+// Under each collar the passage opens out (`gaps` in both walls, `ceilGaps` in its deckhead) into the collar's well:
+// the floor runs on through as a catwalk, and round it the collar's inner race turns, with the pods' lift hatches in it
+// (`pods.well`, src/carrier/pods.mjs). Richard (28 November 2026): see the turning part, catch a handhold as it comes
+// round, and ride it to a lift; no hatch in the deckhead.
+const WELLS = [[-7.2, -1.8], [1.8, 7.2]];
+W('passage', 'Spine passage', 'corridor', [-1, 1], [-19, 25], { gaps: WELLS.flatMap(([a, b]) => [{ side: 'w', from: a, to: b }, { side: 'e', from: a, to: b }]), ceilGaps: WELLS });
 W('captain', "Captain's cabin", 'quarters', [-5.2, -1], [-19, -12], { fit: 'office' });
 W('airlock', 'Airlock', 'corridor', [1, 5.2], [-19, -15.4], { airlock: true });
 W('ops-locker', 'Damage control locker', 'damage', [1, 5.2], [-15.4, -12], { fit: 'lockers' });
@@ -101,7 +106,7 @@ const dock = {
 const rpm = 4, omega = (rpm * 2 * Math.PI) / 60;
 const POD = { w: 7, h: 3.4, len: 5.4 }; // across (round the spin), floor to roof (along the arm), along her
 const pods = {
-  about: 'Her crew pods (tools/heron.mjs). Each collar (`collars`: its `z` range round the neck, `dir` the way it turns about +z) carries a balanced pair of pods on telescoping arms, k = 0 and k = 1 half a turn apart (k = 0 straight down at rest). `pod` is a pod\'s size: `w` across (round the spin), `h` floor to roof (along the arm), `len` along her. Out, a pod\'s middle is `deployedR` from her axis and its floor `floorR` (g there `g` m/s² at `rpm`); in, its middle is `stowedR` and it lies along x (the collar stopped at 0 or half a turn). `rooms` are what is in each pod (`collar`, `k`): each a room you walk in, turning with its pod (src/carrier/pods.mjs). `lifts` are where the pods\' lifts meet the spine passage.',
+  about: 'Her crew pods (tools/heron.mjs). Each collar (`collars`: its `z` range round the neck, `dir` the way it turns about +z) carries a balanced pair of pods on telescoping arms, k = 0 and k = 1 half a turn apart (k = 0 straight down at rest). `pod` is a pod\'s size: `w` across (round the spin), `h` floor to roof (along the arm), `len` along her. Out, a pod\'s middle is `deployedR` from her axis and its floor `floorR` (g there `g` m/s² at `rpm`); in, its middle is `stowedR` and it lies along x (the collar stopped at 0 or half a turn). `rooms` are what is in each pod (`collar`, `k`): each a room you walk in, turning with its pod (src/carrier/pods.mjs). `lifts` are where the pods\' lifts meet the spine passage. `well`: under each collar the passage opens into its well (z ranges `z`, one per collar), where the collar\'s inner race turns round the catwalk at radius `r`, `rungs` handholds a row round it and each pod\'s lift hatch (`hatch`: across, along) where its arm leaves.',
   collarR: 4.2,
   collars: [{ id: 'fore', z: [-7.5, -1.5], dir: 1 }, { id: 'aft', z: [1.5, 7.5], dir: -1 }],
   pod: POD,
@@ -113,6 +118,7 @@ const pods = {
     { id: 'pod-sickbay', name: 'Sickbay and gym', collar: 'aft', k: 1, use: 'medical' },
   ],
   lifts: [{ collar: 'fore', at: [0, -4.5] }, { collar: 'aft', at: [0, 4.5] }],
+  well: { r: 2.6, z: WELLS, hatch: [1.3, 1.5], rungs: 24 },
 };
 
 // ---- thrusters ----

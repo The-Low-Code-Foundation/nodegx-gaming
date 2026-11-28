@@ -694,6 +694,47 @@ carrier's departments).
 - *One prize at a time* (`voyage.prize` is one record) and one deck: a multi-deck prize would want sight across ladders.
 - *Your own arms are not posed on the rifle*; no grenades, breaching charges, or doors to seal.
 
+### 10. One outside view (proposal, 28 November 2026: waiting on Richard's choice)
+
+From the play-test: "when you're looking at a cutaway of the carrier, you could conceivably tell it to move in space,
+and vice versa when you're playing in 3D space and moving a frigate, why can't you focus on the frigate and do the
+cutaway to see how the crew are doing?"
+
+**What is there now.** The ship view (`cutaway.mjs` + `ship-view.mjs`) and the space map (`space-map.mjs`) already
+draw the same world from two cameras: the cutaway's orbit camera, with the hull clipped at a deck and the crew's dots
+over it, and the map's Homeworld camera, with icons, plans and orders over it. Tab goes person → ship view → map →
+person. So the two are one scene with two sets of overlays and two cameras. The split costs a key press and a jump in
+the camera each time, and each view lacks half the verbs.
+
+**The proposal: one outside view, and the zoom decides what you see** (Homeworld's map and the Sims' house in one).
+
+- *One camera.* The map's camera is the only outside camera. Tab goes person → outside → person.
+- *Zoom in on one of ours and she opens.* Focus a ship (double-click, or F) and wheel in: under about two ship
+  lengths her hull cuts open at a deck (the cutaway's clip planes, applied to whichever ship is focused). Her crew's
+  dots and room cards come up, and the deck keys (PgUp/PgDn, the section, a drum's plan) work. Wheel out and she
+  closes. The map's marks (icons, trails, plans) fade as she opens and come back as she closes.
+- *Orders at any zoom.* Right-click into open space gives the focused ship a move order whether she is cut open or
+  not. The order card sits in the same corner in both. The map's pause and time steps hold everywhere outside.
+- *Other ships.* The carrier and anything moored in her (cutters, riders) are in this page's scene, so they open in
+  place. A frigate out on her own has her interior on her own page (`fleet.mjs` `crossToFrigate`). Zoomed in on her,
+  first cut: her hull stays shut and her card shows her crew as a list (names, posts, what they are doing, from the
+  roster the map already reads), with "Go aboard". Later: build her interior into this scene when she is within a few
+  km, as the carrier's is.
+
+**Phases.**
+
+1. *One camera.* The cutaway takes the map's camera and controls. Tab skips the ship view. The cutaway's keys work
+   when you are zoomed in on the carrier. (Small: mostly main.mjs's `setMode` and the two classes' `enter`/`exit`.)
+2. *Cut on zoom.* The clip planes follow the focused ship, open and close with distance, and the overlays cross-fade.
+3. *Orders in the cutaway.* Right-click to move, the order card, and the pause all work while she is open.
+4. *Frigates' crews from outside.* The crew card for a frigate that is out. Then, if it earns its place, her interior
+   loaded into this scene.
+
+**The alternative, if a merge feels too much:** keep the two views and link them. A "Look inside" button and the X
+key on the map open the ship view centred on the picked ship. A small helm card on the ship view gives Move, Hold and
+Come about, and those open the map with the order armed. Much less work than phases 1 to 3, but it keeps the jump
+between the two views that the play-test pointed at.
+
 ## Fixed on 26 November 2026
 
 - **The dark circles at doorways.** The round wear decals (thresholds, boot marks, tracked dirt, worn spots by seats)

@@ -254,7 +254,7 @@
  },
  "blurb": "A prototype: the Heron, an escort frigate of 75 m that lies at the carrier's starboard mooring. One weightless deck down her spine, from the bridge to engineering, and her crew's quarters, mess and sick bay in four pods that run out on arms and spin round her neck for their weight. Two turrets, close-in guns and torpedo tubes. Take her helm, man a turret, and open the cutaway to see behind every wall.",
  "pods": {
-  "about": "Her crew pods (tools/heron.mjs). Each collar (`collars`: its `z` range round the neck, `dir` the way it turns about +z) carries a balanced pair of pods on telescoping arms, k = 0 and k = 1 half a turn apart (k = 0 straight down at rest). `pod` is a pod's size: `w` across (round the spin), `h` floor to roof (along the arm), `len` along her. Out, a pod's middle is `deployedR` from her axis and its floor `floorR` (g there `g` m/s² at `rpm`); in, its middle is `stowedR` and it lies along x (the collar stopped at 0 or half a turn). `rooms` are what is in each pod (`collar`, `k`): each a room you walk in, turning with its pod (src/carrier/pods.mjs). `lifts` are where the pods' lifts meet the spine passage.",
+  "about": "Her crew pods (tools/heron.mjs). Each collar (`collars`: its `z` range round the neck, `dir` the way it turns about +z) carries a balanced pair of pods on telescoping arms, k = 0 and k = 1 half a turn apart (k = 0 straight down at rest). `pod` is a pod's size: `w` across (round the spin), `h` floor to roof (along the arm), `len` along her. Out, a pod's middle is `deployedR` from her axis and its floor `floorR` (g there `g` m/s² at `rpm`); in, its middle is `stowedR` and it lies along x (the collar stopped at 0 or half a turn). `rooms` are what is in each pod (`collar`, `k`): each a room you walk in, turning with its pod (src/carrier/pods.mjs). `lifts` are where the pods' lifts meet the spine passage. `well`: under each collar the passage opens into its well (z ranges `z`, one per collar), where the collar's inner race turns round the catwalk at radius `r`, `rungs` handholds a row round it and each pod's lift hatch (`hatch`: across, along) where its arm leaves.",
   "collarR": 4.2,
   "collars": [
    {
@@ -331,7 +331,25 @@
      4.5
     ]
    }
-  ]
+  ],
+  "well": {
+   "r": 2.6,
+   "z": [
+    [
+     -7.2,
+     -1.8
+    ],
+    [
+     1.8,
+     7.2
+    ]
+   ],
+   "hatch": [
+    1.3,
+    1.5
+   ],
+   "rungs": 24
+  }
  },
  "rider": {
   "kind": "fighter",
