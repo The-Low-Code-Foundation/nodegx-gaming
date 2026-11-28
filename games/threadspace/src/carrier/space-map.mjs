@@ -59,6 +59,7 @@ const RADIUS = { raider: 45, bandit: 8, torpedo: 3, missile: 2 }; // their half 
 const MODEL_PX = 9; // bigger than this on screen, a ship is her model; smaller, her icon and name
 const TRAIL = { every: 0.5, n: 24 }; // a point of a ship's trail each half second of wall clock, two dozen kept
 const MARK = { turn: 'T', burn: 'B', coast: 'C', flip: 'F', brake: '▼', jets: 'J', there: '●' };
+const SPREAD = 400; // metres between the ships picked together, sent to one point (`spread`)
 const _p = new THREE.Vector3(), _f = new THREE.Vector3(), _v = new THREE.Vector3(), _w = new THREE.Vector3(), _ndc = new THREE.Vector3();
 
 export class SpaceMap {
@@ -98,6 +99,9 @@ export class SpaceMap {
     this.pace = 1; // 0 paused; ¼, ½, 1 (and the CIC's compression above that)
     this.paceRun = 1; // what P runs it at
     this.sel = null; // { kind: 'unit' | 'foe', id }
+    this.many = []; // more of ours picked with her (Shift and a box, or Shift-click): their unit ids; orders go to all
+    this.box = null; // { x0, y0, x1, y1 }: the box being dragged out (screen pixels)
+    this.backs = []; // where the view was before each focus, for B (`focusBack`)
     this.arm = null; // { verb, id }: an order waiting for its target
     this.pings = []; // { p, col, t0 }: a ring where each order was given (wall clock)
     this.mouse = { x: 0, y: 0, in: false };
@@ -176,6 +180,7 @@ export class SpaceMap {
     }
     if (code === 'Period' || code === 'Comma') return this.paceKey(code), true;
     if (code === 'KeyF' && this.sel) return this.focusOn(this.sel.id), true;
+    if (code === 'KeyB') return this.focusBack(), true;
     if (code === 'KeyM') return this.armVerb('move'), true;
     if (code === 'KeyK') return this.armVerb('attack'), true;
     if (code === 'KeyJ') return this.armVerb('escort'), true;
@@ -213,7 +218,7 @@ export class SpaceMap {
       else if (e.code === 'Escape') this.arm ? this.disarm() : this.select(null);
       else if (e.code === 'KeyR') this.now('recover');
       else if (e.code === 'KeyC') this.focusOn('carrier');
-      else if (e.code === 'Delete' && this.sel?.kind === 'unit') this.fleet.drop(this.sel.id, 0);
+      else if (e.code === 'Delete' && this.sel?.kind === 'unit') for (const u of this.picked()) this.fleet.drop(u.id, 0);
       else return;
       e.preventDefault();
       this.cardHtml = '';
@@ -234,7 +239,11 @@ export class SpaceMap {
     });
     c.addEventListener('pointerdown', (e) => {
       c.setPointerCapture?.(e.pointerId);
-      this.drag = { x: e.clientX, y: e.clientY, b: e.button, moved: 0, shift: e.shiftKey };
+      // Shift and a left drag, with no order waiting for its target: a box round the ships to pick (Homeworld's band
+      // box; a plain left drag still turns the view, and Shift with a move armed is still the disc's height).
+      const r = c.getBoundingClientRect();
+      const box = e.button === 0 && e.shiftKey && !this.arm ? { x0: e.clientX - r.left, y0: e.clientY - r.top } : null;
+      this.drag = { x: e.clientX, y: e.clientY, b: e.button, moved: 0, shift: e.shiftKey, box };
     });
     c.addEventListener('pointermove', (e) => {
       const r = c.getBoundingClientRect();
@@ -246,6 +255,7 @@ export class SpaceMap {
       d.x = e.clientX;
       d.y = e.clientY;
       if (d.moved < 5) return;
+      if (d.box) return void (this.box = { x0: d.box.x0, y0: d.box.y0, x1: this.mouse.x, y1: this.mouse.y });
       if (d.b === 0) {
         this.yaw -= dx * 0.006;
         this.pitch = Math.max(-1.45, Math.min(1.5, this.pitch + dy * 0.005)); // under her as well as over (it's space)
@@ -255,6 +265,9 @@ export class SpaceMap {
     c.addEventListener('pointerup', (e) => {
       const d = this.drag;
       this.drag = null;
+      const B = this.box;
+      this.box = null;
+      if (d?.box && B) return this.boxPick(B);
       if (!d || d.moved >= 5) return;
       const r = c.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
       // "Then, after that": Ctrl (or ⌘) with any order; Shift too, but for a move, whose Shift is the disc's height.
@@ -299,13 +312,33 @@ export class SpaceMap {
 
   /** The camera eases over to `id` (a unit, a foe, `m:` a mission's thing) and keeps her in the middle; close in to
    *  see her if the view is far out, as Homeworld's focus does. */
-  focusOn(id) {
+  focusOn(id, { remember = true } = {}) {
     const p = this.where(id);
     if (!p) return;
+    if (remember) this.remember(id);
     this.follow = id;
     this.glide = 0.8;
     const r = this.radiusOf(id);
     this.distGoal = Math.max(ZOOM.min, Math.min(this.distGoal, r * 9), r * 4);
+  }
+
+  /** Notes where the view is before it goes to `id`: who it followed (or, panned free, its middle) and how far out. */
+  remember(id) {
+    if (id && id === this.follow) return;
+    this.backs.push({ follow: this.follow, center: this.center.clone(), dist: this.distGoal });
+    if (this.backs.length > 12) this.backs.shift();
+  }
+
+  /** B: back to where the view was before the last focus (design/PLAYABLE.md step 3), and again for the one before.
+   *  A ship lost since is passed over for the place the view was. */
+  focusBack() {
+    const b = this.backs.pop();
+    if (!b) return this.say('No focus to go back to.');
+    this.glide = 0.8;
+    this.distGoal = b.dist;
+    if (b.follow && this.where(b.follow)) return void (this.follow = b.follow);
+    this.follow = null;
+    this.center.copy(b.center);
   }
 
   /** How big `id` is (metres, about her half length): for the focus, and whether she shows as her model or an icon. */
@@ -435,30 +468,79 @@ export class SpaceMap {
   click(x, y, shift) {
     if (this.arm) return this.give(x, y, shift);
     const it = this.pick(x, y);
-    this.select(it ? { kind: it.kind === 'foe' ? 'foe' : it.kind === 'thing' ? 'thing' : 'unit', id: it.id } : null);
+    const kind = it ? (it.kind === 'foe' ? 'foe' : it.kind === 'thing' ? 'thing' : 'unit') : null;
+    // Shift (or Ctrl) and a click on one of ours: she joins the ships picked, or leaves them (Homeworld).
+    if (shift && kind === 'unit') return this.toggle(it.id);
+    this.select(it ? { kind, id: it.id } : null);
   }
 
-  /** Right click: the obvious order for the one picked, at what is under the cursor. */
+  /** The ships picked, ours: the one whose card shows first, then the rest picked with her (`many`). */
+  picked() {
+    if (this.sel?.kind !== 'unit') return [];
+    return [this.sel.id, ...this.many].map((id) => this.fleet.unit(id)).filter(Boolean);
+  }
+
+  /** One of ours into the ships picked, or out of them (Shift-click). */
+  toggle(id) {
+    if (this.sel?.kind !== 'unit') return this.select({ kind: 'unit', id });
+    if (id === this.sel.id) {
+      const [next, ...rest] = this.many;
+      this.select(next ? { kind: 'unit', id: next } : null);
+      this.many = rest;
+    } else if (this.many.includes(id)) this.many = this.many.filter((x) => x !== id);
+    else this.many.push(id);
+    this.arm = null;
+    this.cardHtml = '';
+  }
+
+  /** The box let go (Shift and a left drag): every ship of ours drawn inside it is picked, in the fleet's order. The
+   *  carrier only if nothing else is in it, so a box round the fleet beside her does not send her with them. */
+  boxPick({ x0, y0, x1, y1 }) {
+    const [l, r, t, b] = [Math.min(x0, x1), Math.max(x0, x1), Math.min(y0, y1), Math.max(y0, y1)];
+    const inside = new Set(this.items.filter((it) => it.kind !== 'foe' && it.kind !== 'thing' && it.kind !== 'mark' && it.x >= l && it.x <= r && it.y >= t && it.y <= b).map((it) => it.id));
+    let ids = this.fleet.units().map((u) => u.id).filter((id) => inside.has(id));
+    if (ids.length > 1) ids = ids.filter((id) => id !== 'carrier');
+    this.select(ids.length ? { kind: 'unit', id: ids[0] } : null);
+    this.many = ids.slice(1);
+    if (ids.length > 1) this.say(`${ids.length} picked: their orders go to all of them.`);
+  }
+
+  /** Each ship picked given `stepFor(u, i, n)` (null: not hers to do), the reply said once for all of them. */
+  orderAll(stepFor, then = false) {
+    const us = this.picked(), done = [];
+    us.forEach((u, i) => {
+      const step = stepFor(u, i, us.length);
+      if (step) done.push([u, step]);
+    });
+    done.forEach(([u, step], i) => this.send(u, step, then, i ? false : done.slice(1).map(([o]) => o)));
+    return done.length;
+  }
+
+  /** Where ship `i` of `n` given a move to `at` goes: abreast across the screen, so they do not all make for one point
+   *  (`SPREAD` metres apart, the line's middle on the point). */
+  spread(at, i, n) {
+    if (n < 2) return at.clone();
+    return at.clone().add(_f.set(Math.cos(this.yaw), 0, -Math.sin(this.yaw)).multiplyScalar((i - (n - 1) / 2) * SPREAD));
+  }
+
+  /** Right click: the obvious order for the ships picked, at what is under the cursor. */
   rightClick(x, y, shift) {
     const u = this.sel?.kind === 'unit' ? this.fleet.unit(this.sel.id) : null;
     if (!u) return;
     const it = this.pick(x, y, { not: u.id });
     // A mission's thing (missions.mjs): salvage it, survey it, escort it, or go near it.
-    if (it?.kind === 'thing') {
-      const step = this.G.missions?.orderFor(u, it.id.slice(2));
-      if (step) this.send(u, step, shift);
-      return;
-    }
-    if (it?.kind === 'foe' && u.kind !== 'carrier') return this.send(u, { move: 'attack', foe: it.id }, shift);
-    if (it && it.kind !== 'foe' && u.kind !== 'carrier') return this.send(u, { move: 'escort', of: it.id }, shift);
+    if (it?.kind === 'thing') return this.orderAll((g) => this.G.missions?.orderFor(g, it.id.slice(2)) ?? null, shift);
+    if (it?.kind === 'foe') return this.orderAll((g) => (g.kind !== 'carrier' ? { move: 'attack', foe: it.id } : null), shift);
+    if (it) return this.orderAll((g) => (g.kind !== 'carrier' && g.id !== it.id ? { move: 'escort', of: it.id } : null), shift);
     const at = this.planeAt(x, y, new THREE.Vector3(), this.where(u.id)?.y);
-    if (at) this.send(u, { move: 'move', at }, shift);
+    if (at) this.orderAll((g, i, n) => ({ move: 'move', at: this.spread(at, i, n) }), shift);
   }
 
   select(s, centre = false) {
     this.sel = s;
+    this.many = [];
     this.arm = null;
-    if (centre && s) this.follow = s.id;
+    if (centre && s) this.remember(s.id), (this.follow = s.id);
     this.cardHtml = '';
   }
 
@@ -466,7 +548,7 @@ export class SpaceMap {
   armVerb(verb) {
     const u = this.sel?.kind === 'unit' ? this.fleet.unit(this.sel.id) : null;
     if (!u) return this.say('Pick one of ours first: click her, or 1 to 9.');
-    if (u.kind === 'carrier' && verb !== 'move') return this.say('The carrier moves and holds: her fighters and cutters attack and escort.');
+    if (u.kind === 'carrier' && verb !== 'move' && !this.many.length) return this.say('The carrier moves and holds: her fighters and cutters attack and escort.');
     this.arm = { verb, id: u.id }; // time runs on while you pick the target (Space pauses it)
     Object.assign(this.lift, { h: 0, on: false, foot: null });
     this.armAt = null;
@@ -484,28 +566,30 @@ export class SpaceMap {
     if (a.verb === 'move') {
       const at = this.armAt?.clone() ?? this.planeAt(x, y);
       if (!at) return;
-      this.send(u, { move: 'move', at }, shift);
+      this.orderAll((g, i, n) => ({ move: 'move', at: this.spread(at, i, n) }), shift);
     } else if (a.verb === 'attack') {
       const it = this.pick(x, y, { kinds: ['foe'] });
       if (!it) return this.say('Click a contact to attack.');
-      this.send(u, { move: 'attack', foe: it.id }, shift);
+      this.orderAll((g) => (g.kind !== 'carrier' ? { move: 'attack', foe: it.id } : null), shift);
     } else if (a.verb === 'escort') {
       const it = this.pick(x, y, { kinds: ['carrier', 'flight', 'cutter', 'frigate'], not: u.id });
       if (!it) return this.say('Click one of ours to escort.');
-      this.send(u, { move: 'escort', of: it.id }, shift);
+      this.orderAll((g) => (g.kind !== 'carrier' && g.id !== it.id ? { move: 'escort', of: it.id } : null), shift);
     }
     if (!shift) this.disarm();
   }
 
-  /** An order with no target, now (launch, recover, hold), for the one picked. */
+  /** An order with no target, now (launch, recover, hold), for the ships picked. */
   now(move) {
     const u = this.sel?.kind === 'unit' ? this.fleet.unit(this.sel.id) : null;
     if (!u) return this.say('Pick one of ours first: click her, or 1 to 9.');
-    if (u.kind === 'carrier' && move !== 'hold') return this.say('Launch and recover are her fighters’ and cutters’ orders: pick a flight or a cutter.');
-    this.send(u, { move });
+    const n = this.orderAll((g) => (g.kind !== 'carrier' || move === 'hold' ? { move } : null));
+    if (!n) this.say('Launch and recover are her fighters’ and cutters’ orders: pick a flight or a cutter.');
   }
 
-  send(u, step, then = false) {
+  /** One ship's order. `others`: the rest given it with her (`orderAll`), named in her reply, which is the only one;
+   *  false for one of those rest (her ring is drawn, her reply is the first's). */
+  send(u, step, then = false, others = null) {
     this.fleet.order(u.id, step, { then });
     this.plans.delete(u.id);
     this.cardHtml = '';
@@ -515,7 +599,9 @@ export class SpaceMap {
     const P = then ? null : this.planOf(u);
     const eta = P?.eta != null ? `, there in ${clockOf(P.eta)}` : '';
     const who = u.kind === 'carrier' ? 'Helm' : u.kind === 'flight' && !u.rider ? `${u.short ?? u.name} lead` : u.name;
-    const words = `${then ? 'After that, ' : 'Copy, '}${this.fleet.label(step, u)}${eta}.${this.pace <= 0 ? ' Queued: we go when you run time.' : ''}`;
+    if (others === false) return; // given with the first, who answers for them all
+    const along = others?.length ? ` With ${others.map((o) => (o.kind === 'carrier' ? 'the carrier' : o.short ?? o.name)).join(', ')}.` : '';
+    const words = `${then ? 'After that, ' : 'Copy, '}${this.fleet.label(step, u)}${eta}.${along}${this.pace <= 0 ? ' Queued: we go when you run time.' : ''}`;
     if (this.G.screen) this.G.screen.radio(who, words, u.colour ?? COL.carrier);
     else this.say(`${u.name}: ${words}`);
   }
@@ -529,7 +615,7 @@ export class SpaceMap {
     const F = this.fleet, u = this.sel?.kind === 'unit' ? F.unit(this.sel.id) : null;
     if (what === 'arm') return this.armVerb(d.verb);
     if (what === 'now') return this.now(d.move);
-    if (what === 'weapons' && u) return F.setWeapons(u.id, d.state), (this.cardHtml = '');
+    if (what === 'weapons' && u) return this.picked().forEach((g) => F.setWeapons(g.id, d.state)), (this.cardHtml = '');
     if (what === 'drop' && u) return F.drop(u.id, +d.i), (this.cardHtml = '');
     if (what === 'pick') return this.select({ kind: d.kind, id: d.id }, true);
     if (what === 'into') {
@@ -697,7 +783,8 @@ export class SpaceMap {
     // Plans, under the ships: the one picked bright, the rest faint.
     for (const u of F.units()) {
       const P = this.planOf(u);
-      if (P) this.path(P, this.sel?.id === u.id ? COL.plan : 'rgba(125, 216, 255, 0.28)', u, this.sel?.id === u.id);
+      const on = this.sel?.id === u.id || this.many.includes(u.id);
+      if (P) this.path(P, on ? COL.plan : 'rgba(125, 216, 255, 0.28)', u, on);
     }
     // An order waiting for its target: the move disc, or the words under the cursor.
     this.armAt = null;
@@ -1148,8 +1235,20 @@ export class SpaceMap {
 
   selection() {
     // Homeworld's brackets: white round the one picked, faint round the one under the mouse; her size on screen.
-    if (this.hover && this.hover.id !== this.sel?.id) this.brackets(this.hover.id, 'rgba(255, 255, 255, 0.4)');
+    if (this.hover && this.hover.id !== this.sel?.id && !this.many.includes(this.hover.id)) this.brackets(this.hover.id, 'rgba(255, 255, 255, 0.4)');
     if (this.sel) this.brackets(this.sel.id, '#ffffff');
+    for (const id of this.many) this.brackets(id, 'rgba(255, 255, 255, 0.8)');
+    // The box being dragged out (Shift and a left drag).
+    const B = this.box;
+    if (B) {
+      const g = this.g;
+      g.setLineDash([4, 3]);
+      g.strokeStyle = 'rgba(255, 255, 255, 0.75)';
+      g.fillStyle = 'rgba(125, 216, 255, 0.06)';
+      g.fillRect(Math.min(B.x0, B.x1), Math.min(B.y0, B.y1), Math.abs(B.x1 - B.x0), Math.abs(B.y1 - B.y0));
+      g.strokeRect(Math.min(B.x0, B.x1), Math.min(B.y0, B.y1), Math.abs(B.x1 - B.x0), Math.abs(B.y1 - B.y0));
+      g.setLineDash([]);
+    }
   }
 
   brackets(id, col) {
@@ -1227,7 +1326,7 @@ export class SpaceMap {
       const [a, b] = u.plan, step = a?.move === 'launch' && b ? b : a, rest = u.plan.length - 1 - (step === b ? 1 : 0);
       const words = step ? `${step === b ? 'launch, then ' : ''}${F.label(step, u)}` : '';
       const order = step ? `${esc(words)}${rest > 0 ? ` <i>+${rest} more</i>` : ''}${paused ? ' <em>QUEUED</em>' : ''}` : '<span class="o-none">no orders</span>';
-      return `<div class="o-row${picked === u.id ? ' sel' : ''}" style="--c:${u.colour ?? COL.carrier}" data-do="pick" data-kind="unit" data-id="${esc(u.id)}"><b>${esc(u.short ?? u.name)}</b>${now ? `<span class="o-now">${esc(now)}</span>` : ''}<div class="o-order">${order}</div></div>`;
+      return `<div class="o-row${picked === u.id || this.many.includes(u.id) ? ' sel' : ''}" style="--c:${u.colour ?? COL.carrier}" data-do="pick" data-kind="unit" data-id="${esc(u.id)}"><b>${esc(u.short ?? u.name)}</b>${now ? `<span class="o-now">${esc(now)}</span>` : ''}<div class="o-order">${order}</div></div>`;
     }).join('');
     const rest = idle.length ? `<div class="o-idle">Aboard, no orders: ${idle.map((u) => `<span data-do="pick" data-kind="unit" data-id="${esc(u.id)}">${esc(u.short ?? u.name)}</span>`).join(', ')}</div>` : '';
     const html = `<div class="o-head">Orders</div>${rows}${rest}`;
@@ -1248,7 +1347,10 @@ export class SpaceMap {
     const F = this.fleet, s = this.sel;
     if (s?.kind === 'unit') {
       const u = F.unit(s.id);
-      if (u) return u.kind === 'carrier' ? this.carrierCard(u) : this.groupCard(u);
+      // Several picked: her card, under a line naming the rest (each a click to pick her alone).
+      const more = this.many.map((id) => F.unit(id)).filter(Boolean);
+      const also = more.length ? `<div class="m-many">With her: ${more.map((o) => `<span data-do="pick" data-kind="unit" data-id="${esc(o.id)}" style="--c:${o.colour ?? COL.carrier}">${esc(o.kind === 'carrier' ? 'the carrier' : o.short ?? o.name)}</span>`).join(', ')} · orders go to all ${more.length + 1} · Shift-click one to drop her</div>` : '';
+      if (u) return also + (u.kind === 'carrier' ? this.carrierCard(u) : this.groupCard(u));
     }
     if (s?.kind === 'foe') {
       const f = F.foe(s.id);

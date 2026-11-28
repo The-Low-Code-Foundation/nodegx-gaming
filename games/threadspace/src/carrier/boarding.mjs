@@ -608,6 +608,15 @@ export class Boarding {
   /** Back across the collar into the cutter (her page, docked to this one). */
   back(line = 'Back across the collar.') {
     this.save();
+    const out = this.cutterOut();
+    const you = this.G.possession?.cur?.key ?? null;
+    goAboard(this.hostId, { host: this.home ?? 'carrier', berth: this.from ?? 'berth-port', out, docked: 1, possess: you }, { line });
+  }
+
+  /** Where the cutter docked to her is, in the carrier's frame, as the ten numbers a crossing carries (fleet.mjs
+   *  `crossTo`): the prize's place and attitude there (the voyage's prize record), and the docked pose against her.
+   *  Also what zooming out to the carrier's map takes (main.mjs `toHostMap`). */
+  cutterOut() {
     const rec = loadVoyage().prize ?? this.rec ?? {};
     const Lc = this.H.L, pose = dockPose(Lc, this.L);
     // The cutter in the carrier's frame: the prize's place and attitude there, and the docked pose against her.
@@ -615,9 +624,7 @@ export class Boarding {
     const inP = new THREE.Vector3().fromArray(Lc.com).applyQuaternion(qy).add(new THREE.Vector3().fromArray(pose.p)).sub(new THREE.Vector3().fromArray(this.L.com));
     const p = inP.applyQuaternion(qp).add(new THREE.Vector3().fromArray(rec.p ?? [0, 0, 0]));
     const q = qp.clone().multiply(qy);
-    const out = [...p.toArray(), 0, 0, 0, ...q.toArray()].map((x) => Math.round(x * 1000) / 1000).join(',');
-    const you = this.G.possession?.cur?.key ?? null;
-    goAboard(this.hostId, { host: this.home ?? 'carrier', berth: this.from ?? 'berth-port', out, docked: 1, possess: you }, { line });
+    return [...p.toArray(), 0, 0, 0, ...q.toArray()].map((x) => Math.round(x * 1000) / 1000).join(',');
   }
 
   /** The fight's state, in the cheap fight's shape (prize.mjs `CheapBoarding`), for the voyage. */

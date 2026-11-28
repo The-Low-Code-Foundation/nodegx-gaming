@@ -119,6 +119,8 @@
 #c-mapcard .m-head b { font-size: 15px; }
 #c-mapcard .m-head button { background: none; border: none; color: var(--muted); font-size: 16px; padding: 0 4px; }
 #c-mapcard .m-sub { color: var(--muted); font-size: 11px; margin-top: 2px; }
+#c-mapcard .m-many { color: var(--muted); font-size: 11px; margin-bottom: 8px; line-height: 1.5; }
+#c-mapcard .m-many span { color: var(--c); cursor: pointer; font-weight: 600; }
 #c-mapcard .m-row { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; margin: 6px 0; }
 #c-mapcard .m-lbl { font-family: var(--mono); font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin-right: 4px; }
 #c-mapcard .m-plan, #c-mapcard .m-crew { margin: 8px 0; }

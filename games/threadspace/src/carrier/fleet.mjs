@@ -86,6 +86,9 @@ const PUSH = 2.2; // m/s the cradle's arms reach (berth.mjs)
 const SLIP = 3; // m/s a frigate slides out off her mooring, and in to it
 const NEAR = { range: 900, speed: 20, ramp: 0.2 }; // a cutter near the carrier: 20 m/s inside 900 m, +0.2 m/s a metre past it
 const STAGGER = 2.5; // seconds between launches in a flight
+// The time you spent aboard another ship, flown through by the rest of the fleet as her page loads again (`catchUp`):
+// in steps of `step` game seconds, at most `max` of them.
+const CATCH_UP = { step: 0.25, max: 600 };
 /** A frigate's fighter (rider.mjs): seconds for the clamps to open, seconds of the drop, m/s ahead she leaves with,
  *  metres under the drop's end she comes home to. */
 const BAY = { open: 0.8, drop: 5, away: 3, gate: 30 };
@@ -1226,6 +1229,9 @@ export class Fleet {
     if (c.state === 'lost') return this.G.say?.(`The ${c.name} is lost.`);
     if (c.state === 'launch' || c.state === 'landing') return this.G.say?.(`The ${c.name} is ${c.state === 'launch' ? 'casting off' : 'coming alongside'}: a moment.`);
     const params = { host: this.G.ship_id, mooring: spec.id, ...(key ? { possess: key } : {}) };
+    // Her fighter not in her bay (out, or lost): her page shows the bay empty (main.mjs, `?rider=out`).
+    const rc = g.carries?.crafts[0];
+    if (rc && rc.state !== 'parked') params.rider = 'out';
     if (c.state === 'out') {
       const { C, body } = this.G;
       C.obj.updateMatrixWorld(true);
@@ -1286,11 +1292,16 @@ export class Fleet {
         return o;
       })
     }));
-    return { ship: this.G.ship_id, time: this.time, away, groups };
+    // What her page was told to fly (`orderFor`, as `crossTo` sent it), so `arrive` can tell whether it was changed there.
+    const ag = away ? this.unit(away) : null;
+    const sent = ag?.crafts[0]?.state === 'out' ? this.orderFor(ag) : null;
+    return { ship: this.G.ship_id, time: this.time, away, sent, groups };
   }
 
-  /** Puts back what `save` noted (main.mjs, as this ship's page loads), all but the unit `away` and her fighter, whose
-   *  own way back says where they are. */
+  /** Puts back what `save` noted (main.mjs, as this ship's page loads), all but the unit `away`, whose own way back
+   *  says where she is. Her plan as the map had it is kept for `arrive` (`pending`). Her fighter, if she is a frigate,
+   *  is put back like any other: in her bay she rode across with her (and is back with her), and out she was never on
+   *  the frigate's page at all (before 28 November 2026 she was dropped, and came back clamped in the bay). */
   load(snap) {
     if (!snap?.groups) return;
     const { C, body } = this.G;
@@ -1298,18 +1309,23 @@ export class Fleet {
     const qf = C.frame.getWorldQuaternion(new THREE.Quaternion());
     const pt = (a) => C.frame.localToWorld(new THREE.Vector3(...a));
     const dir = (a) => new THREE.Vector3(...a).applyQuaternion(qf);
-    const skip = new Set([snap.away, this.unit(snap.away)?.carries?.id].filter(Boolean));
+    const planOf = (s) => (s.plan ?? []).map((st) => {
+      const o = {};
+      for (const [k, x] of Object.entries(st)) o[k] = x?.pt ? pt(x.pt) : x?.dir ? dir(x.dir) : x;
+      return o;
+    });
     this.time = snap.time ?? 0;
+    this.pending = null;
     for (const s of snap.groups) {
       const g = this.byId.get(s.id);
-      if (!g || skip.has(g.id)) continue;
+      if (!g) continue;
+      if (g.id === snap.away) {
+        this.pending = { id: g.id, plan: planOf(s), weapons: s.weapons, sent: snap.sent ?? null };
+        continue;
+      }
       Object.assign(g, { weapons: s.weapons ?? g.weapons, began: s.began ?? 0, holdAt: s.holdAt ? pt(s.holdAt) : null });
       if (s.lastLaunch !== null && s.lastLaunch !== undefined) g.lastLaunch = s.lastLaunch;
-      g.plan = (s.plan ?? []).map((st) => {
-        const o = {};
-        for (const [k, x] of Object.entries(st)) o[k] = x?.pt ? pt(x.pt) : x?.dir ? dir(x.dir) : x;
-        return o;
-      });
+      g.plan = planOf(s);
       for (const cs of s.crafts ?? []) {
         const c = g.crafts.find((x) => x.id === cs.id);
         if (!c) continue;
@@ -1336,13 +1352,44 @@ export class Fleet {
     }
   }
 
+  /** The fleet flies on through the game time `secs` you spent aboard another ship (Richard, 28 November 2026: before,
+   *  it stood still while you were away, so a flight coasting at 450 m/s came back 19 km short after 44 s). Run as this
+   *  ship's page loads, after `load`, the missions and `arrive` (main.mjs): every group but those in `skip` (the ship you
+   *  were aboard, whose own page flew her) steps its plan, launches, landings and rearming, with the bay
+   *  doors and the moored frigates' fittings stepped too, so nothing waits on a door that never moved. No fighting: the
+   *  raids stood still with you. Returns the seconds flown. */
+  catchUp(secs, skip = []) {
+    const n = Math.ceil(Math.min(secs, CATCH_UP.max) / CATCH_UP.step);
+    if (!(n > 0)) return 0;
+    const out = new Set(skip.filter(Boolean));
+    const groups = this.groups.filter((g) => !out.has(g.id));
+    const { G } = this, dt = CATCH_UP.step;
+    for (let i = 0; i < n; i++) {
+      this.time += dt;
+      for (const g of groups) this.groupFrame(g, dt);
+      this.bay();
+      G.doors?.frame(dt);
+      G.moorings?.frame?.(dt);
+    }
+    this.log.push({ t: Math.round(this.time), id: 'fleet', move: `caught up ${Math.round(n * dt)} s` });
+    return n * dt;
+  }
+
   /** Back from her own page to the map (main.mjs `toHostMap`, `?view=space&from=`): unit `id` put out where she was,
    *  `out` ten numbers in this ship's frame as `crossTo` writes them (her centre of mass, her velocity against this
    *  ship, her attitude), or null if she lay at her cradle or mooring; and her helm's order in her page's words
-   *  (`order` home, hold, fight, goto with `at`) given as the map's. */
+   *  (`order` home, hold, fight, goto with `at`) given as the map's.
+   *  Her page knows only those four, so an escort went across as a hold, a salvage as a goto, an attack as "fight" with
+   *  no target, and any steps queued after lost. If she comes back with the order her page was sent (`pending.sent`,
+   *  `load`), nobody changed it there, and the map's own plan is put back whole (`same`); an order changed aboard
+   *  her is yours, and wins. */
   arrive(id, out, { order = 'hold', at = null } = {}) {
     const g = this.unit(id), c = g?.crafts?.[0];
     if (!c || c.state === 'lost' || !c.berth?.P) return null;
+    const P = this.pending?.id === id ? this.pending : null;
+    this.pending = null;
+    // `keep`: her page says the map's plan goes on (a cutter docked to a prize, main.mjs `toHostMap`, `prizeToMap`).
+    const same = P && (order === 'keep' || (P.sent ? !!out && order === P.sent.order && (order !== 'goto' || (at ?? []).join(',') === P.sent.at) : !out));
     if (out) {
       const { C, body } = this.G;
       C.obj.updateMatrixWorld(true);
@@ -1359,6 +1406,15 @@ export class Fleet {
       c.v.copy(vel);
       c.berth.P.fittings?.snap(false);
       g.holdAt = null;
+    }
+    if (same) {
+      g.plan = P.plan;
+      if (P.weapons) g.weapons = P.weapons;
+      this.begin(g);
+      const s = g.step;
+      // Her target may not have lived through the crossing (a raid is not kept across pages): the nearest, below.
+      if (!(s?.move === 'attack' && !this.foe(s.foe))) return this.log.push({ t: Math.round(this.time), id, move: `${s?.move ?? 'nothing'}, as before` }), g;
+      g.plan = [];
     }
     if (!out) return g;
     const step = order === 'home' ? { move: 'recover' } : order === 'goto' && at ? { move: 'move', at: C_toWorld(this.G, at) } : { move: 'hold' };

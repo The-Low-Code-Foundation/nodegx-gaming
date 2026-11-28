@@ -304,7 +304,8 @@ mooring from her own page (the map does it; at her helm you can fly to the point
 port mooring's tow plates (it would move the collision hashes); voices for their crews.
 
 Not done from the plan: models are the cheap meshes the fleet already had (no new instancing), no "back to the last
-focus" key (Backspace stays "the last one you controlled"), the drag-box select, and voiced replies.
+focus" key (Backspace stays "the last one you controlled"), the drag-box select (both built 28 November 2026, evening: B and
+Shift-drag, below), and voiced replies.
 
 ## Step 4, built (28 November 2026)
 
@@ -406,68 +407,92 @@ Not done: **the carrier's hub, given the same treatment** (the spine opening at 
 spokes in view, and a handhold to catch). It is the same build on `hub.mjs` (`hubHatch`, `startSwing`), and it waits
 on how the Heron's version plays. **Map and cutaway as one view**: built the same day, design/COMMAND.md step 10.
 
-## Next: the 3D map, made playable (handoff, 28 November 2026, at `c3d8a59`)
+## The map across crossings, made whole (28 November 2026, evening)
 
-**Where it stands.** On `threadspace/playable` (local only, not pushed; `main` waits until Richard has played it).
-The last three commits are from Richard's play-test notes. Each was tested by scripting the carrier's page in the
-browser. None has been played by hand yet.
+Worked from the known list in the last handoff (Richard had not played it since; he chose the list).
 
-- `0043ef5`: one outside view (the map and the cut on the zoom), the leap into the Heron's lifts, the flickering walls.
-- `e9d0063`: on a carried ship's page the map is the host's (`toHostMap`, `arrive`), so every ship can be picked and
-  ordered again; the Blender fighters on the host seen from a cutter; side on cut at `sectionCuts` with M for the
-  other half.
-- `c3d8a59`: the rest of the fleet keeps what it was doing across crossings (`onLeave`, `save`, `load`).
+- **The fleet flies on while you are away** (Richard's call, 28 November 2026: "catch up on return"). Measured first:
+  44 s away (about 30 s on a cutter's page, the rest loading) left Red flight, coasting out at 452 m/s, 19.4 km short
+  of where it should have been. Now each carried page adds its game time to the voyage's fleet note as you leave it
+  (main.mjs, `onLeave` on any page with a host: `spent`), and the carrier's page flies the fleet through it once the
+  missions and the ship you came back in are in place (fleet.mjs `catchUp`, `CATCH_UP`: quarter-second steps, at most
+  10 minutes; every group's plan, launches, landings and rearming, with the bay doors and the moored frigates' fittings
+  stepped too; no fighting, as the raids stood still with you). Checked: 32 s caught up took Red from 9.3 km to 24.6 km
+  and into her flip for the 30 km point; 10 minutes costs 17 ms at load; a recovery during it opens the doors, lands
+  both ships, rearms and shuts the doors. The load time itself (several seconds a crossing) is not caught up.
+- **Orders kept across a crossing.** The map's whole plan for the ship you go aboard stays in the note (`pending`), with
+  what her page was sent (`sent`, `orderFor`). Back on the map (`arrive`), if her page left that order alone, the plan
+  is put back whole: an escort stays an escort, a salvage a salvage, an attack keeps its target, and steps queued after
+  it are still there; the log says "escort, as before". An order changed aboard her wins (checked: told to hold on the
+  cutter's page, she came back holding, her two queued moves dropped). An attack whose target did not live through the
+  crossing (raids are not kept across pages) still falls back to the nearest raider or bandit.
+- **The frigate's fighter is carried.** She was dropped from the note while her frigate was away, and came back clamped
+  in her bay wherever she had been. Now she is kept like any craft (out where she was, flying on through `catchUp`), and
+  `crossToFrigate` adds `?rider=out` when she is not in her bay: the frigate's own page shows the bay empty, the arms
+  drawn up, and the hatch over her canopy says she is out. Checked on the Heron: her fighter at 3.67 km before, 3.69 km
+  after, holding.
+- **Drag-box select** (design/PLAYABLE.md step 3): Shift and a left drag draws a box; every ship of ours drawn in it is
+  picked (the carrier only if nothing else is in it). Shift-click adds or drops one. A plain left drag still turns the
+  view, and Shift with a move armed is still the disc's height. Every order then goes to all of them (`orderAll`):
+  right click, M K J, L R H, weapons, Delete; a move spreads them 400 m abreast across the screen (`SPREAD`), and one
+  reply names the rest ("Copy, move to a point 2.9 km from the carrier, there in 35 s. With Blue, Gold."). The card
+  is the first ship's, under a line naming the others; the orders pane and the brackets mark them all.
+- **Back to the last focus: B** on the map (`remember`, `focusBack`): each focus (double-click, F, C, a ship's key)
+  notes where the view was, and B walks back through them, a panned view included. Backspace stays "the last one you
+  controlled".
+- **Zooming out on a prize's page** (was unchecked): it opened a map of its own with only the prize in it, as the Heron's
+  page used to. Now it saves the fight into the voyage's prize record and goes to the carrier's map (main.mjs
+  `prizeToMap`, boarding.mjs `cutterOut`, lifted out of `back`), the cutter docked to her put back where she lies, on
+  her boarding plan (`order=keep`). From a cutter clamped to a prize (`docking.rigid`), the same `keep`: before, her
+  page sent "hold" and the boarding plan was lost. Checked both on *The Quiet One*: the cutter back within 7 m of where
+  she lay docked, "board the Quiet One" still her plan, the boarding still taken, Tab back to her commander.
+- **Not reproduced:** the "THREE.Object3D.add: object not an instance of THREE.Object3D" error with a saved voyage. The
+  dev origin's voyage was cleared during this session's testing, and no load since logged it. If it comes back, it
+  needs the saved crew state that causes it.
 
-Readings on `c3d8a59`, 28 November 2026:
+## Next (handoff, 28 November 2026, evening, the commit after `e125943`)
+
+**Where it stands.** `threadspace/playable`, local only, not pushed; `main` waits until Richard has played it. This
+session's work is one commit on top of `e125943`, tested by scripting the pages in the browser pane. None of it has
+been played by hand.
+
+Readings, 28 November 2026, on this session's tree (the commit after `e125943`), browser pane hidden:
 - `node tools/check.mjs` prints "No problems."
-- All 15 scripted scenarios match the hashes in CLAUDE.md: approach, raid, helm, bandits, missiles, walk, float,
-  service, career, cutter, berth, recover, bump, pilot, eva.
-- Browser test: the red flight was sent 3.6 km out, a cutter and the Heron held off the carrier, and Blue 1 was lost.
-  After crossing into the Heron and back, then into the cutter and back, every one was where it had been, with its
-  order.
-
-**What this session settled.**
-- **A carried ship's page has no map of its own.** The plan of record let each page run its own fleet. That's why the
-  Heron's map held only her, and why only she could be picked. Now zooming out on her page goes back to the host's
-  page, map open on her.
-- **The fleet is noted in the voyage at each crossing,** in the carrier's frame, and taken back as the carrier's page
-  loads.
-- **Time stands still for the rest of the fleet while you are away.** That was the simplest option, not a decision
-  Richard made.
-- **The side-on section cuts just inside the rooms,** not down the centreline: the centreline showed only the
-  passages.
+- All 16 scripted scenarios match the hashes in CLAUDE.md: approach, raid, helm, bandits, missiles, walk, float,
+  service, career, cutter, berth, recover, bump, pilot, eva, and board (run because the prize page's way back was
+  refactored). The run took 5 minutes from `/game.json`. hull, landing, repair and collide were not run.
+- Browser tests, by script (above): the catch-up, kept orders (escort, two queued moves, an order changed aboard),
+  the Heron's fighter across, the Shift box, Shift-click, a move for three, B through four focuses, and both ways out
+  of a prize to the map.
 
 **Next, an agent can do alone (in this order).**
-1. Ask Richard what in the map still feels unplayable, and fix that first; the list below is only what is known.
-2. **The jump on return.** The ship you were in keeps flying on her own page while the fleet is frozen. Back on the
-   map, the fleet's places against her have shifted by however far she went. Measure it on a long crossing. Then
-   decide between stepping the fleet's cheap movers forward by the time away (`load`) and leaving it as it is.
-3. **Orders lost in a crossing:**
-   - A cutter's or frigate's page understands only home, hold, fight and goto (`orderFor`): an escort becomes a
-     hold, and a salvage a goto.
-   - Back on the map, fight becomes an attack on the nearest raider or bandit, not the one she was ordered at.
-   - A frigate's fighter is not carried to her page or back (it is skipped while she is away).
-4. Unbuilt from step 3: drag-box select, a "back to the last focus" key, and the voiced replies (subtitles only).
-5. Unbuilt from COMMAND.md step 10: the carrier's card on the map while she is open, and the cut deck following the
+1. Ask Richard what in the map still feels unplayable after he has played this, and fix that first.
+2. Unbuilt from COMMAND.md step 10: the carrier's card on the map while she is open, and the cut deck following the
    person you are in without F.
-6. **Unchecked:** zooming out on a prize's page, or from a cutter docked to one (`DOCKED`). `toHostMap` covers a
-   berth or a mooring only.
-7. Old and still there: with a saved voyage, the carrier's page logs "THREE.Object3D.add: object not an instance of
-   THREE.Object3D" (see "Step 4, built").
+3. The voiced replies: the map's radio lines are subtitles only (Gemini lines to record, with the radio effect in Web
+   Audio, PLAYABLE.md step 2).
+4. A fight across a crossing: the raid is not kept across pages, so a flight sent to attack comes back with nothing to
+   fight. Keeping the raid (the raider's and bandits' places and state in the fleet note) would let an attack keep its
+   target, and the catch-up could then run the cheap fight too.
+5. The load time of a crossing is not caught up (a few seconds each way): if it shows, add the wall clock between
+   `onLeave` and the next page's `catchUp` for anything still under way.
 
 **Needs Richard.**
-- Play the map loop: order the fleet, go into someone on the Heron and in a cutter, zoom back out, Tab back.
-- Should the fleet keep flying while you are away?
+- Play the map loop: order the fleet (try the Shift box and B), go into someone on the Heron and in a cutter, change or
+  keep their orders there, zoom back out, Tab back. And a boarding: zoom out from the prize mid-fight.
+- Is Shift and a left drag right for the box, or should a plain left drag be the box and the view turn on the right
+  button (Homeworld's way, which changes the camera everyone has learned)?
 - When should `threadspace/playable` be pushed, and merged to `main`?
 
 **How to test.**
 - Serve the game with the `threadspace-boarding` dev server (`preview_start`, port 8811). Mute the audio
   (`__carrier.sfx.ctx.suspend()`, `?voice=0`).
-- Drive the page through `__carrier.fleet`:
-  - `order(id, step)` gives an order.
-  - `crossToFrigate(fleet.unit('frigate-heron'), null)` and `crossTo(fleet.unit('cutter-berth-port'), null)` cross.
-  - `info()` reads the fleet.
-- On a carried page, `__carrier.setMode('space')` is the zoom out.
-- Run the scripted checks with `(await import('./tools/carrier-check.mjs')).runAll([...])`. Start them in the
-  background into a global, then poll with awaits of 25 s or less: the browser tool gives up after 45 s, and the
-  whole run takes about 10 minutes.
+- Drive the page through `__carrier.fleet`: `order(id, step, { then })`, `crossTo(fleet.unit('cutter-berth-port'),
+  null)`, `crossToFrigate(fleet.unit('frigate-heron'), null)`, `info()`, `catchUp(secs, skip)`, `log`. On a carried
+  page `__carrier.setMode('space')` is the zoom out. The map is `__carrier.space` (`picked()`, `boxPick({x0,y0,x1,y1})`,
+  `toggle(id)`, `key('KeyB')`); a Shift box can be driven with `PointerEvent`s on `space.canvas` (`shiftKey: true`).
+- A prize: `carrier.html?mission=the-prize`, `missions.go()`, then `fleet.order(id, missions.orderFor(unit,
+  'raider'))` twice (survey, then board), at ×20 (`contacts.key('Period')`); `missions.goFight('raider')` goes in.
+- Run the scripted checks from a bare page of the site (`/game.json`) with
+  `(await import('/tools/carrier-check.mjs')).runAll([...])`, started in the background into a global and polled with
+  waits of 25 s or less: the browser tool gives up after 45 s, and the whole run takes about 10 minutes.

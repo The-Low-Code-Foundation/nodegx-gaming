@@ -1155,6 +1155,9 @@ beacons = window.__carrier.beacons = new Beacons(C, { sun: view.sun });
 // A frigate's fighter in her bay under the belly (rider.mjs): after the lights (placed by rays on her hull), before the
 // outside is gathered, so she is part of it. On this page she stays clamped: the carrier's space map flies her.
 G.rider = window.__carrier.rider = L.rider ? await buildRider(C) : null;
+// `?rider=out` (fleet.mjs `crossToFrigate`): the map has her fighter out, so her bay is empty and its arms drawn up.
+const RIDER_OUT = !!G.rider && q.get('rider') === 'out';
+if (RIDER_OUT) (G.rider.obj.visible = false), G.rider.set(0);
 
 // The ship's outside: everything on her frame but the decks, the drums, the machinery (seen through windows) and the
 // cutaway's overlay. Gathered once all of it is built; things added to the frame later (a ladder's trunk) stay out.
@@ -1360,10 +1363,11 @@ if (HOST_ID) {
         // As her boarding port: only while she lies at her mooring. Under way, the host's space map flies her fighter.
         const why = near();
         if (why) return dc.say(null, `The hatch stays shut: she is ${why}. Under way, her fighter is flown from ${hostName}'s space map.`, 0, 5);
+        if (RIDER_OUT) return dc.say(null, `Her fighter is out: her bay is empty. She is flown from ${hostName}'s space map.`, 0, 5);
         sfx.cue('hiss', { vol: 0.3 });
         goAboard(HOST_ID, { at: `rider:${moorSpec.id}` }, { line: 'Down through the hatch. Canopy shut over you.', secs: 1.2, title: 'INTO HER FIGHTER' });
       }, { r: 1.2 });
-      Object.defineProperty(hu, 'label', { get: () => (near() ? 'Hatch to her fighter: shut (she is off her mooring)' : 'Down into her fighter') });
+      Object.defineProperty(hu, 'label', { get: () => (near() ? 'Hatch to her fighter: shut (she is off her mooring)' : RIDER_OUT ? 'Hatch to her fighter: shut (her fighter is out)' : 'Down into her fighter') });
     }
     if (!q.has('at')) {
       walk.goDeck(lock.deck, (lock.x[0] + lock.x[1]) / 2, (lock.z[0] + lock.z[1]) / 2, Math.PI / 2);
@@ -1463,7 +1467,8 @@ function cross(e) {
  *  in, so Tab there brings you back across to them. Returns whether it is going. */
 let leaving = false;
 function toHostMap() {
-  if (!HOST_ID || !host || DOCKED) return false;
+  if (!HOST_ID || !host) return false;
+  if (DOCKED) return prizeToMap();
   const unit = moorSpec ? `frigate-${SHIP_ID}` : berth ? `cutter-${berth.spec.id}` : null;
   if (!unit) return false;
   if (leaving) return true;
@@ -1483,11 +1488,31 @@ function toHostMap() {
     const o = orders?.helmOrder;
     params.order = o === 'home' ? 'home' : o === 'goto' && orders.gotoAt ? 'goto' : o === 'fight' || o === 'evade' ? 'fight' : 'hold';
     if (params.order === 'goto') params.at = orders.gotoAt.map((x) => Math.round(x)).join(',');
+    // Clamped to a prize (docking.mjs): she is on the map's boarding order still, so the map's plan goes on (`keep`,
+    // fleet.mjs `arrive`); her page's crew orders know nothing of it.
+    if (G.docking?.rigid) (params.order = 'keep'), delete params.at;
   }
   const back = possession.cur?.key ?? possession.last;
   if (back) params.back = back;
   leaving = true;
   goAboard(HOST_ID, params, { line: 'Up to the plot: the whole patch of space.', secs: 0.8, title: 'THE MAP' });
+  return true;
+}
+
+/** Zooming out on a prize's page (docked to a cutter, boarding.mjs): her map is the carrier's, two hosts up (`home`),
+ *  as a carried ship's is (before 28 November 2026 she opened a map of her own with only herself in it). The fight is
+ *  saved into the voyage's prize record first (the carrier's page takes it into the mission, missions.mjs
+ *  `fromPrize`), and the cutter docked to her comes back on the map where she lies, on the plan the map gave her
+ *  (`order=keep`). No `back` goes with it: Tab on the map does not cross back into her (her people are the party
+ *  from the cutter; the cutter's card has them). */
+function prizeToMap() {
+  const B = G.boarding;
+  if (!B) return false;
+  if (leaving) return true;
+  B.save();
+  const params = { view: 'space', from: `cutter-${B.from ?? 'berth-port'}`, out: B.cutterOut(), order: 'keep' };
+  leaving = true;
+  goAboard(B.home ?? 'carrier', params, { line: 'Up to the plot: the whole patch of space.', secs: 0.8, title: 'THE MAP' });
   return true;
 }
 
@@ -1517,16 +1542,19 @@ G.space = window.__carrier.space = new SpaceMap(G, { fleet, contacts, possession
 // and frigate was doing, and her page puts it back as it loads (all but the one you went across in, whose own way back
 // says where she is). A note older than `FLEET_KEEP` is a different sitting: the fleet starts on its pads. Not on a
 // carried ship's page (the fleet is her host's) nor a scripted check's (`hold=1`).
+// The note's `spent` is the game time the pages you were on ran (each adds its own as you leave it, below), which the
+// fleet flies through once the missions and the ship you come back in are in place (`catchUp`, further down).
 const FLEET_KEEP = 2 * 3600e3;
+let fleetNote = null;
 if (!HOST_ID && q.get('hold') !== '1') {
   const v = loadVoyage();
   if (v.fleet) {
-    if (v.fleet.ship === SHIP_ID && Date.now() - (v.fleet.at ?? 0) < FLEET_KEEP) fleet.load(v.fleet);
+    if (v.fleet.ship === SHIP_ID && Date.now() - (v.fleet.at ?? 0) < FLEET_KEEP) fleet.load((fleetNote = v.fleet));
     delete v.fleet;
     saveVoyage(v);
   }
   onLeave((v, id, params) => (v.fleet = { ...fleet.save(fleet.awayFor(id, params)), at: Date.now() }));
-}
+} else if (HOST_ID) onLeave((v) => v.fleet && (v.fleet.spent = (v.fleet.spent ?? 0) + time));
 // ?at=rider:<mooring id>: down through the hatch over her canopy from a frigate at her mooring (main.mjs, the frigate's
 // page), into the cockpit of her fighter in her bay (fleet.mjs, the rider; possess.mjs, her pilot).
 if (q.get('at')?.startsWith('rider:')) {
@@ -1565,6 +1593,9 @@ if (q.get('view') === 'space' && G.space) {
   setMode('space');
   if (from && fleet.unit(from)) G.space.select({ kind: 'unit', id: from }, true), G.space.focusOn(from);
 }
+// The fleet flies through the time you were away (fleet.mjs `catchUp`): after the missions (a salvage asks them where
+// its thing is) and after the ship you came back in is put out (an escort of her flies to where she is now).
+if (fleetNote?.spent > 0) fleet.catchUp(fleetNote.spent, [fleetNote.away]);
 if (startEl.hidden) G.missions.begin(); // a page opened at a place (?at=, the crossing back from a cutter): no start screen
 
 // ?hold=1: no frames until a script steps them with `__carrier.tick()` (tools/carrier-check.mjs).
