@@ -658,6 +658,68 @@ export class CrewSim {
     return Object.fromEntries(NEED_IDS.map((k) => [k, tot[k] / Math.max(1, n)]));
   }
 
+  /** Where the counted crew are at ship time `t` (the clock it last stepped to): a Map room id → { n, asleep, waiting,
+   *  dept: { id: n } }, people as fractions (round them to draw them). It reads only, and draws no random numbers, so
+   *  the ship view can ask it every second (wheel.mjs draws the drums' share).
+   *
+   *  As `tick` has them: a group on watch (or at general quarters) is at its department's workplaces (DEPT_OF), shared
+   *  evenly, berths left out where it has another; a group off watch shares out as `groupShares` says, each offer's
+   *  share over the rooms that give it by their places (`cap`). Where more want an offer than it has places (the named
+   *  doing it counted in), the rest wait in its rooms (`waiting`). The hurt are in the sick bay, or waiting for it. */
+  placed(t = this.s.t ?? 0, { gq = false } = {}) {
+    const h = hourOf(t), watchSec = sectionAt(this.W, t), s = this.s;
+    const out = new Map();
+    const at = (id) => out.get(id) ?? out.set(id, { n: 0, asleep: 0, waiting: 0, dept: {} }).get(id);
+    const put = (id, dept, n, { asleep = 0, waiting = 0 } = {}) => {
+      const o = at(id);
+      o.n += n;
+      o.asleep += asleep;
+      o.waiting += waiting;
+      o.dept[dept] = (o.dept[dept] ?? 0) + n;
+    };
+    // Each department's workplaces (where it stands its watch).
+    this.posts ??= new Map();
+    const postsOf = (dept) => {
+      if (this.posts.has(dept)) return this.posts.get(dept);
+      const all = this.rooms.filter((r) => (DEPT_OF[r.system] ?? DEPT_OF[r.use]) === dept);
+      const work = all.filter((r) => !offersOf(r).some((o) => o.offer.id === 'sleep'));
+      const list = (work.length ? work : all).map((r) => r.id);
+      this.posts.set(dept, list);
+      return list;
+    };
+    // The demand for each offer, as `tick` adds it up, and who wants it.
+    const demand = new Map(), wants = [];
+    for (const [k, g] of Object.entries(s.groups)) {
+      const [dept, sec] = k.split('|');
+      const hurt = Math.min(g.hurt ?? 0, g.n), well = g.n - hurt;
+      if (hurt) demand.set('treat', (demand.get('treat') ?? 0) + hurt), wants.push({ dept, offer: 'treat', n: hurt });
+      const on = gq || (sec === 'day' ? h >= 8 && h < 17 : sec === watchSec);
+      if (on) {
+        const posts = postsOf(dept);
+        for (const id of posts) put(id, dept, well / posts.length);
+        continue;
+      }
+      for (const [o, w] of this.groupShares(g.needs, h)) {
+        demand.set(o, (demand.get(o) ?? 0) + w * well);
+        wants.push({ dept, offer: o, n: w * well });
+      }
+    }
+    for (const p of this.named) {
+      const st = s.people[p.id];
+      if (st?.doing && !st.duty && (!p.ship || p.ship === this.ship)) demand.set(st.doing.offer, (demand.get(st.doing.offer) ?? 0) + 1);
+    }
+    for (const { dept, offer, n } of wants) {
+      const c = this.cap.get(offer);
+      if (!c?.cap || !n) continue;
+      const got = Math.min(1, c.cap / (demand.get(offer) || 1));
+      for (const r of c.rooms) {
+        const k = r.cap / c.cap;
+        put(r.id, dept, n * k, { asleep: offer === 'sleep' ? n * got * k : 0, waiting: n * (1 - got) * k });
+      }
+    }
+    return out;
+  }
+
   /** The jobs board: each department's shortfall against its complement and its training, worst first. */
   jobs() {
     return Object.keys(this.D.departments).map((d) => this.dept(d)).sort((a, b) => b.short / b.complement - a.short / a.complement);

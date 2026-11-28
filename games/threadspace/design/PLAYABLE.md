@@ -333,9 +333,17 @@ focus" key (Backspace stays "the last one you controlled"), the drag-box select,
 - Reads only: no random numbers, no colliders, nothing aboard changed. `cutter` (0a74c059) and `raid` (d5b8c156) kept
   their hashes.
 
-Not done: the drum plans show the named crew (bodies where a segment is built, the rest where the sim has them) but not
-the 728 counted crew, so a drum looks emptier than she is; drawing the counted ones by room and watch is next. The
-damage control parties are timed, so they appear at the job rather than being seen running there. The lift cars stand
+The counted crew (28 November 2026, later): the 728 nameless are drawn too. The sim says where they are by room
+(sim.mjs `placed`, read only, no dice): a section on watch at its department's workplaces, shared evenly (berths left
+out); off watch, each group's time shared out as `groupShares` has it, over the rooms that give each thing by their
+places, those past the places waiting in them; the hurt in the sick bay. On the plan (wheel.mjs `crowdFrame`, once a
+second) each room has that many small figures in their collar's colour, dimmer than the named and not pickable: those
+asleep lying in bunks, tier on tier; the rest standing on the floor; past what the cell holds, "+N". The room's card
+says "12 of the crew, 4 asleep, 2 waiting for room". At 13:00 the berths stand nearly empty and the workshops and
+messes full; at 03:00 about 270 are asleep. Also fixed: the space map's strip of ships stayed over the ship view after
+a visit to the map (`#c-mapcard.strip` beat `[hidden]`).
+
+Not done: the damage control parties are timed, so they appear at the job rather than being seen running there. The lift cars stand
 at the spokes' feet. Side on, the tiles cover the fixed hull only; there are no per-room tiles at a deck's level. The
 "hold C" of the plan became M, since C is the crew panel.
 

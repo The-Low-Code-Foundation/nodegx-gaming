@@ -60,6 +60,13 @@ export class CrewLife {
     addEventListener('pagehide', () => this.save());
   }
 
+  /** Where the counted crew are now, by room (sim.mjs `placed`), worked out again only when the sim has stepped. */
+  placed() {
+    const k = `${this.sim.s.t}|${this.gq}|${this.sim.s.bought.length}`;
+    if (this.placedKey !== k) (this.placedKey = k), (this.placedMap = this.sim.placed(this.sim.s.t ?? 0, { gq: this.gq }));
+    return this.placedMap;
+  }
+
   /** The section keeping the watch now (watch.mjs). */
   get section() {
     return this.G.routine?.watchAt?.().section?.id ?? null;

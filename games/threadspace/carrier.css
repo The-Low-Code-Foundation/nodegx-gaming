@@ -106,7 +106,7 @@
 /* Over the map: its own bar and card, and what the ship says (subtitles, the CIC's card, the clock, the keys, a fade). */
 #c-mapbar, #c-mapcard { z-index: 21; }
 #c-sub, #c-contact, #c-clock, #c-keys, #fade { z-index: 22; }
-#c-map[hidden], #c-mapbar[hidden], #c-mapcard[hidden] { display: none; }
+#c-map[hidden], #c-mapbar[hidden], #c-mapcard[hidden], #c-mapcard.strip[hidden] { display: none; }
 #c-mapbar { position: absolute; left: 16px; top: 14px; max-width: calc(100% - 380px); font-family: var(--mono); font-size: 12px; color: var(--text); background: rgba(10, 12, 16, 0.82); border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; pointer-events: none; }
 #c-mapbar i { color: var(--muted); font-style: normal; }
 #c-mapbar .bad { color: #ff6a5a; }
@@ -536,3 +536,8 @@ body.d-roster #c-ship { max-height: 200px; overflow-y: auto; }
 #c-room a { color: var(--text); text-decoration: underline; text-decoration-color: var(--c); text-underline-offset: 2px; cursor: pointer; }
 #c-room .bad { color: #ff6a5a; }
 #c-room .warn { color: #ffb35c; }
+/* The counted crew on the drum plans (wheel.mjs `crowdFrame`): smaller and dimmer than the named, not pickable. */
+#c-wheel .w-crowd use { fill: currentColor; stroke: rgba(220, 230, 240, 0.55); stroke-width: 0.8; }
+#c-wheel .w-crowd .w-p { opacity: 0.85; }
+#c-wheel .w-crowd .w-z { opacity: 0.7; }
+#c-wheel .w-more { fill: #c9d3dd; font: 600 11px system-ui, sans-serif; text-anchor: middle; dominant-baseline: middle; opacity: 0.85; }

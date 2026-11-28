@@ -265,11 +265,14 @@ export class ShipView {
       const mine = new Set(offersOf(r, kind).map((o) => o.offer.id));
       for (const s of sim.shortages?.() ?? []) if (mine.has(s.offer)) short.push(`Crowded: ${Math.round(s.share * 100)}% of those who want to ${esc((s.label ?? s.offer).toLowerCase())} can`);
     }
+    // The counted crew in it (sim.mjs `placed`): how many, asleep, waiting for room.
+    const cp = G.crew?.placed?.().get(id), cn = Math.round(cp?.n ?? 0);
+    const counted = cn ? `${cn} of the crew${[Math.round(cp.asleep) && `${Math.round(cp.asleep)} asleep`, Math.round(cp.waiting) && `${Math.round(cp.waiting)} waiting for room`].filter(Boolean).map((x) => `, ${x}`).join('')}` : '';
     const where = r.drum ? C.deckName(r.deck) : C.L.decks.find((d) => d.id === r.deck)?.name ?? '';
     const row = (k, v) => (v ? `<span>${k}</span><i>${v}</i>` : '');
     const html = `<div class="p-head" style="--c:${colour}"><b>${esc(r.name)}</b><button data-do="close" title="Close (Esc)">×</button></div>
       <div class="rc-sub">${esc([use, where].filter(Boolean).join(' · '))}</div>
-      <div class="p-grid">${row('Gives', esc(offers.join(', ')))}${row('Short', short.join('<br>'))}${row('In it', here.length ? here.slice(0, 12).map((e) => `<a data-key="${esc(e.key)}" style="--c:${DEPTS[e.dept] ?? DEPTS.crew}">${esc(e.name ?? e.job)}</a>`).join(', ') + (here.length > 12 ? ` and ${here.length - 12} more` : '') : 'nobody')}</div>`;
+      <div class="p-grid">${row('Gives', esc(offers.join(', ')))}${row('Short', short.join('<br>'))}${row('In it', here.length ? here.slice(0, 12).map((e) => `<a data-key="${esc(e.key)}" style="--c:${DEPTS[e.dept] ?? DEPTS.crew}">${esc(e.name ?? e.job)}</a>`).join(', ') + (here.length > 12 ? ` and ${here.length - 12} more` : '') : counted ? '' : 'nobody')}${row(here.length ? 'And' : 'In it', counted)}</div>`;
     if (this.roomEl.innerHTML !== html) this.roomEl.innerHTML = html;
     // Beside the click, kept on the screen.
     const W = innerWidth, H = innerHeight, w = this.roomEl.offsetWidth || 280, h = this.roomEl.offsetHeight || 140;

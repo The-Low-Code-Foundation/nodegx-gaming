@@ -193,7 +193,9 @@ real outside shown there, and "Go into them" reads "Take control". Step 3 (the 3
 2026): side on (M: `cutaway.mjs` `sideOn`, a 14° lens on her starboard beam, tiles on the cut by what each room is for,
 `buildTiles`; the moored frigates hidden), the drums held still (K, or click a drum; Esc back: `wheel.mjs`, an SVG plan
 of one half's two rows of rooms with the crew as figures in the half's own turning frame, damage FTL style, the real drum
-turning dimly behind, `endOn`), a room's card (`ship-view.mjs` `showRoom`) and need bubbles (`lowNeed`). The cutaway's
+turning dimly behind, `endOn`), a room's card (`ship-view.mjs` `showRoom`) and need bubbles (`lowNeed`), and the 728 counted crew drawn on
+the plans by room (sim.mjs `placed`, crew-life.mjs `placed`, wheel.mjs `crowdFrame`: asleep in bunks, awake on the
+floor; read only, so every hash holds). The cutaway's
 levels carry a `key` and a `lens` ('side', 'wheel' or null) the camera's `fov` follows (main.mjs). PLAYABLE.md says what
 is out of step (the sleeve is still armour to `integrity.mjs`).
 

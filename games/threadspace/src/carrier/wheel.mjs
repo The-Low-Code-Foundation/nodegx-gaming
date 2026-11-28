@@ -111,6 +111,8 @@ export class Wheel {
     svg.replaceChildren();
     this.figs.clear();
     this.cells = new Map(); // room id → polygon
+    this.cellAt = new Map(); // room id → { row, k, r0, r1 } (its place on the plan)
+    this.crowds = new Map(); // room id → { g, sig } (its counted crew)
     this.rings = new Map(); // ring corridor id → [polygon per row]
     const S = D.sides;
     const decks = [...D.decks].sort((a, b) => b.floorR - a.floorR);
@@ -118,6 +120,15 @@ export class Wheel {
     const grad = el('radialGradient', { id: 'w-glow' }, defs);
     el('stop', { offset: '0%', 'stop-color': '#1b2633', 'stop-opacity': 0.9 }, grad);
     el('stop', { offset: '100%', 'stop-color': '#0b0f14', 'stop-opacity': 0 }, grad);
+    // The counted crew's figures (`crowd`): one standing, one asleep in a bunk; coloured by `color` where used.
+    const stand = el('g', { id: 'w-p' }, defs);
+    el('path', { d: 'M-3.4,0 L-2.6,-10 L-3.8,-10 L-4.1,-19.5 Q0,-22.5 4.1,-19.5 L3.8,-10 L2.6,-10 L3.4,0 Z' }, stand);
+    el('circle', { cx: 0, cy: -23.5, r: 3.5 }, stand);
+    const lie = el('g', { id: 'w-z' }, defs);
+    el('rect', { x: -12, y: -0.6, width: 23, height: 2.2, fill: '#7d8b99', stroke: 'none' }, lie); // the bunk
+    el('rect', { x: -12, y: -7, width: 1.6, height: 8, fill: '#7d8b99', stroke: 'none' }, lie);
+    el('rect', { x: -5, y: -4.6, width: 13, height: 4, rx: 2 }, lie);
+    el('circle', { cx: -8.2, cy: -2.8, r: 2.9 }, lie);
     const omega = (spec.rpm * 2 * Math.PI) / 60, g = (omega ** 2 * decks[0].floorR) / 9.81;
     el('text', { x: VB.w / 2, y: 64, class: 'w-title' }, svg).textContent = `${spec.name}, held still`;
     el('text', { x: VB.w / 2, y: 92, class: 'w-sub' }, svg).textContent = `She turns ${spec.rpm} times a minute, ${spec.dir > 0 ? 'clockwise' : 'anticlockwise'} seen from the bow: ${g.toFixed(2)} g on the outer deck. The plan stands still for you; behind it she turns.`;
@@ -140,7 +151,7 @@ export class Wheel {
           const poly = el('polygon', { points: this.cell(row, k, r0, r1, 0.004), class: 'w-cell', 'data-room': id, style: `--c:${USE_COLORS[use] ?? '#888'}` }, G);
           const t = el('title', {}, poly);
           t.textContent = live?.name ?? room?.name ?? id;
-          if (room) this.cells.set(room.id, poly);
+          if (room) this.cells.set(room.id, poly), this.cellAt.set(room.id, { row, k, r0, r1 });
           else (this.rings.get(ring) ?? this.rings.set(ring, []).get(ring)).push(poly);
           const m = MARK[use];
           if (m) {
@@ -174,7 +185,9 @@ export class Wheel {
     }
     const mk = el('marker', { id: 'w-arrow', viewBox: '0 0 10 10', refX: 5, refY: 5, markerWidth: 5, markerHeight: 5, orient: 'auto-start-reverse' }, defs);
     el('path', { d: 'M0,0 L10,5 L0,10 z', fill: '#7d8b99' }, mk);
+    this.crowd = el('g', { class: 'w-crowd', 'pointer-events': 'none' }, svg);
     this.people = el('g', { class: 'w-people' }, svg);
+    this.crowdT = 0;
     this.holes = el('g', { class: 'w-holes', 'pointer-events': 'none' }, svg);
     this.t = 0;
   }
@@ -237,6 +250,57 @@ export class Wheel {
     }
     for (const [k, f] of this.figs) if (!seen.has(k)) f.g.remove(), this.figs.delete(k);
     if ((this.t -= dt) <= 0) (this.t = 0.25), this.damage(h);
+    if ((this.crowdT -= dt) <= 0) (this.crowdT = 1), this.crowdFrame();
+  }
+
+  /** The counted crew (crew-life.mjs `placed`, sim.mjs `placed`), once a second: in each room of this half, so many
+   *  small figures in their departments' colours, dimmer than the named; those asleep lying in its bunks, tier on tier;
+   *  the rest standing on its floor. More than the cell can show: a "+N" in it. Those waiting for room are among them
+   *  (the room's card says how many). They are not people you can pick: click the room. */
+  crowdFrame() {
+    const P = this.G.crew?.placed?.();
+    if (!P) return;
+    for (const [id, c] of this.cellAt) {
+      const o = P.get(id);
+      const n = Math.round(o?.n ?? 0), z = Math.min(n, Math.round(o?.asleep ?? 0));
+      const cols = n ? colours(o.dept, n, this.G.crew.D.departments) : [];
+      const sig = `${n}|${z}|${cols.join()}`;
+      const cur = this.crowds.get(id);
+      if (cur?.sig === sig) continue;
+      cur?.g.remove();
+      if (!n) {
+        this.crowds.delete(id);
+        continue;
+      }
+      this.crowds.set(id, { g: this.crowdRoom(c, cols, z), sig });
+    }
+  }
+
+  /** One room's counted crew: `cols` a colour each (the sleepers first), `z` of them asleep. */
+  crowdRoom({ row, k, r0, r1 }, cols, z) {
+    const g = el('g', {}, this.crowd);
+    const step = (2 * Math.PI) / this.D.sides, a = k * step;
+    const width = step * r1 * 0.86; // the floor's width in px, a little in from the walls
+    const place = (u, v, href, col, cls) => {
+      const q = a + u / r1, [x, y] = this.pt(row, q, r1 - v);
+      el('use', { href, transform: `translate(${f1(x)},${f1(y)}) rotate(${f1((q * 180) / Math.PI)})`, class: cls, style: `color:${col}` }, g);
+    };
+    let shown = 0;
+    // Asleep: in bunks two abreast (or as many as fit), from the floor up, four tiers to a deck.
+    const abreast = Math.max(1, Math.floor(width / 19)), tiers = Math.max(1, Math.floor((r1 - r0 - 8) / 13));
+    for (let i = 0; i < z && i < abreast * tiers; i++, shown++) {
+      const col = i % abreast, tier = Math.floor(i / abreast);
+      place((col - (abreast - 1) / 2) * 19, 3 + tier * 13, '#w-z', cols[i], 'w-z');
+    }
+    // Awake: standing on the floor side by side, in front of the bunks.
+    const slots = Math.max(1, Math.floor(width / 9)), up = cols.length - z;
+    for (let i = 0; i < up && i < slots; i++, shown++) place((i - (Math.min(up, slots) - 1) / 2) * 9, 0, '#w-p', cols[z + i], 'w-p');
+    const more = cols.length - shown;
+    if (more > 0) {
+      const [x, y] = this.pt(row, a, r0 + 9);
+      el('text', { x: f1(x), y: f1(y), class: 'w-more' }, g).textContent = `+${more}`;
+    }
+    return g;
   }
 
   /** A person's figure: a head and body in their department's colour, feet at the origin, standing up the plan (-y),
@@ -299,6 +363,18 @@ export class Wheel {
       el('path', { d: 'M0,-14 L4,-4 L14,-6 L6,2 L10,12 L0,6 L-10,12 L-6,2 L-14,-6 L-4,-4 Z' }, g);
     }
   }
+}
+
+/** `n` colours for a room's counted crew, from its share by department (`dept`: id → people, fractions): each
+ *  department (its collar's colour, crew.mjs DEPTS) its whole share and the remainders largest first, in the departments' order, so a room's figures
+ *  change only when its numbers do. */
+function colours(dept, n, depts) {
+  const tot = Object.values(dept).reduce((a, x) => a + x, 0) || 1;
+  const ids = Object.keys(dept).sort();
+  const whole = ids.map((d) => Math.floor((dept[d] / tot) * n));
+  let left = n - whole.reduce((a, x) => a + x, 0);
+  ids.map((d, i) => [i, (dept[d] / tot) * n - whole[i]]).sort((x, y) => y[1] - x[1]).forEach(([i]) => left-- > 0 && whole[i]++);
+  return ids.flatMap((d, i) => Array(whole[i]).fill(DEPTS[depts[d]?.collar] ?? DEPTS.crew));
 }
 
 /** A small, steady number from a string (where in a room a bodiless person stands). */
