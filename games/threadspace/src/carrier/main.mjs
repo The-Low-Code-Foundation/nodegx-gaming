@@ -106,6 +106,7 @@ import { Roster } from './roster.mjs';
 import { Possession, overview } from './possess.mjs';
 import { SpaceWalk } from './eva.mjs';
 import { ShipView } from './ship-view.mjs';
+import { Wheel } from './wheel.mjs';
 import { CrewLife } from './crew-life.mjs';
 import { CrewPanel } from './crew-panel.mjs';
 import { loadKinds } from '../core/crew/bought.mjs';
@@ -529,6 +530,13 @@ Object.assign(G, {
 const roster = (G.roster = new Roster(G, { here: SHIP_ID, people: PEOPLE, helmRoom: HELM_ROOM }));
 const possession = (G.possession = new Possession(G, { roster, seats, cross: (e) => cross(e), say: (t) => routine.note(t, 6) }));
 const shipView = (G.shipView = new ShipView(G, { roster, possession, cut, camera }));
+// The drums held still (wheel.mjs, design/PLAYABLE.md step 4): a drum's level in the ship view shows her plan; a room
+// clicked side on, or on the plan, opens its card.
+const wheel = (G.wheel = C.drums ? new Wheel(G, shipView) : null);
+shipView.wheel = wheel;
+cut.onLevel = (lv) => wheel?.show(cut.on && lv.drum ? lv.drum : null);
+cut.onRoom = (id, x, y) => shipView.showRoom(id, x, y);
+let hidAlongside = false; // the moored frigates hidden while the ship view is side on or on a drum
 // The crew as Sims (crew-life.mjs, crew-panel.mjs): their needs on the ship's clock, the rooms you buy, the recruits,
 // and in the ship view the crew panel (C) and a person's needs on their card. Made before any drum segment is built,
 // so a room bought on an earlier visit is furnished as it is built (drum.mjs `C.furnish`).
@@ -589,7 +597,7 @@ function seesOut() {
 
 function setMode(m) {
   if (m === mode) return;
-  if (mode === 'cutaway') cut.exit(), G.shipView?.exit();
+  if (mode === 'cutaway') cut.exit(), G.shipView?.exit(), G.wheel?.show(null);
   if (mode === 'space') G.space?.exit();
   // Out of a fighter in flight to a view: she flies on with her flight (fleet.mjs; Tab takes her back, possess.mjs).
   if (mode === 'fighter' && overview(m) && fighter?.flying) G.fleet?.swapOut();
@@ -765,6 +773,21 @@ function tick(dt, draw = true, real = dt) {
     // a cut level read as solid shapes again); their rooms will have their own de-spun view (PLAYABLE.md step 4).
     for (const h of C.drums.halves) (h.blocks.visible = false), (h.segs.visible = mode === 'walk' && !!drumNow), (h.outside.visible = out || mode === 'cutaway');
   }
+  // Side on and a drum held still (cutaway.mjs `lens`, PLAYABLE.md step 4): her alone, the moored frigates hidden (they
+  // lie across her beam, between the camera and the cut). Held still, only that drum is drawn, turning dimly behind its
+  // plan (wheel.mjs): her hull, decks and the world are hidden.
+  const lens = mode === 'cutaway' ? cut.lens : null;
+  if (!!lens !== hidAlongside) {
+    hidAlongside = !!lens;
+    for (const s of G.moorings?.ships ?? []) s.group.visible = !hidAlongside;
+  }
+  if (lens === 'wheel') {
+    const hid = cut.levels[cut.level].drum;
+    C.exterior.visible = world.visible = C.machinery.visible = false;
+    for (const I of C.decks.values()) I.group.visible = false;
+    for (const h of C.drums?.halves ?? []) h.outside.visible = h.id === hid;
+  }
+  if (mode === 'cutaway') C.overlay.visible = lens !== 'wheel';
   drumsFrame(C, dt);
   C.fittings?.frame(dt); // a frigate's pods, collar and booms (fittings.mjs)
   G.pods?.frame(mode === 'walk'); // the pods' rooms follow them; the one you are in is drawn (pods.mjs)
@@ -859,7 +882,7 @@ function tick(dt, draw = true, real = dt) {
   }
   helmSight.frame(dt, fading ? null : mode, camera);
   // A little wider from the cockpit, so the panel's screens are in view.
-  const fov = mode === 'gun' ? guns.fov() : mode === 'fighter' && fighter.view === 'cockpit' ? 76 : 70;
+  const fov = mode === 'gun' ? guns.fov() : mode === 'fighter' && fighter.view === 'cockpit' ? 76 : mode === 'cutaway' ? cut.fov : 70; // (the ship view's: narrow side on, cutaway.mjs)
   if (mode !== 'space' && camera.fov !== fov) {
     camera.fov = fov;
     camera.updateProjectionMatrix();

@@ -189,8 +189,13 @@ across the top, `#c-paused`), arming an order no longer pauses, and every order 
 replies are not recorded). Later the same day: the ship view opens on the whole ship uncut, has a free camera
 (W A S D, Q E, right-drag, zoom toward the mouse, double-click to glide to anything and keep it in the middle:
 `cutaway.mjs` `CAM`), the sleeve is an open frame (`carrier_v2_build.py`, so `hull.glb` was rebuilt) with the drums'
-real outside shown there, and "Go into them" reads "Take control". Steps 3 (the 3D map) and 4 (the cutaway reborn,
-drums drawn de-spun) are next; PLAYABLE.md says what is out of step (the sleeve is still armour to `integrity.mjs`).
+real outside shown there, and "Go into them" reads "Take control". Step 3 (the 3D map) is built. Step 4 (28 November
+2026): side on (M: `cutaway.mjs` `sideOn`, a 14° lens on her starboard beam, tiles on the cut by what each room is for,
+`buildTiles`; the moored frigates hidden), the drums held still (K, or click a drum; Esc back: `wheel.mjs`, an SVG plan
+of one half's two rows of rooms with the crew as figures in the half's own turning frame, damage FTL style, the real drum
+turning dimly behind, `endOn`), a room's card (`ship-view.mjs` `showRoom`) and need bubbles (`lowNeed`). The cutaway's
+levels carry a `key` and a `lens` ('side', 'wheel' or null) the camera's `fov` follows (main.mjs). PLAYABLE.md says what
+is out of step (the sleeve is still armour to `integrity.mjs`).
 
 **`design/COMMAND.md` (26 November 2026) is the plan now**: the player is the ship's command, not a deck hand, with
 three views over one simulation (the space map, Homeworld style; the ship opened up with its crew, Sims style; first

@@ -484,3 +484,55 @@ body.d-roster #c-ship { max-height: 200px; overflow-y: auto; }
 #c-mapnow .o-idle { color: var(--muted); font-size: 11px; margin-top: 4px; }
 #c-mapnow .o-idle span { cursor: pointer; color: var(--text); }
 #c-mapnow .o-idle span:hover { text-decoration: underline; }
+
+/* The drums held still and the rooms' cards (design/PLAYABLE.md step 4: wheel.mjs, ship-view.mjs `showRoom`) */
+#c-wheel { position: absolute; inset: 0; background: radial-gradient(ellipse at center, rgba(6, 9, 13, 0.7), rgba(4, 6, 9, 0.9)); }
+#c-wheel[hidden] { display: none; }
+#c-wheel svg { width: 100%; height: 100%; display: block; }
+#c-wheel text { font-family: var(--mono); fill: #c7d0da; text-anchor: middle; dominant-baseline: middle; user-select: none; }
+#c-wheel .w-title { font-size: 22px; letter-spacing: 0.08em; text-transform: uppercase; fill: #e8edf2; }
+#c-wheel .w-sub { font-size: 13px; fill: #8b97a4; }
+#c-wheel .w-row { font-size: 14px; letter-spacing: 0.06em; text-transform: uppercase; fill: #aeb9c5; }
+#c-wheel .w-deck { font-size: 11px; fill: #7d8b99; }
+#c-wheel .w-belt { fill: #1d4558; stroke: #2c6680; stroke-width: 1; }
+#c-wheel .w-cell { fill: var(--c); fill-opacity: 0.32; stroke: var(--c); stroke-opacity: 0.85; stroke-width: 1.4; cursor: pointer; }
+#c-wheel .w-cell:hover { fill-opacity: 0.5; stroke: #fff; }
+#c-wheel .w-cell.hurt { fill: #ff9a2a; fill-opacity: 0.5; }
+#c-wheel .w-cell.thin { fill: #2a4aff; fill-opacity: 0.55; }
+#c-wheel .w-cell.vent { fill: #ff2a1a; animation: w-vent 0.8s steps(2, end) infinite; }
+#c-wheel .w-cell.fire { fill: #ff8a1a; animation: w-fire 0.35s steps(3, end) infinite alternate; }
+@keyframes w-fire { 0% { fill-opacity: 0.85; } 100% { fill-opacity: 0.35; } }
+#c-wheel .w-cell.picked { stroke: #ffc850; stroke-width: 3; stroke-opacity: 1; }
+@keyframes w-vent { 0% { fill-opacity: 0.75; } 100% { fill-opacity: 0.25; } }
+#c-wheel .w-mark { font-size: 10px; fill: #ffffff; fill-opacity: 0.55; font-weight: 600; }
+#c-wheel .w-wall { fill: none; stroke: #59616b; stroke-width: 3; }
+#c-wheel .w-spoke { stroke: #9aa3ad; stroke-width: 22; stroke-opacity: 0.35; }
+#c-wheel .w-car rect { fill: #ffd9a0; fill-opacity: 0.8; stroke: #0b0f14; }
+#c-wheel .w-hub { fill: #2a3039; stroke: #8a939d; stroke-width: 3; }
+#c-wheel .w-spine { fill: #11161c; stroke: #5d646e; stroke-width: 2; }
+#c-wheel .w-spinelabel { font-size: 10px; fill: #6e7782; }
+#c-wheel .w-spin { fill: none; stroke: #7d8b99; stroke-width: 2; stroke-opacity: 0.7; }
+#c-wheel .w-fig { cursor: pointer; }
+#c-wheel .w-fig .w-hit { fill: transparent; }
+#c-wheel .w-fig .w-shadow { fill: #000; fill-opacity: 0.35; }
+#c-wheel .w-fig .w-body { fill: var(--c); stroke: rgba(255, 255, 255, 0.85); stroke-width: 1.2; }
+#c-wheel .w-fig .w-head { fill: #e9d2b8; stroke: rgba(0, 0, 0, 0.5); stroke-width: 0.8; }
+#c-wheel .w-fig:hover .w-body { stroke: #fff; stroke-width: 2; }
+#c-wheel .w-fig.sel .w-body, #c-wheel .w-fig.you .w-body { stroke: #ffc850; stroke-width: 2.4; }
+#c-wheel .w-fig.you .w-head { fill: #ffc850; }
+#c-wheel .w-bubble rect, #c-wheel .w-bubble path { fill: #f4f1e8; stroke: rgba(0, 0, 0, 0.5); stroke-width: 0.8; }
+#c-wheel .w-bubble text { font-size: 12px; font-family: system-ui, sans-serif; }
+#c-wheel .w-hole path { fill: #ff3a2a; stroke: #ffd0a0; stroke-width: 1.5; animation: w-vent 0.5s steps(2, end) infinite; }
+.c-dot .c-need { position: absolute; left: 50%; bottom: 13px; transform: translateX(-50%); font-style: normal; font-size: 12px; line-height: 1; padding: 2px 4px; border-radius: 9px; background: #f4f1e8; border: 1px solid rgba(0, 0, 0, 0.5); pointer-events: none; }
+#c-room { position: absolute; width: 290px; background: rgba(10, 12, 16, 0.92); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; font-size: 12px; z-index: 5; }
+#c-room[hidden] { display: none; }
+#c-room .p-head { display: flex; justify-content: space-between; align-items: center; border-left: 3px solid var(--c); padding-left: 8px; }
+#c-room .p-head b { font-size: 15px; }
+#c-room .p-head button { background: none; border: none; color: var(--muted); font-size: 16px; padding: 0 4px; }
+#c-room .rc-sub { color: var(--muted); font-size: 11px; margin: 3px 0 0 11px; }
+#c-room .p-grid { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; margin-top: 8px; }
+#c-room .p-grid span { color: var(--muted); }
+#c-room .p-grid i { font-style: normal; }
+#c-room a { color: var(--text); text-decoration: underline; text-decoration-color: var(--c); text-underline-offset: 2px; cursor: pointer; }
+#c-room .bad { color: #ff6a5a; }
+#c-room .warn { color: #ffb35c; }

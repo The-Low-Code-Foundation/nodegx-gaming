@@ -61,7 +61,7 @@ The common cause: every phase kept the carrier experiments' scaffolding and adde
   about 20 km just the icon with a short trail. That way time compression stays cheap.
 - The cheap/real swap for possession stays as it is. Focusing a ship builds nothing; going into a pilot does.
 
-### 4. The cutaway, reborn FTL style
+### 4. The cutaway, reborn FTL style — built 28 November 2026 (see "Step 4, built" at the end)
 - **The whole ship, side on.** Hold C or zoom right in on the carrier: the camera swings to a fixed side-on view and the
   hull is cut lengthwise (`cutaway.mjs` already has the lengthwise section). You see the spine, the hangar with its
   fighters, the bridge tower and the engine rooms as one floor plan. Rooms are tinted by what they're for, crew are
@@ -305,3 +305,41 @@ port mooring's tow plates (it would move the collision hashes); voices for their
 
 Not done from the plan: models are the cheap meshes the fleet already had (no new instancing), no "back to the last
 focus" key (Backspace stays "the last one you controlled"), the drag-box select, and voiced replies.
+
+## Step 4, built (28 November 2026)
+
+- **Side on** (M, or the level chip's "Side on, cut lengthwise"): the camera swings to her starboard beam and looks at the
+  lengthwise cut through a long lens (14°), her whole length across the screen (`cutaway.mjs` `sideOn`). Drag and
+  W A S D pan (W S up and down her, not into her), the wheel and Q E zoom; she cannot be turned round. The compartments
+  the cut shows are tiles on it, tinted by what they are for with a bright edge (`buildTiles`); no name tags. The
+  moored frigates are hidden while it is up (they lie across her beam), and the drums' outside is cut too
+  (`sectionCut` on its materials), so the spine and hub rings show. Only the crew on the near side of the cut get dots.
+- **The drums held still** (K, again for the other drum, or click a drum from outside; Esc goes back): `wheel.mjs`, an
+  SVG plan over a dark scrim, two wheels side by side, the fore row of rooms and the aft row. From the rim in: the belt,
+  the outer deck, the inner deck, the spokes with their lift cars, the hub ring and the spine. Each room a cell tinted
+  by its use, marked (B berths, M marines, ME mess…). The decks are stretched (20 px a metre), so the crew are figures
+  standing on the deck, feet to the rim, put into the half's own turning frame (de-spun): the plan never moves. Behind
+  the scrim the camera looks down that drum's axis (`endOn`) and only she is drawn, turning dimly at her real rate.
+  Arrows round the rim say which way she turns; the title says how fast and what g.
+- **Cards**: click a room (side on, or on a plan) for its card next to it (`ship-view.mjs` `showRoom`): what it is and
+  where, what it gives the crew (offers.mjs, with how many at once), what is short (holed and venting, thin air,
+  damaged, or crowded: the sim's `shortages()` for what it offers), and who is in it (click a name for their card).
+  Click a figure for the person's card, as a dot.
+- **Needs**: a named person whose lowest need is under 30 has a bubble with its icon over their dot or figure (Sims
+  style).
+- **Damage on the plan**, FTL style: a room venting flashes red, thin air is blue, a hurt room orange, damage
+  control's job (a fire) flickers orange, and each open hole is a red burst on the rim. The side-on tiles leave damage to
+  the cutaway's existing tints (integrity.mjs `overlayFrame`).
+- Reads only: no random numbers, no colliders, nothing aboard changed. `cutter` (0a74c059) and `raid` (d5b8c156) kept
+  their hashes.
+
+Not done: the drum plans show the named crew (bodies where a segment is built, the rest where the sim has them) but not
+the 728 counted crew, so a drum looks emptier than she is; drawing the counted ones by room and watch is next. The
+damage control parties are timed, so they appear at the job rather than being seen running there. The lift cars stand
+at the spokes' feet. Side on, the tiles cover the fixed hull only; there are no per-room tiles at a deck's level. The
+"hold C" of the plan became M, since C is the crew panel.
+
+Also seen while testing, and not from this step: with the voyage saved on the dev origin, the carrier's page logs
+"THREE.Object3D.add: object not an instance of THREE.Object3D" at load (the committed code does too; a fresh voyage
+does not), so something in the saved crew state adds a missing object.
+

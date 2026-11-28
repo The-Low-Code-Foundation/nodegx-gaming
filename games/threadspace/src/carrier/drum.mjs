@@ -182,7 +182,9 @@ function drumOutside(D, h) {
     stripe: new THREE.MeshStandardMaterial({ color: '#d99a2b', roughness: 0.5, metalness: 0.1, side: THREE.DoubleSide })
   };
   // Whole through the ship view's cuts (cutaway.mjs): at every level you see the wheels turning, not half of them.
-  for (const m of Object.values(look)) m.userData.uncut = true;
+  // The lengthwise section still cuts them (`sectionCut`), so the spine and hub show side on.
+  for (const m of Object.values(look)) (m.userData.uncut = true), (m.userData.sectionCut = true);
+  g.userData.drum = h.id; // a click on her from outside opens her plan (cutaway.mjs `click`)
   for (const [key, list] of Object.entries(parts)) {
     if (!list.length) continue;
     const geo = mergeGeometries(list.map((x) => (x.index ? x.toNonIndexed() : x)).map((x) => (x.deleteAttribute('uv'), x)));

@@ -14,6 +14,10 @@ const FAR = 1e6;
 const _p = new THREE.Vector3(), _f = new THREE.Vector3(), _r = new THREE.Vector3(), _ndc = new THREE.Vector2();
 /** The free camera (design/PLAYABLE.md: Homeworld's camera, not a turntable round her middle). */
 const CAM = { pan: 0.9, glide: 0.6, maxFar: 6000 };
+/** Side on (the section): a long lens, so she reads near enough as a flat plan, her length `fill` of the width. */
+const SIDE = { fov: 14, fill: 0.86 };
+/** A drum held still: the lens the dim drum behind the plan is seen through. */
+const WHEEL = { fov: 40 };
 
 export class Cutaway {
   constructor(C, camera, canvas, labelsEl) {
@@ -36,9 +40,32 @@ export class Cutaway {
     this.levels = [
       { id: 'full', name: 'Whole ship' },
       ...C.L.decks.map((d) => ({ id: `deck-${d.id}`, name: d.name, cut: d.floor + 2.6, deck: d.id })),
-      { id: 'section', name: 'Lengthwise section', section: true }
+      { id: 'section', name: 'Side on, cut lengthwise', section: true, key: 'M' },
+      // The drums, each held still as a floor plan (wheel.mjs), the real drum turning dimly behind (`endOn`).
+      ...(C.L.drum?.halves ?? []).map((h) => ({ id: `drum-${h.id}`, name: `${h.name}, held still`, drum: h.id, key: 'K' }))
     ];
+    this.levels.forEach((l, i) => (l.key ??= i < 9 ? String(i + 1) : null));
     this.level = 0; // the whole ship, uncut: a deck is cut only when you pick it
+    this.before = 0; // the level the section or a drum was opened from (Esc goes back to it)
+    this.fov = 70; // main.mjs sets the camera's lens from this in the ship view: narrow side on, so she reads as a plan
+    this.lens = null; // 'side' (the section, side on) or 'wheel' (a drum held still), or null: the free camera
+    this.swing = null; // easing the camera to a fixed view, in her frame: { p0, t0, p1, t1, t, secs }
+    this.tiles = null; // the section's room tiles (`buildTiles`), made the first time it is shown
+    this.onRoom = null; // (room id, x, y): a room clicked in the section (ship-view.mjs `showRoom`)
+    this.onLevel = null; // (level): the level changed (main.mjs: the wheel)
+    // A click (a press and a release without moving): a room in the section, or a drum to look into from outside.
+    let down = null, wait = null;
+    canvas.addEventListener('pointerdown', (e) => (down = { x: e.clientX, y: e.clientY, b: e.button }));
+    canvas.addEventListener('pointerup', (e) => {
+      const d = down;
+      down = null;
+      if (!this.on || !d || d.b !== 0 || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 5) return;
+      clearTimeout(wait);
+      // A double-click is "look at" (`focusAt`): the drum opens only on a click with no second one after it.
+      const x = e.clientX, y = e.clientY;
+      wait = setTimeout(() => this.click(x, y, canvas), e.detail > 1 ? 0 : 260);
+      if (e.detail > 1) clearTimeout(wait);
+    });
     this.localH = new THREE.Plane(new THREE.Vector3(0, -1, 0), FAR);
     this.localS = new THREE.Plane(new THREE.Vector3(-1, 0, 0), FAR);
     this.planes = [new THREE.Plane(), new THREE.Plane()];
@@ -47,9 +74,13 @@ export class Cutaway {
     C.obj.traverse((o) => {
       if (!o.material) return;
       for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
-        if (seen.has(m) || m.userData.uncut) continue; // `uncut`: drawn whole through the cut (damage.mjs's marker)
+        if (seen.has(m)) continue;
         seen.add(m);
-        m.clippingPlanes = this.planes;
+        // `uncut`: drawn whole through a deck's cut (damage.mjs's marker; the drums' outside, so the wheels show at
+        // every deck). The drums' outside (`sectionCut`) is still cut by the lengthwise section, so the spine and the
+        // hub rings inside them show side on.
+        if (m.userData.uncut) m.userData.sectionCut && (m.clippingPlanes = [this.planes[1]]);
+        else m.clippingPlanes = this.planes;
       }
     });
     this.updatePlanes();
@@ -100,6 +131,7 @@ export class Cutaway {
   exit() {
     this.on = false;
     this.follow = null;
+    this.free();
     this.controls.enabled = false;
     this.localH.constant = this.localS.constant = FAR;
     this.updatePlanes();
@@ -111,12 +143,154 @@ export class Cutaway {
   }
 
   setLevel(i) {
+    const was = this.levels[this.level];
     this.level = Math.max(0, Math.min(this.levels.length - 1, i));
     const lv = this.levels[this.level];
+    // Where Esc (and M, K again) goes back to from the section or a drum: the level you came from.
+    if (was && !was.section && !was.drum) this.before = this.levels.indexOf(was);
     this.localH.constant = lv.cut ?? FAR;
     this.localS.constant = lv.section ? 0 : FAR;
     this.updatePlanes();
+    if (this.on) {
+      // The section and the drums each have a fixed view the camera swings to; anything else gives the camera back,
+      // where it is.
+      if (lv.section) this.sideOn();
+      else if (lv.drum) this.endOn(lv.drum);
+      else if (was?.section || was?.drum) this.free();
+      if (this.tiles) this.tiles.visible = !!lv.section;
+    }
+    this.onLevel?.(lv);
     return lv;
+  }
+
+  /** The level with id `id`'s index, or -1. */
+  levelOf(id) {
+    return this.levels.findIndex((l) => l.id === id);
+  }
+
+  /** Side on, cut lengthwise (PLAYABLE.md step 4): the camera swings to her starboard beam looking at the cut, a narrow
+   *  lens so she reads as a plan, the whole of her across the screen; drag and the keys pan, the wheel zooms. Her
+   *  rooms on the cut are tiles tinted by what they are for (`buildTiles`). */
+  sideOn() {
+    const C = this.C, cam = this.camera;
+    this.lens = 'side';
+    this.fov = SIDE.fov;
+    this.unfollow();
+    if (!this.tiles) this.buildTiles();
+    this.tiles.visible = true;
+    const c = this.controls;
+    c.enabled = true;
+    c.enableRotate = false;
+    c.mouseButtons.LEFT = THREE.MOUSE.PAN;
+    // Far enough that her length fills SIDE.fill of the screen's width.
+    const v = THREE.MathUtils.degToRad(SIDE.fov), aspect = cam.aspect || 16 / 9;
+    const hw = Math.atan(Math.tan(v / 2) * aspect);
+    const dist = (C.L.length / SIDE.fill / 2) / Math.tan(hw);
+    const y = this.tilesMid ?? 0;
+    this.aim(new THREE.Vector3(dist, y, 0), new THREE.Vector3(0, y, 0));
+  }
+
+  /** A drum held still (wheel.mjs draws the plan): the camera looks down her axis from off the bow, the rest of her
+   *  hidden (main.mjs), so behind the plan's scrim only that drum turns, dimly. Nothing to move: the plan is still. */
+  endOn(hid) {
+    const h = this.C.L.drum?.halves.find((x) => x.id === hid);
+    if (!h) return;
+    this.lens = 'wheel';
+    this.fov = WHEEL.fov;
+    this.unfollow();
+    this.controls.enabled = false;
+    const zc = (h.z[0] + h.z[1]) / 2, r = this.C.L.drum.belt.to;
+    const dist = (r * 1.25) / Math.tan(THREE.MathUtils.degToRad(WHEEL.fov) / 2);
+    this.aim(new THREE.Vector3(0, 0, zc - dist), new THREE.Vector3(0, 0, zc));
+  }
+
+  /** The free camera again, where it is (out of the section or a drum). */
+  free() {
+    if (!this.lens) return;
+    this.lens = null;
+    this.fov = 70;
+    this.swing = null;
+    const c = this.controls;
+    c.enabled = this.on;
+    c.enableRotate = true;
+    c.mouseButtons.LEFT = THREE.MOUSE.ROTATE;
+    if (this.tiles) this.tiles.visible = false;
+    // Back out to a distance that suits the wider lens, on the same line.
+    const d = this.camera.position.distanceTo(c.target), want = d * Math.tan(THREE.MathUtils.degToRad(SIDE.fov) / 2) / Math.tan(THREE.MathUtils.degToRad(35));
+    if (want < d) this.camera.position.sub(c.target).setLength(Math.max(want, c.minDistance * 2)).add(c.target);
+  }
+
+  /** Eases the camera to `pos` looking at `target` (both in her frame) over `secs`. */
+  aim(pos, target, secs = 0.9) {
+    const f = this.C.frame;
+    f.updateMatrixWorld(true);
+    this.swing = { p0: f.worldToLocal(this.camera.position.clone()), t0: f.worldToLocal(this.controls.target.clone()), p1: pos, t1: target, t: 0, secs };
+    this.held = { p: pos.clone(), t: target.clone() };
+  }
+
+  /** A click at screen point (x, y): in the section, the room under it (`onRoom`); elsewhere, a drum seen from
+   *  outside opens her plan. */
+  click(x, y, canvas) {
+    if (!this.on || this.lens === 'wheel') return;
+    const r = canvas.getBoundingClientRect();
+    _ndc.set(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1);
+    this.ray.setFromCamera(_ndc, this.camera);
+    if (this.lens === 'side') {
+      const hit = this.ray.intersectObjects(this.tiles.children.filter((o) => o.isMesh), false)[0];
+      this.pick(hit?.object.userData.room ?? null);
+      this.onRoom?.(hit?.object.userData.room ?? null, x, y);
+      return;
+    }
+    const halves = this.C.drums?.halves;
+    if (!halves) return;
+    const planes = this.planes.filter((pl) => Math.abs(pl.constant) < FAR / 2);
+    // The nearest thing under the mouse must be a drum's outside, not her hull in front of it.
+    let root = this.C.obj;
+    while (root.parent) root = root.parent;
+    const hit = this.ray.intersectObject(root, true).find((h) => h.object.visible && h.object.type === 'Mesh' && !h.object.userData.noFocus && planes.every((pl) => h.object.material?.userData?.uncut || pl.distanceToPoint(h.point) >= 0));
+    let hid = null;
+    for (let o = hit?.object; o; o = o.parent) if (o.userData.drum) hid = o.userData.drum;
+    if (hid) this.setLevel(this.levelOf(`drum-${hid}`));
+  }
+
+  /** Brightens the section's tile for room `id` (its card is open), and lets the last one go back. */
+  pick(id) {
+    for (const o of this.tiles?.children ?? []) if (o.isMesh) o.material.opacity = o.userData.room === id ? 0.42 : o.userData.base;
+  }
+
+  /** The section's tiles: each walkable or sealed compartment the cut shows (the cut passes through it, or nothing
+   *  nearer the cut covers it), a flat pane on the cut tinted by what it is for, with a bright edge, as FTL draws its
+   *  rooms. Click one for its card. Drum rooms are not here: the drums have their own plan (wheel.mjs). */
+  buildTiles() {
+    const C = this.C, g = new THREE.Group();
+    g.name = 'section-tiles';
+    const cand = C.labels.filter((l) => !l.c.drum && l.c.x && l.c.z && l.c.x[0] < 0 && l.y1 > l.y0).sort((a, b) => b.c.x[1] - a.c.x[1]);
+    const taken = [];
+    const area = (a) => (a.z[1] - a.z[0]) * (a.y[1] - a.y[0]);
+    const over = (a, b) => Math.max(0, Math.min(a.z[1], b.z[1]) - Math.max(a.z[0], b.z[0])) * Math.max(0, Math.min(a.y[1], b.y[1]) - Math.max(a.y[0], b.y[0]));
+    let ys = 0, n = 0;
+    for (const l of cand) {
+      const box = { z: l.c.z, y: [l.y0, l.y1] };
+      if (taken.reduce((s, t) => s + over(box, t), 0) > area(box) * 0.5) continue;
+      taken.push(box);
+      const w = l.c.z[1] - l.c.z[0], h = l.y1 - l.y0;
+      const color = SYSTEMS[l.c.system]?.[0] ?? '#ffffff';
+      const pane = new THREE.Mesh(new THREE.PlaneGeometry(w, h).rotateY(Math.PI / 2), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: l.c.access === 'sealed' ? 0.1 : 0.16, depthWrite: false, toneMapped: false }));
+      pane.position.set(0.06, (l.y0 + l.y1) / 2, (l.c.z[0] + l.c.z[1]) / 2);
+      pane.userData.room = l.c.id;
+      pane.userData.base = pane.material.opacity;
+      pane.renderOrder = 2;
+      const edge = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.PlaneGeometry(w - 0.15, h - 0.15).rotateY(Math.PI / 2)), new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.75, toneMapped: false }));
+      edge.position.copy(pane.position).setX(0.08);
+      edge.userData.noFocus = true;
+      g.add(pane, edge);
+      ys += (l.y0 + l.y1) / 2;
+      n++;
+    }
+    this.tilesMid = n ? ys / n : 0;
+    g.visible = false;
+    C.frame.add(g);
+    this.tiles = g;
   }
 
   updatePlanes() {
@@ -173,8 +347,21 @@ export class Cutaway {
     const k = (a, b) => (keys.has(a) || keys.has(b) ? 1 : 0);
     const fwd = k('KeyW', 'ArrowUp') - k('KeyS', 'ArrowDown'), side = k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft'), up = k('KeyE', 'PageUp') - k('KeyQ', 'PageDown');
     if (!fwd && !side && !up) return;
+    if (this.lens === 'wheel') return; // the plan stands still
     this.unfollow();
+    this.swing = null;
     const cam = this.camera, U = cam.up;
+    if (this.lens === 'side') {
+      // Side on, W and S move the view up and down her (not into her), A and D along her, Q and E in and out.
+      cam.getWorldDirection(_f);
+      _r.crossVectors(_f, U).normalize();
+      const d = cam.position.distanceTo(this.controls.target), v = d * Math.tan(THREE.MathUtils.degToRad(SIDE.fov) / 2) * 1.6 * Math.min(dt, 0.1);
+      _p.set(0, 0, 0).addScaledVector(U, fwd * v).addScaledVector(_r, side * v);
+      cam.position.add(_p);
+      this.controls.target.add(_p);
+      if (up) cam.position.sub(this.controls.target).multiplyScalar(1 - up * Math.min(dt, 0.1) * 1.2).add(this.controls.target);
+      return;
+    }
     cam.getWorldDirection(_f);
     _f.addScaledVector(U, -_f.dot(U));
     if (_f.lengthSq() < 1e-6) _f.set(0, 0, -1).applyQuaternion(cam.quaternion).addScaledVector(U, -_f.dot(U));
@@ -200,7 +387,24 @@ export class Cutaway {
     // Following someone (ship-view.mjs) or something double-clicked: the target on them, the camera kept where it was
     // against them; a double-click glides there first, closing to its distance.
     const f = this.follow?.();
-    if (f && this.glide) {
+    if (this.swing) {
+      // Swinging to the section's or a drum's fixed view, in her frame (so she can turn and fly meanwhile).
+      const s = this.swing, fr = C.frame;
+      s.t = Math.min(1, s.t + dt / s.secs);
+      const e = s.t * s.t * (3 - 2 * s.t);
+      fr.updateMatrixWorld(true);
+      this.camera.position.copy(fr.localToWorld(_p.lerpVectors(s.p0, s.p1, e)));
+      this.controls.target.copy(fr.localToWorld(_r.lerpVectors(s.t0, s.t1, e)));
+      this.camera.up.set(0, 1, 0).applyQuaternion(C.obj.quaternion);
+      this.camera.lookAt(this.controls.target);
+      if (s.t >= 1) this.swing = null;
+    } else if (this.lens === 'wheel' && this.held) {
+      // Held off her bow on the drum's axis, in her frame, however she moves.
+      C.frame.updateMatrixWorld(true);
+      this.camera.position.copy(C.frame.localToWorld(_p.copy(this.held.p)));
+      this.controls.target.copy(C.frame.localToWorld(_r.copy(this.held.t)));
+      this.camera.up.set(0, 1, 0).applyQuaternion(C.obj.quaternion);
+    } else if (f && this.glide) {
       const g = this.glide;
       g.t = Math.min(1, g.t + dt / CAM.glide);
       const e = g.t * g.t * (3 - 2 * g.t);
@@ -217,7 +421,9 @@ export class Cutaway {
       } else this.camera.position.add(_p.copy(f).sub(this.controls.target));
       this.controls.target.copy(f);
     }
-    this.controls.update();
+    // The controls hold the camera where they put it; held still for a drum, or while it swings, they keep out.
+    if (!this.swing && this.lens !== 'wheel') this.controls.update();
+    else this.camera.lookAt(this.controls.target);
     this.updatePlanes();
     if (you) this.pin.position.copy(you);
     this.pin.rotation.y += dt * 1.5;
@@ -229,7 +435,7 @@ export class Cutaway {
     for (const t of this.tags) {
       let show = false;
       if (lv.cut !== undefined) show = t.y0 <= lv.cut && t.y1 >= lv.cut - 0.5;
-      else if (lv.section) show = t.c.access === 'sealed' || t.c.system === 'hangar' || t.c.id === 'bridge' || t.c.id === 'eng-control';
+      // Side on (the section) shows no names: the tiles are tinted by what each room is for, and a click gives its card.
       if (show) {
         _p.copy(t.at);
         if (lv.section) _p.x = Math.min(_p.x, 0);
