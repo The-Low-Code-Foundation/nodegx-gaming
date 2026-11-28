@@ -1239,6 +1239,103 @@ export class Fleet {
     goAboard(spec.ship, params, { line: line ?? `Across to the ${c.name}.` });
   }
 
+  /** The unit going aboard ship `id` with `params` takes with her (`goAboard`): a cutter by her berth (`berth`, or
+   *  `from` when a prize is boarded through her), a frigate by her mooring. Her own page and the way she comes back
+   *  (`arrive`, or her cradle) say where she is, so `save` leaves her out. */
+  awayFor(id, params = {}) {
+    for (const g of this.groups) {
+      const spec = g.berth?.spec;
+      if (!spec || g.rider) continue;
+      if (spec.ship === id && (params.berth === spec.id || params.mooring === spec.id)) return g.id;
+      if (params.from && g.kind === 'cutter' && params.from === spec.id) return g.id;
+    }
+    return null;
+  }
+
+  /** What the fleet is doing, in this ship's frame, for the voyage (voyage.mjs `onLeave`, main.mjs): each group's plan
+   *  and weapons, each craft's state, stores and, out, her place, velocity against this ship and attitude. Going
+   *  across to another ship's page and back (design/PLAYABLE.md) finds them where they were; `load` puts it back. A
+   *  craft launching is noted on her pad with her launch still to come; one landing, on her pad, rearming. */
+  save(away = null) {
+    const { C, body } = this.G;
+    C.obj.updateMatrixWorld(true);
+    const qi = C.frame.getWorldQuaternion(new THREE.Quaternion()).invert();
+    const r3 = (v) => v.toArray().map((x) => Math.round(x * 1000) / 1000);
+    const pt = (p) => r3(C.frame.worldToLocal(p.clone()));
+    const dir = (d) => r3(d.clone().applyQuaternion(qi));
+    const step = (st) => {
+      const o = {};
+      for (const [k, x] of Object.entries(st)) o[k] = x?.isVector3 ? { [k === 'at' ? 'pt' : 'dir']: k === 'at' ? pt(x) : dir(x) } : x;
+      return o;
+    };
+    const groups = this.groups.map((g) => ({
+      id: g.id, weapons: g.weapons, plan: g.plan.map(step), holdAt: g.holdAt ? pt(g.holdAt) : null,
+      began: g.began, lastLaunch: g.lastLaunch ?? null,
+      crafts: g.crafts.map((c) => {
+        const o = { id: c.id, state: c.state === 'launch' ? 'parked' : c.state === 'landing' ? 'parked' : c.state, hull: c.hull, ammo: c.ammo, prop: c.prop, missiles: c.missiles, ready: c.ready, rearmT: c.rearmT };
+        if (c.state === 'landing') Object.assign(o, { ready: false, rearmT: REARM * (this.rearmK ?? 1) });
+        if (c.state === 'launch') Object.assign(o, { ready: true });
+        if (c.state === 'out') {
+          const w = c.mesh, v = (c.s?.v ?? c.v).clone().sub(body.vel);
+          o.p = pt(w.getWorldPosition(new THREE.Vector3()));
+          o.q = qi.clone().multiply(w.getWorldQuaternion(new THREE.Quaternion())).toArray().map((x) => Math.round(x * 1e5) / 1e5);
+          o.v = dir(v);
+          o.nose = c.s ? dir(c.s.nose) : null;
+          o.ph = c.s?.ph ?? 'plan';
+        }
+        return o;
+      })
+    }));
+    return { ship: this.G.ship_id, time: this.time, away, groups };
+  }
+
+  /** Puts back what `save` noted (main.mjs, as this ship's page loads), all but the unit `away` and her fighter, whose
+   *  own way back says where they are. */
+  load(snap) {
+    if (!snap?.groups) return;
+    const { C, body } = this.G;
+    C.obj.updateMatrixWorld(true);
+    const qf = C.frame.getWorldQuaternion(new THREE.Quaternion());
+    const pt = (a) => C.frame.localToWorld(new THREE.Vector3(...a));
+    const dir = (a) => new THREE.Vector3(...a).applyQuaternion(qf);
+    const skip = new Set([snap.away, this.unit(snap.away)?.carries?.id].filter(Boolean));
+    this.time = snap.time ?? 0;
+    for (const s of snap.groups) {
+      const g = this.byId.get(s.id);
+      if (!g || skip.has(g.id)) continue;
+      Object.assign(g, { weapons: s.weapons ?? g.weapons, began: s.began ?? 0, holdAt: s.holdAt ? pt(s.holdAt) : null });
+      if (s.lastLaunch !== null && s.lastLaunch !== undefined) g.lastLaunch = s.lastLaunch;
+      g.plan = (s.plan ?? []).map((st) => {
+        const o = {};
+        for (const [k, x] of Object.entries(st)) o[k] = x?.pt ? pt(x.pt) : x?.dir ? dir(x.dir) : x;
+        return o;
+      });
+      for (const cs of s.crafts ?? []) {
+        const c = g.crafts.find((x) => x.id === cs.id);
+        if (!c) continue;
+        Object.assign(c, { hull: cs.hull, ammo: cs.ammo, prop: cs.prop, missiles: cs.missiles, ready: cs.ready, rearmT: cs.rearmT ?? 0 });
+        if (cs.state === 'lost') {
+          this.G.scene.attach(c.mesh);
+          Object.assign(c, { state: 'lost', hull: 0, s: null });
+          c.mesh.visible = false;
+        } else if (cs.state === 'out' && cs.p && cs.q && cs.v) {
+          const w = c.mesh, q = qf.clone().multiply(new THREE.Quaternion(...cs.q).normalize());
+          this.G.scene.attach(w);
+          w.quaternion.copy(q);
+          w.position.copy(pt(cs.p));
+          const vel = dir(cs.v).add(body.vel);
+          Object.assign(c, { state: 'out', t: 0, real: false });
+          c.s = Mover.state(w.position, vel, cs.nose ? dir(cs.nose) : _c.set(0, 0, -1).applyQuaternion(q));
+          c.s.ph = cs.ph ?? 'plan';
+          c.v.copy(vel);
+          if (c.kind === 'fighter') foldWings(w, 0), setGear(w, 0);
+          if (c.bay) c.bay.set?.(0);
+          c.berth?.P?.fittings?.snap(false);
+        }
+      }
+    }
+  }
+
   /** Back from her own page to the map (main.mjs `toHostMap`, `?view=space&from=`): unit `id` put out where she was,
    *  `out` ten numbers in this ship's frame as `crossTo` writes them (her centre of mass, her velocity against this
    *  ship, her attitude), or null if she lay at her cradle or mooring; and her helm's order in her page's words

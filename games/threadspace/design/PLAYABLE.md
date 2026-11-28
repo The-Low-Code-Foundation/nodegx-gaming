@@ -385,8 +385,15 @@ does not), so something in the saved crew state adds a missing object.
   out to the map (or Tab to it) goes back to the host's page with the map open on her (main.mjs `toHostMap`,
   `?view=space&from=<unit>`): every ship and every order is there again. She comes back where she was, with her
   speed, attitude and her helm's order (fleet.mjs `arrive`: home, hold, fight or a move), or lying at her mooring or
-  on her cradle; Tab goes back across to the person you were in (`G.returnTo`). What does not go: what the rest of
-  the fleet was doing when you crossed (each page starts its fleet fresh, as before), and her own fighter's state.
+  on her cradle; Tab goes back across to the person you were in (`G.returnTo`).
+- **The rest of the fleet keeps what it was doing.** Each page built its fleet fresh, so after any crossing the
+  carrier's flights, cutters and frigates were back on their pads, cradles and moorings. Now going aboard another
+  ship from the carrier's page notes the whole fleet in the voyage (voyage.mjs `onLeave`, fleet.mjs `save`): each
+  group's plan and weapons, and each craft's state, stores and, out, her place, velocity and attitude against the
+  carrier. Her page puts it back as it loads (`load`), all but the ship you went across in and her fighter, whose
+  own way back says where they are. Time stands still for them while you are away. A craft mid-launch comes back on
+  her pad with the launch still to come; one landing, on her pad and rearming. A note older than two hours is
+  ignored (a new sitting), and a scripted check's page (`hold=1`) never reads one.
 - **The host's fighters, seen from a cutter.** The carrier built round a cutter's page had the old code-built
   fighters on her pads; now they are the Blender ones, as on her own page (`swapFighters(H)`).
 - **Side on, both halves.** The section cut down her centreline, which only opened the passages: the rooms either

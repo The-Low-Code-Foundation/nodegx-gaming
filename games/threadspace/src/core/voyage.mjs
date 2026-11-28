@@ -91,11 +91,27 @@ export function pageFor(id, params = {}, from = location) {
   return `${from.pathname}?${q}`;
 }
 
+const leaving = [];
+
+/** `fn(voyage, id, params)` runs as this page goes aboard ship `id` (`goAboard`), to note in the voyage what this page
+ *  had in hand: the carrier's fleet (carrier/fleet.mjs `save`), so her flights and cutters are where they were when you
+ *  come back. */
+export function onLeave(fn) {
+  leaving.push(fn);
+}
+
 /** Goes aboard ship `id`: notes it, puts up the airlock's card (carrier.html `#c-lock`) with `line` on it while the
  *  lock cycles for `secs`, and loads her page, which keeps the card up until she is built (`arrived`). */
 export function goAboard(id, params = {}, { line = 'Outer door shut. Cycling.', secs = 1.6, title = null } = {}) {
   const v = loadVoyage();
   v.aboard = id;
+  for (const f of leaving) {
+    try {
+      f(v, id, params);
+    } catch (e) {
+      console.warn('onLeave', e); // a note that can't be written never keeps you aboard
+    }
+  }
   saveVoyage(v);
   const el = document.getElementById('c-lock');
   if (el) {

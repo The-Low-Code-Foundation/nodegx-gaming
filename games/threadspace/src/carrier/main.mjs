@@ -69,7 +69,7 @@ import { Moorings } from './moorings.mjs';
 import { buildRider } from './rider.mjs';
 import { Pods } from './pods.mjs';
 import { Upkeep } from './upkeep.mjs';
-import { setShip, goAboard, arrived, loadVoyage, setPrize } from '../core/voyage.mjs';
+import { setShip, goAboard, arrived, loadVoyage, saveVoyage, setPrize, onLeave } from '../core/voyage.mjs';
 import { Docking } from './docking.mjs';
 import { Boarding } from './boarding.mjs';
 import { dockPose } from '../core/prize.mjs';
@@ -1513,6 +1513,20 @@ window.__carrier.roster = roster;
 // (space-map.mjs), the third view in the Tab cycle. Nothing in either runs until an order is given.
 const fleet = (G.fleet = window.__carrier.fleet = new Fleet(G, { people: PEOPLE }));
 G.space = window.__carrier.space = new SpaceMap(G, { fleet, contacts, possession, roster, input });
+// Her fleet across the crossings (fleet.mjs `save`, `load`): going aboard another ship notes what every flight, cutter
+// and frigate was doing, and her page puts it back as it loads (all but the one you went across in, whose own way back
+// says where she is). A note older than `FLEET_KEEP` is a different sitting: the fleet starts on its pads. Not on a
+// carried ship's page (the fleet is her host's) nor a scripted check's (`hold=1`).
+const FLEET_KEEP = 2 * 3600e3;
+if (!HOST_ID && q.get('hold') !== '1') {
+  const v = loadVoyage();
+  if (v.fleet) {
+    if (v.fleet.ship === SHIP_ID && Date.now() - (v.fleet.at ?? 0) < FLEET_KEEP) fleet.load(v.fleet);
+    delete v.fleet;
+    saveVoyage(v);
+  }
+  onLeave((v, id, params) => (v.fleet = { ...fleet.save(fleet.awayFor(id, params)), at: Date.now() }));
+}
 // ?at=rider:<mooring id>: down through the hatch over her canopy from a frigate at her mooring (main.mjs, the frigate's
 // page), into the cockpit of her fighter in her bay (fleet.mjs, the rider; possess.mjs, her pilot).
 if (q.get('at')?.startsWith('rider:')) {
