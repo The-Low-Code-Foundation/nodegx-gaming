@@ -41,7 +41,7 @@ export class CutawaySeat {
     dc.markScale = career.markScale = cut.pin.scale.x;
     shipView?.frame(dt);
     const who = possession?.who;
-    hud.where(`Ship view · ${lv.name}${who ? ` · controlling ${who.name ?? who.job}` : ''}`);
+    hud.where(`Ship view · ${lv.name}${who ? ` · controlling ${who.name ?? who.job}` : ''}${this.G.space ? ` · ${this.G.space.paceShort()}` : ''}`);
     hud.use(null);
   }
 }

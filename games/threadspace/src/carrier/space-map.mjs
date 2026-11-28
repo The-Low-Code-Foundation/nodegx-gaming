@@ -111,13 +111,24 @@ export class SpaceMap {
 
   // --- in and out ----------------------------------------------------------------------------------------------------
 
-  enter() {
+  /** Opens the map. `pose` { pos, target } (world): the cutaway's camera as you zoomed out of her (main.mjs
+   *  `outside`), so the view goes on from there, easing back onto her. */
+  enter(pose = null) {
     this.on = true;
+    this.cutOut();
     this.canvas.hidden = this.bar.hidden = this.card.hidden = this.orders.hidden = false;
     this.ordersHtml = '';
     // The map runs as you open it (it was paused, and orders seemed not to take): Space pauses.
     this.follow ??= 'carrier';
-    if (this.follow) this.center.copy(this.where(this.follow) ?? this.G.C.obj.position);
+    if (pose) {
+      const off = _v.copy(pose.pos).sub(pose.target), d = Math.max(1, off.length());
+      this.center.copy(pose.target);
+      this.dist = this.distGoal = d;
+      this.pitch = Math.max(-1.45, Math.min(1.5, Math.asin(off.y / d)));
+      this.yaw = Math.atan2(off.x, off.z);
+      this.follow = 'carrier';
+      this.glide = 0.8;
+    } else if (this.follow) this.center.copy(this.where(this.follow) ?? this.G.C.obj.position);
     this.cardHtml = '';
     this.resize();
     this.draw(0);
@@ -129,9 +140,15 @@ export class SpaceMap {
     this.canvas.hidden = this.bar.hidden = this.card.hidden = this.orders.hidden = true;
   }
 
+  /** Whether you are outside: on the map, or zoomed in on her with her cut open (the ship view). Outside, the map's
+   *  pace holds, paused or slowed (design/COMMAND.md step 10: one outside view). */
+  outside() {
+    return this.on || this.G.mode?.() === 'cutaway';
+  }
+
   /** The steps of simulation for `real` seconds of wall clock (main.mjs `frame`): none while paused, fewer slowed. */
   steps(real) {
-    if (!this.on) return this.contacts.steps(real);
+    if (!this.outside()) return this.contacts.steps(real);
     if (this.pace <= 0) return [];
     if (this.pace < 1) return [real * this.pace];
     return this.contacts.steps(real);
@@ -188,8 +205,10 @@ export class SpaceMap {
   hooks() {
     const c = this.canvas;
     addEventListener('keydown', (e) => {
-      if (!this.on || e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
+      if (!this.outside() || e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
       if (e.target?.closest?.('input, select, textarea')) return;
+      // Zoomed in on her, cut open: only the pause is the map's (her other keys are the ship view's).
+      if (!this.on && e.code !== 'KeyP' && e.code !== 'Space') return;
       if (e.code === 'KeyP' || e.code === 'Space') this.togglePause();
       else if (e.code === 'Escape') this.arm ? this.disarm() : this.select(null);
       else if (e.code === 'KeyR') this.now('recover');
@@ -292,7 +311,7 @@ export class SpaceMap {
   /** How big `id` is (metres, about her half length): for the focus, and whether she shows as her model or an icon. */
   radiusOf(id) {
     if (!id) return 20;
-    if (id === 'carrier') return 190;
+    if (id === 'carrier') return (this.G.C.L.length ?? 380) / 2;
     if (id.startsWith('m:')) return this.G.missions?.m?.thing?.(id.slice(2))?.radius ?? 25;
     const u = this.fleet.unit(id);
     if (u) return u.kind === 'frigate' ? 40 : u.kind === 'cutter' ? 22 : 9;
@@ -318,6 +337,76 @@ export class SpaceMap {
       camera.updateProjectionMatrix();
     }
     camera.updateMatrixWorld();
+  }
+
+  // --- zoomed in on her, cut open (the ship view) -------------------------------------------------------------------
+
+  /** Wheeled in close on a frigate (design/COMMAND.md step 10): as the carrier opens, she opens on her crew. Her decks
+   *  are on her own page (fleet.mjs `crossToFrigate`), so it is her card that opens: picked, her crew unfolded, each
+   *  with "Take control". Wheeled out, it is left as it is. */
+  closeFrigate() {
+    const u = this.follow ? this.fleet.unit(this.follow) : null;
+    const close = u?.kind === 'frigate' && this.dist < this.radiusOf(u.id) * 2 * 1.15 ? u.id : null;
+    if (close === this.closeOn) return;
+    this.closeOn = close;
+    if (!close) return;
+    (this.folds ??= new Set()).add('Her crew');
+    this.select({ kind: 'unit', id: close });
+  }
+
+  /** Each animation frame while she is cut open (main.mjs, design/COMMAND.md step 10): the map's camera kept on the
+   *  game's, so a right click finds the plane under it; on the clear canvas (which lets the mouse through to the
+   *  cutaway) only her plan and the rings where orders were given; the orders in force, top right, as on the map. */
+  cutDraw(real, camera) {
+    this.resize();
+    if (!this.cutOn) {
+      this.cutOn = true;
+      this.canvas.hidden = this.orders.hidden = false;
+      this.canvas.classList.add('thru');
+      this.ordersHtml = '';
+    }
+    this.cam.position.copy(camera.position);
+    this.cam.quaternion.copy(camera.quaternion);
+    this.cam.fov = camera.fov;
+    this.cam.near = camera.near;
+    this.cam.far = camera.far;
+    this.cam.updateProjectionMatrix();
+    this.cam.updateMatrixWorld();
+    this.dist = camera.position.distanceTo(this.G.C.obj.position);
+    const g = this.g;
+    g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    g.clearRect(0, 0, this.W, this.H);
+    g.font = '11px ui-monospace, Menlo, monospace';
+    g.textBaseline = 'alphabetic';
+    this.items = [];
+    this.said = [];
+    const u = this.fleet.carrier, P = u && this.planOf(u);
+    if (P) this.path(P, COL.plan, u, true);
+    this.drawPings(this.G.C.obj.position.y);
+    if ((this.cardT -= real || 0.016) <= 0) (this.cardT = 0.25), this.drawOrders();
+  }
+
+  /** Out of the cut-open view: the canvas and the orders put away (the map's `enter` shows them again). */
+  cutOut() {
+    if (!this.cutOn) return;
+    this.cutOn = false;
+    this.canvas.classList.remove('thru');
+    if (!this.on) this.canvas.hidden = this.orders.hidden = true;
+  }
+
+  /** A right click at screen point (x, y) while she is cut open: she moves there, at her own height ("then" after the
+   *  rest of her plan), as a right click on the map with her picked. */
+  cutOrder(x, y, then) {
+    const u = this.fleet.carrier;
+    if (!u) return;
+    const at = this.planeAt(x, y, new THREE.Vector3(), this.G.C.obj.position.y);
+    if (at) this.send(u, { move: 'move', at }, then);
+  }
+
+  /** The time line for the cut-open view's own line at the top (cutaway seat): the pace, and the key. */
+  paceShort() {
+    if (this.pace <= 0) return 'PAUSED · Space run';
+    return `${this.pace < 1 ? `×${this.pace === 0.25 ? '¼' : '½'}` : `×${this.contacts.warp}`} · Space pause · right-click to move her`;
   }
 
   // --- picking and giving orders -------------------------------------------------------------------------------------
@@ -579,6 +668,7 @@ export class SpaceMap {
       else this.follow = null;
       this.glide = Math.max(0, this.glide - real);
     }
+    this.closeFrigate();
     const C0 = G.C.obj.position, planeY = C0.y;
     this.cam.fov = 50;
     this.cam.near = Math.max(0.2, this.dist / 2000);
@@ -618,7 +708,7 @@ export class SpaceMap {
     G.missions?.mapDraw(this, planeY);
     // Ours.
     const cs = F.carrierState();
-    this.blip(cs.p, planeY, { kind: 'carrier', id: 'carrier', col: COL.carrier, size: 9, shape: 'carrier', label: F.carrier.name.toUpperCase(), sub: `${Math.round(cs.v.length())} m/s`, nose: cs.nose, r: 190 });
+    this.blip(cs.p, planeY, { kind: 'carrier', id: 'carrier', col: COL.carrier, size: 9, shape: 'carrier', label: F.carrier.name.toUpperCase(), sub: `${Math.round(cs.v.length())} m/s`, nose: cs.nose, r: this.radiusOf('carrier') });
     for (const u of F.groups) {
       const out = u.crafts.filter((c) => c.out || c.state === 'launch' || c.state === 'landing');
       if (!out.length) continue;
@@ -1237,7 +1327,7 @@ export class SpaceMap {
       ${this.planRows(u)}
       ${rider}
       <details class="m-crew"${u.rider ? ' open' : ''}><summary>${u.kind === 'flight' && !u.rider ? 'Her fighters and pilots' : 'Her state'}</summary>${rows}</details>
-      ${crew ? `<details class="m-crew"><summary>Her crew</summary>${crew}</details>` : ''}`;
+      ${crew ? `<details class="m-crew"><summary>Her crew</summary>${this.closeOn === u.id ? `<div class="m-note">Her decks are on her own page: take control of one of her crew and you go aboard.</div>` : ''}${crew}</details>` : ''}`;
   }
 
   foeCard(f) {

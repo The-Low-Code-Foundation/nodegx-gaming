@@ -367,13 +367,19 @@ does not), so something in the saved crew state adds a missing object.
   side walls, so you can walk past the lift to the galley.
 - **The Heron's collars, felt.** At each collar the spine passage opens into a well (`pods.mjs` `well`): end walls with
   the passage's mouth through them, a catwalk with rails, and round it the collar's race, turning at her 4 rpm, with rows
-  of handholds and the two lift hatches, signed with the pod each goes to. Float to the catwalk and Space catches a
-  passing handhold (the hint says so). The view jerks round as you are taken with it, and from then on you turn with the
-  race. A D go round it hand over hand, W S along it. E at a hatch takes the lift out to that pod, and the lift back up
-  puts you on the race beside the hatch. Space lets go: you drift back into the passage with a little of the race's
-  speed.
+  of handholds and the two lift hatches, signed with the pod each goes to. Float to the catwalk and wait: when a hatch
+  comes round in front of you, within reach and not under the catwalk (`inFront`, for 2 to 3 s of the 7.5 between
+  hatches), the hint says "Jump in: lift to …" and E leaps you up into its mouth (`walk.mjs` `leapIn`: the camera goes
+  straight there, easing into the race's turn), and its lift takes you out to the pod. Coming back, you drop out of
+  the hatch onto the catwalk, floating (`leapOut`). You never ride round with the race. (The first cut had you catch a
+  handhold and turn with it: the view spun and swung you through the catwalk, and E did nothing at the hatch. Richard,
+  28 November 2026.)
+- **Walls that flickered.** Two rooms built wall to wall (the frigates' are) each drew a 0.2 m wall slab centred on
+  the shared line, so two differently tiled faces sat in one plane and fought for the depth buffer, flickering as you
+  moved. Each room now draws only the inside half of its walls (layout.mjs `room`: the inner face where it was, the
+  outer face on the line), so neighbours meet back to back. On the Heron, standing still, 3 to 10% of the screen
+  changed from one frame to the next; now under 2%, and that is the screens and the crew.
 
 Not done: **the carrier's hub, given the same treatment** (the spine opening at the hub ring, the turning base of the
 spokes in view, and a handhold to catch). It is the same build on `hub.mjs` (`hubHatch`, `startSwing`), and it waits
-on how the Heron's version plays. **Map and cutaway as one view** is a proposal in design/COMMAND.md, step 10, waiting
-on a choice.
+on how the Heron's version plays. **Map and cutaway as one view**: built the same day, design/COMMAND.md step 10.

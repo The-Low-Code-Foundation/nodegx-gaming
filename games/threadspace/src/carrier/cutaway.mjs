@@ -13,7 +13,7 @@ import { SYSTEMS } from './layout.mjs';
 const FAR = 1e6;
 const _p = new THREE.Vector3(), _f = new THREE.Vector3(), _r = new THREE.Vector3(), _ndc = new THREE.Vector2();
 /** The free camera (design/PLAYABLE.md: Homeworld's camera, not a turntable round her middle). */
-const CAM = { pan: 0.9, glide: 0.6, maxFar: 6000 };
+const CAM = { pan: 0.9, glide: 0.6, maxFar: 6000, fov: 50 }; // (the map's lens, so zooming between the two never jumps: design/COMMAND.md step 10)
 /** Side on (the section): a long lens, so she reads near enough as a flat plan, her length `fill` of the width. */
 const SIDE = { fov: 14, fill: 0.86 };
 /** A drum held still: the lens the dim drum behind the plan is seen through. */
@@ -47,7 +47,7 @@ export class Cutaway {
     this.levels.forEach((l, i) => (l.key ??= i < 9 ? String(i + 1) : null));
     this.level = 0; // the whole ship, uncut: a deck is cut only when you pick it
     this.before = 0; // the level the section or a drum was opened from (Esc goes back to it)
-    this.fov = 70; // main.mjs sets the camera's lens from this in the ship view: narrow side on, so she reads as a plan
+    this.fov = CAM.fov; // main.mjs sets the camera's lens from this in the ship view: narrow side on, so she reads as a plan
     this.lens = null; // 'side' (the section, side on) or 'wheel' (a drum held still), or null: the free camera
     this.swing = null; // easing the camera to a fixed view, in her frame: { p0, t0, p1, t1, t, secs }
     this.tiles = null; // the section's room tiles (`buildTiles`), made the first time it is shown
@@ -103,17 +103,25 @@ export class Cutaway {
     this.closing = false;
   }
 
-  enter() {
+  /** Opens her up. `pose` { pos, target } (world): the camera as the map had it, zoomed in on her (main.mjs
+   *  `outside`), so the view goes on from where it was; without one, from above her starboard quarter. */
+  enter(pose = null) {
     const C = this.C;
     this.on = true;
     C.obj.updateMatrixWorld(true);
     const at = C.obj.getWorldPosition(new THREE.Vector3());
     this.last = at.clone();
-    // Start above the starboard quarter, looking down at the ship.
-    const off = new THREE.Vector3(170, 210, 170).multiplyScalar(this.k).applyQuaternion(C.obj.quaternion);
-    this.camera.position.copy(at).add(off);
-    this.camera.up.set(0, 1, 0).applyQuaternion(C.obj.quaternion);
-    this.controls.target.copy(at);
+    if (pose) {
+      this.camera.position.copy(pose.pos);
+      this.camera.up.set(0, 1, 0);
+      this.controls.target.copy(pose.target);
+    } else {
+      // Start above the starboard quarter, looking down at the ship.
+      const off = new THREE.Vector3(170, 210, 170).multiplyScalar(this.k).applyQuaternion(C.obj.quaternion);
+      this.camera.position.copy(at).add(off);
+      this.camera.up.set(0, 1, 0).applyQuaternion(C.obj.quaternion);
+      this.controls.target.copy(at);
+    }
     this.controls.enabled = true;
     this.controls.update();
     for (const m of C.hull) (m.material.side = THREE.DoubleSide), (m.material.needsUpdate = true);
@@ -121,6 +129,13 @@ export class Cutaway {
     this.labelsEl.hidden = false;
     this.pin.visible = true;
     this.setLevel(this.level);
+  }
+
+  /** How far the camera is from the middle of the view (main.mjs closes her up past a distance), or null while the
+   *  section or a drum's fixed view is up, or the camera is swinging or gliding. */
+  get reach() {
+    if (!this.on || this.lens || this.swing || this.glide) return null;
+    return this.camera.position.distanceTo(this.controls.target);
   }
 
   /** The next frame that follows someone (`follow`, a function giving their world point) comes in close to them. */
@@ -208,7 +223,7 @@ export class Cutaway {
   free() {
     if (!this.lens) return;
     this.lens = null;
-    this.fov = 70;
+    this.fov = CAM.fov;
     this.swing = null;
     const c = this.controls;
     c.enabled = this.on;
@@ -216,7 +231,7 @@ export class Cutaway {
     c.mouseButtons.LEFT = THREE.MOUSE.ROTATE;
     if (this.tiles) this.tiles.visible = false;
     // Back out to a distance that suits the wider lens, on the same line.
-    const d = this.camera.position.distanceTo(c.target), want = d * Math.tan(THREE.MathUtils.degToRad(SIDE.fov) / 2) / Math.tan(THREE.MathUtils.degToRad(35));
+    const d = this.camera.position.distanceTo(c.target), want = d * Math.tan(THREE.MathUtils.degToRad(SIDE.fov) / 2) / Math.tan(THREE.MathUtils.degToRad(CAM.fov / 2));
     if (want < d) this.camera.position.sub(c.target).setLength(Math.max(want, c.minDistance * 2)).add(c.target);
   }
 

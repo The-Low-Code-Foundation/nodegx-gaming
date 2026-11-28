@@ -12,13 +12,14 @@
 // left out there: the layout's `gaps` and `ceilGaps`) and its floor runs on as a catwalk through the well, with a rail
 // each side. Round it turns the collar's inner race, in step with the collar outside (fittings.mjs): plated, lit, with
 // a row of handholds round it either side of its middle and, where each arm leaves, that pod's lift hatch, a lit sign
-// by it. From the catwalk you see the hatches come round over you, past you and under you. Space with a handhold in
-// reach (`catchable`) catches it, and you turn with the race (seats/walk.mjs `collarNow`): the passage wheels round you.
-// A and D pull you round it hand over hand, W and S along it; E at a hatch takes its lift out along the arm (it runs
-// only while the pods are out and turning: `fittings.podsOut()`); Space lets go, and you drift off across the well
-// with a little of the race's way. Coming back, the lift lets you out holding the race beside the hatch. (Richard, 28
-// November 2026: it was a hatch in the deckhead, and the spin was a fade.) The way out of a pod: E at the trunk's
-// door. seats/walk.mjs keeps `podNow` (the pod you stand in) as it keeps `drumNow`.
+// by it. From the catwalk you see the hatches come round over you, past you and under you. You wait for the one you
+// want: when it comes by in front of you, within reach and not under the catwalk (`inFront`), E jumps you up and in
+// (seats/walk.mjs `leap`: the camera goes straight to its mouth, easing into the race's turn, then its lift takes you
+// out along the arm; it runs only while the pods are out and turning: `fittings.podsOut()`). Coming back, you come
+// out of the hatch and down onto the catwalk the same way. (Richard, 28 November 2026: it was a hatch in the deckhead,
+// and the spin was a fade. Then a ride round on the race's handholds, which swung you through the catwalk and spun
+// the view; now you never turn with it.) The way out of a pod: E at the trunk's door. seats/walk.mjs keeps `podNow`
+// (the pod you stand in) as it keeps `drumNow`.
 //
 // Built only on her own page (main.mjs), after `C.exterior` is gathered; looks and colliders only, no random numbers
 // but the racks' own seeded ones.
@@ -36,10 +37,8 @@ const SYSTEM = { berths: 'quarters', mess: 'mess', medical: 'medical' };
 const TRUNK = 0.55; // the lift trunk's half width: a car for one (0.75 left no way round it in the mess, Richard, 28 November 2026)
 const _m = new THREE.Matrix4();
 const _v = new THREE.Vector3();
-/** How far from your eye a handhold on the race can be and still be caught (m): you reach out as it comes by. */
-export const CATCH = 2.15;
-/** How near a hatch's middle (m round the race) you must be for E to take its lift. */
-const AT_HATCH = 1.0;
+/** A hatch you can jump for (`inFront`): within this of where you look (radians), its mouth this near your eye (m). */
+const JUMP = { look: 0.7, reach: 3.6 }; // (a door is in front of you for 2 to 3 s of the 7.5 between doors)
 /** Turn `a` to (-π, π]. */
 const norm = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
@@ -97,19 +96,24 @@ export class Pods {
     return `Lift to the ${p.r.name.toLowerCase()}: ${F.podsIn() ? 'the pods are stowed' : F.goal.pods ? 'the pods are going out' : 'the pods are coming in'}`;
   }
 
-  // --- the wells: the collars' races, and holding on to one ---
+  // --- the wells: the collars' races, and jumping into a hatch as it comes by ---
 
-  /** The handhold on a race nearest your eye (`eye`, the deck's frame), if one is within `CATCH`: { w, a, z, d }, `a`
-   *  the race's own angle of it (so it goes round with the race), `z` along her. */
-  catchable(eye) {
+  /** The lift hatch on a race in front of you, if one is: within `JUMP.look` of where you look (`look`, a unit
+   *  direction) from your eye (`eye`), its mouth within `JUMP.reach`, and not under the catwalk (the way to it would go
+   *  through the floor). { w, h, off } (`off` the angle off your look), or null. All in the deck's frame. */
+  inFront(eye, look) {
     let best = null;
     for (const w of this.wells) {
-      if (eye.z < w.z[0] - 0.6 || eye.z > w.z[1] + 0.6) continue;
-      const rot = w.race.rotation.z;
-      for (const h of w.holds) {
-        const t = rot + h.a, r = w.R - 0.12;
-        const d = Math.hypot(eye.x - r * Math.sin(t), eye.y + r * Math.cos(t), eye.z - h.z);
-        if (d < CATCH && (!best || d < best.d)) best = { w, a: h.a, z: h.z, d };
+      if (eye.z < w.z[0] || eye.z > w.z[1]) continue;
+      for (const h of w.hatches) {
+        const t = w.race.rotation.z + h.a, r = w.R - 0.3;
+        _v.set(r * Math.sin(t), -r * Math.cos(t), w.zc);
+        if (_v.y < w.I.floorY + 0.2) continue;
+        _v.sub(eye);
+        const d = _v.length();
+        if (d > JUMP.reach) continue;
+        const off = Math.acos(Math.max(-1, Math.min(1, _v.dot(look) / d)));
+        if (off < JUMP.look && (!best || off < best.off)) best = { w, h, off };
       }
     }
     return best;
@@ -120,11 +124,6 @@ export class Pods {
     w.you.rotation.z = a;
     w.you.updateWorldMatrix(true, false);
     return w.you;
-  }
-
-  /** The hatch on well `w`'s race you are at, holding on at angle `a`, or null. */
-  hatchAt(w, a) {
-    return w.hatches.find((h) => Math.abs(norm(a - h.a)) * w.R < AT_HATCH) ?? null;
   }
 
   /** The words for E at hatch `h`. */
@@ -140,13 +139,13 @@ export class Pods {
     G.fadeThen(() => G.walk.enterPod(p, 0, TRUNK + 0.7, Math.PI)); // out of the trunk's door, facing into the room
   }
 
-  /** Up the arm from pod `p`: out of its hatch onto the race, holding on beside it (`collarNow`), turning with it. */
+  /** Up the arm from pod `p`: out of its hatch and down onto the catwalk (seats/walk.mjs `leapOut`). */
   up(p) {
     const { G } = this, w = this.wells.find((x) => x.hatches.some((h) => h.p === p)), h = w?.hatches.find((x) => x.p === p);
     G.sfx?.cue?.('clunk', { vol: 0.3 });
     G.fadeThen(() => {
       G.walker.floater?.reset?.();
-      if (w) return G.walk.holdCollar(w, h.a + 0.9 / w.R, w.zc + w.row, 0);
+      if (w) return G.walk.leapOut(w, h);
       // (No well: out into the spine passage where the collar is.)
       const lf = G.L.pods.lifts?.find((x) => x.collar === p.r.collar);
       if (lf) G.walk.goDeck(G.L.decks[0].id, lf.at[0], lf.at[1] + (lf.at[1] < 0 ? 1.2 : -1.2), lf.at[1] < 0 ? Math.PI : 0);

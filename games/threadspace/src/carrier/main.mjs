@@ -224,6 +224,7 @@ world.add(dock);
 
 let mode = 'walk';
 let modeBefore = 'walk';
+let lastOutside = 'cutaway'; // the outside view Tab goes back to: her cut open, or the map (`outside`)
 let fading = false;
 /** The game in hand: what the seats (seats/) and the drive read. Filled in as things are made. */
 const G = {
@@ -476,6 +477,20 @@ announcer.you = () => {
 const walker = new Walker(C.decks.get(L.spawn.deck));
 const input = new Input(canvas);
 const cut = new Cutaway(C, camera, canvas, document.getElementById('c-labels'));
+const CAM0 = { near: camera.near, far: camera.far }; // the game's lens (render.mjs), put back after the map's
+// A right click (no drag) with her cut open: she moves there, as on the map (design/COMMAND.md step 10). A right drag
+// pans, as before.
+{
+  let down = null;
+  canvas.addEventListener('pointerdown', (e) => (down = e.button === 2 ? { x: e.clientX, y: e.clientY } : null));
+  canvas.addEventListener('pointerup', (e) => {
+    const d = down;
+    down = null;
+    if (!d || e.button !== 2 || mode !== 'cutaway' || cut.lens || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 5) return;
+    const r = canvas.getBoundingClientRect();
+    G.space?.cutOrder(e.clientX - r.left, e.clientY - r.top, e.ctrlKey || e.metaKey || e.shiftKey);
+  });
+}
 const hud = new CarrierHud(cut);
 hud.onLevel = (i) => cut.setLevel(i);
 const drive = new Drive({ thrusters: thrusterList, body, dc, helmSight, spin: G.SPIN }); // what the drive's push feels like aboard
@@ -514,7 +529,7 @@ const fighterSeat = fighter && new FighterSeat(G);
 const gunSeat = new GunSeat(G);
 const cutSeat = new CutawaySeat(G);
 // The space map's "seat" (space-map.mjs): no camera of its own to place (the map draws itself), its keys are the map's.
-const spaceSeat = { frame() {}, key: (code) => G.space?.key(code) };
+const spaceSeat = { frame() {}, key: (code) => G.space?.key(code) }; // (its line at the top is the map's bar: `setMode` clears the HUD's)
 const seats = { walk, helm: helmSeat, ...(fighterSeat ? { fighter: fighterSeat } : {}), gun: gunSeat, cutaway: cutSeat, space: spaceSeat };
 G.cockpit = cockpit;
 Object.assign(G, {
@@ -561,14 +576,14 @@ const arms = (G.arms = new Arms(scene, () => {
 input.onAction = (code) => {
   if (fading) return;
   if (code === 'Tab') {
-    // The three views in turn (design/COMMAND.md): the person you are in, the ship view, the space map (space-map.mjs),
-    // and back to the person (possess.mjs); with nobody, the last person you were in; with nobody ever, in the
-    // command's views, there is no one to go back to yet, so Tab goes between the two views.
-    if (!overview(mode)) return setMode('cutaway');
-    if (mode === 'cutaway' && G.space) return setMode('space');
+    // One outside view (design/COMMAND.md step 10): Tab goes from the person you are in to outside, as you left it
+    // (zoomed in on her with her cut open, or the map), and back to the person (possess.mjs); with nobody, the last
+    // person you were in. With nobody ever, in the command's views, there is no one to go back to yet, so Tab goes
+    // between her cut open and the map.
+    if (!overview(mode)) return setMode(G.space && lastOutside === 'space' ? 'space' : 'cutaway');
     if (possession.cur) return possession.resume();
     if (possession.last && G.command) return possession.back();
-    if (G.command) return setMode('cutaway'), routine.note('Pick someone to take control of: click them, or choose them from the crew list (N).', 4);
+    if (G.command && G.space) return setMode(mode === 'cutaway' ? 'space' : 'cutaway'), routine.note('Pick someone to take control of: click them, or choose them from the crew list (N).', 4);
     return backTo(modeBefore);
   }
   if (code === 'Backspace') return possession.back(); // back to the last person you were in
@@ -595,22 +610,49 @@ function seesOut() {
   return mode !== 'walk' || walk.seesOut();
 }
 
-function setMode(m) {
+/** Into seat or view `m`. `pose` { pos, target } (world): going between the two outside views on the zoom
+ *  (`outside`), the camera as it was, so the view goes on from there. */
+function setMode(m, pose = null) {
   if (m === mode) return;
-  if (mode === 'cutaway') cut.exit(), G.shipView?.exit(), G.wheel?.show(null);
-  if (mode === 'space') G.space?.exit();
+  if (mode === 'cutaway') cut.exit(), G.shipView?.exit(), G.wheel?.show(null), G.space?.cutOut();
+  if (mode === 'space') {
+    G.space?.exit();
+    // The map's lens reaches 400 km (space-map.mjs `place`); the rest of the game's, as render.mjs made it.
+    camera.near = CAM0.near;
+    camera.far = CAM0.far;
+    camera.updateProjectionMatrix();
+  }
   // Out of a fighter in flight to a view: she flies on with her flight (fleet.mjs; Tab takes her back, possess.mjs).
   if (mode === 'fighter' && overview(m) && fighter?.flying) G.fleet?.swapOut();
   if (overview(m)) {
     if (!overview(mode)) modeBefore = mode;
     input.unlock();
     input.lockAllowed = false;
-    if (m === 'cutaway') cut.enter();
+    if (m === 'cutaway') cut.enter(pose);
+    lastOutside = m;
   } else input.lockAllowed = true;
   mode = m;
   hud.mode(m);
   if (m === 'cutaway') G.shipView?.enter(); // the crew on it (ship-view.mjs)
-  if (m === 'space') G.space?.enter(); // the patch of space round her (space-map.mjs)
+  if (m === 'space') G.space?.enter(pose), hud.where(''), hud.use(null); // the patch of space round her (space-map.mjs)
+}
+
+/** One outside view (design/COMMAND.md step 10, Richard, 28 November 2026: "there maybe need to be a fusion between
+ *  these two views"). The map and the ship view are one: wheel in on her on the map and, closer than `OPEN.in` of her
+ *  length, she opens (the cutaway takes over from the map's camera, at a deck); wheel out of her past `OPEN.out` and
+ *  the map takes it back. The gap between the two keeps it from flicking. Not while an order waits for its target on
+ *  the map, nor from the section or a drum held still (their cameras are fixed). */
+const OPEN = { in: 1.15, out: 1.5 };
+function outside() {
+  const S = G.space, len = L.length;
+  if (!S || fading || !len) return;
+  if (mode === 'space' && S.on && !S.arm && (S.follow === 'carrier' || !S.follow) && S.dist < OPEN.in * len && S.distGoal <= S.dist * 1.001 && S.center.distanceTo(C.obj.position) < len * 0.6) {
+    // At a deck: the one she was last opened at, else her middle one.
+    if (!cut.levels[cut.level]?.deck) cut.setLevel(cut.levelOf(`deck-${L.decks[Math.floor((L.decks.length - 1) / 2)].id}`));
+    setMode('cutaway', { pos: S.cam.position.clone(), target: S.center.clone() });
+  } else if (mode === 'cutaway' && (cut.reach ?? 0) > OPEN.out * len) {
+    setMode('space', { pos: camera.position.clone(), target: cut.controls.target.clone() });
+  }
 }
 
 /** Back to seat `m` from a view: a fighter that flew on without you (fleet.mjs `swapOut`) is taken back first. */
@@ -653,7 +695,10 @@ function frame() {
   // On the space map, paused or slowed while you plan (space-map.mjs `steps`), and drawn whether time runs or not.
   const real = Math.min(0.1, (now - last) / 1000), steps = G.space ? G.space.steps(real) : contacts.steps(real);
   for (let i = 0; i < steps.length; i++) tick(steps[i], i === steps.length - 1, real);
+  if (mode === 'cutaway' && !steps.length) drawCut(real); // her cut open, time stopped: the camera and the render still go
   G.space?.draw(real);
+  if (mode === 'cutaway') G.space?.cutDraw(real, camera); // her plan, the orders in force, and the pause, while she is open
+  outside(); // wheeled in close on her, she opens; wheeled out, the map (design/COMMAND.md step 10)
   if (mode === 'space' && G.space?.on) drawSpace(real); // paused or not, the world from the map's camera
   G.missions?.draw(real); // the mission's card (missions.mjs)
   G.screen?.frame(); // what is on screen, and the drawers (screen.mjs)
@@ -936,6 +981,27 @@ function drawSpace(dt) {
   puffs.flush();
   arms.group.visible = false;
   view.draw({ mode: 'space', inside: false });
+}
+
+/** Her cut open with time stopped (the map's pause, held while she is open: design/COMMAND.md step 10). `tick` does
+ *  not run, so the ship view's camera, its crew's dots and the render are done here, as `drawSpace` does for the map.
+ *  What is drawn and hidden stays as the last step left it. */
+function drawCut(real) {
+  cutSeat.frame(real);
+  if (camera.fov !== cut.fov) (camera.fov = cut.fov), camera.updateProjectionMatrix();
+  view.light({ mode, dark: false, inside: false, look: null });
+  deep.sky.position.copy(camera.position);
+  if (beacons) beacons.frame(time, camera, renderer);
+  hostBeacons?.frame(time, camera, renderer);
+  space.frame(camera, real);
+  lightPool.update(camera.position, []);
+  aboard.lamps();
+  gas.setView(camera, renderer.domElement.height);
+  carrierGas.setView(camera, renderer.domElement.height);
+  blazes.setView(camera, renderer.domElement.height);
+  puffs.flush();
+  arms.group.visible = false;
+  view.draw({ mode, inside: false });
 }
 
 hud.mode(mode);

@@ -264,9 +264,15 @@ export function room(I, c, open, holes = []) {
     if (ceilHoles.some((o) => (across ? cz + t + 0.16 > o.z[0] && cz + t - 0.16 < o.z[1] : cx + t + 0.16 > o.x[0] && cx + t - 0.16 < o.x[1]))) continue;
     g.add(across ? at(box(w, 0.16, 0.32, S.trim), cx, y + h - 0.08, cz + t) : at(box(0.32, 0.16, d, S.trim), cx + t, y + h - 0.08, cz));
   }
-  const sides = { n: [z1, x1, x2, true], s: [z2, x1, x2, true], w: [x1, z1, z2, false], e: [x2, z1, z2, false] };
-  for (const [name, [line, a0, b0, alongX]] of Object.entries(sides)) {
-    const piece = (len, hh, along, yy, thick = 0.2, m = S.wall) => g.add(alongX ? at(box(len, hh, thick, m), along, yy, line) : at(box(thick, hh, len, m), line, yy, along));
+  // `inn`: which way is into the room from that wall's line. Each room draws only the inside half of its walls (the
+  // inner face where it always was, the outer face on the line), so two rooms built wall to wall (the frigates' are)
+  // meet back to back instead of drawing two differently tiled faces in one plane, which flickered as they fought.
+  const sides = { n: [z1, x1, x2, true, 1], s: [z2, x1, x2, true, -1], w: [x1, z1, z2, false, 1], e: [x2, z1, z2, false, -1] };
+  for (const [name, [line, a0, b0, alongX, inn]] of Object.entries(sides)) {
+    const piece = (len, hh, along, yy, thick = 0.2, m = S.wall) => {
+      const t = thick / 2, l = line + (inn * t) / 2;
+      g.add(alongX ? at(box(len, hh, t, m), along, yy, l) : at(box(t, hh, len, m), l, yy, along));
+    };
     const solid = (a, b, from = 0, to = h, collide = true) => {
       if (b - a < 0.05 || to - from < 0.02) return;
       const len = b - a, mid = (a + b) / 2;

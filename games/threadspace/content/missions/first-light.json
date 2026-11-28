@@ -2,7 +2,7 @@
   "id": "first-light",
   "name": "First light",
   "place": "Off Tarn Yard",
-  "brief": "She is clear of the yard's moorings with a new crew and an empty magazine of experience. Before the long burn out, learn how she is run: three views over one ship. The ship view opens her up deck by deck with every one of her people in it; the space map is the patch of space round her and every ship she has launched; and you can take control of any of her crew and do what they are doing. Tab goes round the three. The yard has left a cargo pod adrift, and the survey office wants a look at an ice rock off the bow before she goes.",
+  "brief": "She is clear of the yard's moorings with a new crew and an empty magazine of experience. Before the long burn out, learn how she is run: three views over one ship. The ship view opens her up deck by deck with every one of her people in it; the space map is the patch of space round her and every ship she has launched; and you can take control of any of her crew and do what they are doing. Zoom out of the ship view far enough and it becomes the space map; zoom in close on her and she opens again. Tab takes you into the person you were last in and back out. The yard has left a cargo pod adrift, and the survey office wants a look at an ice rock off the bow before she goes.",
   "dock": true,
   "things": [
     { "id": "yard", "kind": "station", "name": "Tarn Yard", "at": [-900, -80, -1300], "dock": true },
@@ -13,7 +13,7 @@
   "objectives": [
     { "id": "into", "kind": "possess", "text": "Take control of one of her crew: in the ship view, click someone (or pick them from the crew list), then Take control." },
     { "id": "crew", "kind": "view", "view": "crew", "after": ["into"], "text": "Tab back to the ship view and open the crew panel (C): what her people need, and where she is short." },
-    { "id": "map", "kind": "view", "view": "space", "after": ["crew"], "text": "Tab on to the space map: the patch of space round her. Space pauses time while you plan, and runs it again." },
+    { "id": "map", "kind": "view", "view": "space", "after": ["crew"], "text": "Zoom out with the wheel, past her hull, to the space map: the patch of space round her. Space pauses time while you plan, and runs it again." },
     { "id": "survey", "kind": "scan", "thing": "ice", "reach": 2000, "secs": 20, "after": ["map"], "reward": 150, "text": "Survey the ice rock: pick Red flight (2) and right-click the rock. Twenty seconds within 2 km of it." },
     { "id": "pod", "kind": "salvage", "things": ["pod"], "after": ["map"], "text": "Salvage the cargo pod: right-click it with a flight picked, hold alongside, and bring it home (R recovers)." }
   ],

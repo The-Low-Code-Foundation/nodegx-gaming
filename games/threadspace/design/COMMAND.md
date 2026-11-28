@@ -694,7 +694,7 @@ carrier's departments).
 - *One prize at a time* (`voyage.prize` is one record) and one deck: a multi-deck prize would want sight across ladders.
 - *Your own arms are not posed on the rifle*; no grenades, breaching charges, or doors to seal.
 
-### 10. One outside view (proposal, 28 November 2026: waiting on Richard's choice)
+### 10. One outside view (28 November 2026: Richard chose this over linking the two; phases 1 to 3 and a first cut of 4 built, see "Built" at the end of this step)
 
 From the play-test: "when you're looking at a cutaway of the carrier, you could conceivably tell it to move in space,
 and vice versa when you're playing in 3D space and moving a frigate, why can't you focus on the frigate and do the
@@ -734,6 +734,32 @@ the camera each time, and each view lacks half the verbs.
 key on the map open the ship view centred on the picked ship. A small helm card on the ship view gives Move, Hold and
 Come about, and those open the map with the order armed. Much less work than phases 1 to 3, but it keeps the jump
 between the two views that the play-test pointed at.
+
+**Built (28 November 2026).** The two cameras are handed over on the zoom, not merged into one class: what was a jump
+between two views is now a zoom.
+
+- *Zoom in on her and she opens.* On the map, with the view on her (following her, or nothing) and no order waiting,
+  wheel in closer than 1.15 of her length (430 m for the carrier, 86 m for the Heron) and the ship view takes over from
+  the map's camera where it is, cut at a deck: the one she was last opened at, else her middle one (the carrier's
+  Spine deck). Wheel out of her past 1.5 of her length and the map takes the camera back, easing onto her. The gap
+  keeps it from flicking. The section and a drum held still have fixed cameras and never close her
+  (main.mjs `outside`, `OPEN`; cutaway.mjs `enter(pose)`, `reach`; space-map.mjs `enter(pose)`).
+- *One lens*: the ship view's free camera is now 50°, the map's, so neither jumps.
+- *Orders and time while she is open.* A right click (no drag) on space gives her a move order, as on the map (Ctrl:
+  after the rest); a right drag still pans. Her plan and the order's ring are drawn over the cut, and the orders in
+  force stay top right (`cutDraw`, `cutOrder`). The map's pace holds: Space pauses, the band shows, and the ship view
+  goes on drawing while time is stopped (main.mjs `drawCut`, as `drawSpace`). Its line at the top gives the pace.
+- *Tab* goes from the person you are in to outside, as you left it (her cut open, or the map), and back. With nobody
+  taken yet it goes between the two.
+- *A frigate*: wheel in close on one (under 1.15 of her length, following her) and her card opens on her crew, with a
+  note that her decks are on her own page, each with "Take control" (`closeFrigate`). The carrier does not open while
+  the view is on another ship, even one moored beside her.
+- Fixed on the way: the map's lens (its near plane, up to 6 m at 12 km out) stayed on the camera when you went back to
+  a person, so near things could be clipped. It is put back on leaving the map.
+
+Not done: a frigate's own decks seen from outside (they would have to be built into this page); the map's card for
+the carrier while she is open (her orders are the right click and the orders list); the cut deck follows the person
+you are in only when you follow them (F), not on opening.
 
 ## Fixed on 26 November 2026
 

@@ -106,7 +106,7 @@ export class Screen {
     if (!this.ack.hidden && now >= this.ackUntil) this.ack.hidden = true;
     // The map's pause, as a band across the top: nobody can miss that time has stopped.
     const S = this.G.space;
-    this.band.hidden = !(v === 'space' && S?.on && S.pace <= 0);
+    this.band.hidden = !(OVERVIEW.has(v) && S?.outside() && S.pace <= 0); // (zoomed in on her, cut open, too: one outside view)
     // The cutaway's level picked, for the compact level chip (carrier.css shows only that one until hovered).
     const cut = this.G.cut;
     if (v === 'cutaway' && cut && cut.level !== this.level) {
