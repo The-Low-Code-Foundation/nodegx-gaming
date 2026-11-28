@@ -505,6 +505,71 @@ abreast spread arrived strung out over minutes).
   gains on it slowly (her Mover plans for a target at a steady speed). A formation does not keep station on the move
   of a ship it escorts; Homeworld's formation tactics (aggressive, passive) are not here.
 
+## Seeing the others (28 November 2026, after the play-test)
+
+The play-test found that in a fighter you could not tell your own ships from the enemy's, or find either. Decision D1
+(Richard, 28 November 2026): marks on the HUD for everything round you, and four keys to pick a target. Built on
+branch `threadspace/targeting`, in the HUD and helm files only; nothing in it moves a ship or draws a random number.
+
+- **One contact layer** (`src/carrier/targeting.mjs`, `Targeting`, `G.targeting`, `__carrier.G.targeting`), fed from
+  the generic lists only: `fleet.foes()` for the enemy (any kind the fleet lists shows up, Kiln or otherwise), the
+  fleet's groups for ours, the bandits and raider only on a page with no fleet, the drill's sled, this page's own ship
+  and its host, and the mission's things that want something done (take, scan, ship: `Missions.markOf`). It reads only:
+  `fleet.foes()`'s velocity cache is swapped for a pure read while it is asked.
+- **The marks** (`draw`): ours green corner brackets with callsign and range, foes red diamonds, objectives gold
+  diamonds with a dot. Past 10 km they shrink (to 55%) and fade (to 30%); labels that would overlap step down out of
+  each other's way. The nearest six off screen get an arrow on the HUD's edge with the name and range.
+- **The target** gets a box (an arrow at the edge when it is off screen) and its name, range, closing or opening
+  speed, and hull once scanned (2 s inside 10 km: bars and a percent; an unclassified raider "HULL unknown"; the drill's
+  sled "HITS n"); ours and objectives are always known. In the fighter, the lead pip for the cannon (`intercept`, from
+  the layout's shell speed). A target lost or destroyed is dropped with "X: lost".
+- **The keys** (one set for the fighter, the frigate's and cutter's helm, the carrier's helm and a manned turret):
+  T the next foe, nearest first (Shift T back); Y the next of ours, your own flight first (Red 2, Red 3), then the rest
+  by range; B the one nearest the nose; U whoever last hit you; Esc clears. Anything that hits you (a round, flak, a
+  missile on the fighter; a hit on the ship at the helm or a gun) blinks for 2 s and becomes U's answer.
+- **The NAV screen** (cockpit, centre) is a radar plot: everything within 20 km, squares for ours, diamonds for the
+  rest, ticks at the ring's edge beyond its range, the target ringed and named under it; its range opens to take the
+  target in.
+- **At a helm** the layer is drawn under the plant panel (the helm's own raider bracket steps aside when the raider is
+  the target). V now cycles bridge → outside → outside on the target → bridge (it was V and a T toggle). **In a turret**
+  the sight already marks the raider, its bandits and torpedoes, so the layer adds the rest (ours, objectives, other
+  foes) and the target's box.
+
+**The keys checked in every seat**, and the clashes found:
+- **R was asked for the nose but is held "rise"** (slide up) in the fighter, at every helm and in EVA. Nose is **B**
+  instead (free in every targeting seat; B is the walk's watch bill and the map's focus back, neither a targeting
+  seat).
+- **Y is general quarters** (contacts.mjs). In a targeting seat Y is "ours", except while the CIC's contact card
+  offers general quarters (a raid tracked, not yet at stations), when Y still calls it. Off those seats Y is as before.
+- **T was the fighter's debug refill** (with `?debug`): moved to **K**. At the helm T was the outside view's "keep the
+  contact in view", now folded into V's cycle.
+- **Shift is the fighter's hard burn**: Shift T is only read at the moment T goes down, so it does not fight it.
+- **U was free** (added to `ACTIONS` in `input.mjs`). **Esc** is read by its own keydown listener, since the browser
+  takes the first Esc to release the pointer lock; whether a second one is needed in the fighter under lock was not
+  checked by hand.
+- **A bug found on the way**: the fighter's old "X: next contact" never fired, since `KeyX` is a held key (all stop and
+  brake) and not in `ACTIONS`. T replaces it.
+
+**Files**: `targeting.mjs` (new), `cockpit.mjs` (the layer and the radar on its screens; the old `foe` and `marks`
+drawing gone), `seats/fighter.mjs`, `helmsight.mjs`, `seats/helm.mjs`, `main.mjs` (made, stepped and routed),
+`input.mjs` (U), `hud.mjs` (the keys help).
+
+**Checked** in the browser pane (muted), by script: the carrier's page in Red 1 with Red and Blue out and a raid on
+(T, Shift T, Y, B, U, Esc; a hit on the ship and one on the fighter each put on the right bandit, which blinked and U
+took), screenshots of the cockpit (the box, edge arrows, the radar), the carrier's helm (chase on the target, ours and
+an objective), a turret, the Heron's page moored (the raider and the carrier), the cutter's helm. `node tools/check.mjs`
+and `node tools/check.mjs cutter` print "No problems."
+The scripted checks (`runAll`, browser pane hidden, about 25 minutes): approach, raid, hull, helm, landing, repair,
+collide, bandits, missiles, walk, float, service, cutter, berth, recover, bump, eva and board match CLAUDE.md; pilot
+threw the known `ready()` race in `runAll` and gave 2ad28144 run by hand on its page; brace fails on its parked
+straps as before. career gave 0e859ace (CLAUDE.md 74ca183d): the base commit run alone gives 74ca183d, and the two
+outputs differ only in "3 sleep: … clock 63001" against 63000, every later step and the end state the same. The bunk
+wakes you on wall-clock timers (main.mjs `onTurnIn`: 500 ms, then 2400 ms) that the script waits 3600 ms for, and a
+hidden pane throttles them, so the wake landed one tick later; nothing of targeting runs on that walk.
+
+**Not done**: attacker attribution is a guess (the foe nearest the line the hit came along, else the nearest within
+8 km; for the ship, the nearest within 15 km). Nothing is targeted on the space map or in EVA. Not played by hand.
+
 ## Next (handoff, 28 November 2026, evening, the commit after `e125943`)
 
 **Where it stands.** `threadspace/playable`, local only, not pushed; `main` waits until Richard has played it. This

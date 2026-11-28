@@ -2,7 +2,8 @@
 //
 // The screens are canvases drawn onto the model's screen quads (fighter-model.mjs), a few times a second:
 //   left    THR   her jets seen from above, each nozzle lit while its valve is open, the drive, the hold, the tanks;
-//   centre  NAV   a plot round her, nose up: the carrier's outline, the approach lane and where she is drifting;
+//   centre  NAV   a plot round her, nose up: the carrier's outline, the approach lane, where she is drifting and,
+//                 out to 20 km, everything about her (targeting.mjs `radar`), the target ringed;
 //   right   APP   the approach: where she is against the lane's line, her closing speed against the speed it wants;
 //                 once she is hit, DMG instead (out of the lane, or for a few seconds after each hit): her parts from
 //                 above coloured by health, and what is wrong (fighter-damage.mjs `rows()`).
@@ -14,6 +15,9 @@
 // the aim (a diamond: where the attitude hold is taking the nose), where you are going (prograde, a circle), the
 // opposite way (retrograde, a crossed circle: point the nose there and burn to stop), and where to fly (the lane, then
 // the bay). A dry tank is said plainly in the middle of the view. From the chase view only the markers and the calls.
+// Over it all, the contact layer (targeting.mjs): ours, the foes and the mission's objectives marked, arrows on the edge
+// for the nearest six off the view, and the target boxed (T Y B U, Esc) with the lead pip for her guns. NAV plots them
+// too, out to 20 km.
 
 import * as THREE from 'three';
 import { clamp } from '../util.mjs';
@@ -363,73 +367,15 @@ export class Cockpit {
       const r = project(d.negate());
       if (!r.behind) retro(g, r.x, r.y, AMBER);
     }
-    // The contact (a raider, or a target sled): its bracket, range and state, and the pip to put her nose on so her
-    // rounds meet it. Off the view, a red arrow at the edge.
-    if (s.foe) {
-      const e = s.foe;
-      const p = project(e.point.clone().sub(cam.position).normalize());
-      const m = 30;
-      g.strokeStyle = g.fillStyle = RED;
-      g.shadowColor = 'rgba(255, 90, 70, 0.6)';
-      g.font = font(12);
-      const rng = e.range < 1000 ? `${Math.round(e.range)} m` : `${(e.range / 1000).toFixed(2)} km`;
-      if (p.behind || p.x < m || p.x > W - m || p.y < m || p.y > H - m) {
-        let dx = p.x - W / 2, dy = p.y - H / 2;
-        if (p.behind) (dx = -dx), (dy = -dy);
-        if (Math.abs(dx) < 1 && Math.abs(dy) < 1) dy = 1;
-        const k = Math.min((W / 2 - m) / Math.max(Math.abs(dx), 1e-6), (H / 2 - m) / Math.max(Math.abs(dy), 1e-6));
-        const ex = W / 2 + dx * k, ey = H / 2 + dy * k, a = Math.atan2(dy, dx);
-        g.save();
-        g.translate(ex, ey);
-        g.rotate(a);
-        g.beginPath();
-        g.moveTo(12, 0);
-        g.lineTo(-6, -8);
-        g.lineTo(-6, 8);
-        g.closePath();
-        g.fill();
-        g.restore();
-        g.textAlign = ex > W / 2 ? 'right' : 'left';
-        g.fillText(`${e.label} ${rng}`, ex + (ex > W / 2 ? -18 : 18), ey + (ey > H / 2 ? -16 : 16));
-      } else {
-        const b = 16;
-        g.beginPath();
-        for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) g.moveTo(p.x + sx * b, p.y + sy * (b - 6)), g.lineTo(p.x + sx * b, p.y + sy * b), g.lineTo(p.x + sx * (b - 6), p.y + sy * b);
-        g.stroke();
-        g.textAlign = 'left';
-        g.fillText(`${e.label} ${rng}`, p.x + b + 6, p.y - 8);
-        g.fillText(e.hits != null ? `HITS ${e.hits}` : e.shield > 0.01 ? `SHD ${Math.round(e.shield * 100)}%` : `HULL ${Math.round(e.hull * 100)}%`, p.x + b + 6, p.y + 8);
-        g.fillText(`${e.closing >= 0 ? 'closing' : 'opening'} ${Math.abs(e.closing).toFixed(0)} m/s`, p.x + b + 6, p.y + 24);
-        if (e.count > 1) g.fillText(`X: next of ${e.count}`, p.x + b + 6, p.y + 40);
-      }
-      if (e.lead) {
-        const lp = project(e.lead.clone().sub(cam.position).normalize());
-        if (!lp.behind) {
-          g.strokeStyle = AMBER;
-          g.shadowColor = 'rgba(255, 190, 70, 0.6)';
-          g.beginPath();
-          g.arc(lp.x, lp.y, 9, 0, Math.PI * 2);
-          g.moveTo(lp.x - 3, lp.y), g.lineTo(lp.x + 3, lp.y), g.moveTo(lp.x, lp.y - 3), g.lineTo(lp.x, lp.y + 3);
-          g.stroke();
-        }
-      }
-      g.textAlign = 'left';
+    // Everything about her (targeting.mjs): ours in green brackets, foes as red diamonds, the mission's objectives gold,
+    // arrows on the edge for the nearest off the view, and the target boxed with its lead pip for her guns.
+    if (s.tg) {
+      const F = s.C.L.weapons?.fighter;
+      s.tg.draw(g, W, H, cam, { seat: 'fighter', lead: F ? { shell: F.shell, range: F.range } : null, glow: true, palette: { ours: GREEN, foe: RED }, margin: 30, lineY: H - 22 });
       g.shadowColor = 'rgba(80, 255, 150, 0.6)';
-      g.strokeStyle = g.fillStyle = GREEN;
-    }
-    // The other contacts: a small red bracket each, its name beside it.
-    if (s.marks?.length) {
-      g.strokeStyle = g.fillStyle = RED;
-      g.shadowColor = 'rgba(255, 90, 70, 0.6)';
-      g.font = font(10);
-      g.textAlign = 'left';
-      for (const k of s.marks) {
-        const p = project(k.point.clone().sub(cam.position).normalize());
-        if (p.behind || p.x < 0 || p.x > W || p.y < 0 || p.y > H) continue;
-        g.strokeRect(p.x - 6, p.y - 6, 12, 12);
-        g.fillText(k.label, p.x + 10, p.y + 4);
-      }
-      g.shadowColor = 'rgba(80, 255, 150, 0.6)';
+      g.shadowBlur = 4;
+      g.lineWidth = 1.6;
+      g.textBaseline = 'middle';
       g.strokeStyle = g.fillStyle = GREEN;
     }
     // A rescue craft on her way (rescue.mjs): a cyan ring with her name, range and what she is doing; an arrow at the
@@ -536,7 +482,7 @@ export class Cockpit {
       g.strokeStyle = g.fillStyle = GREEN;
     }
     // Her cannon's drum, while there is something to shoot at or it is not full.
-    if (f.flying && s.rounds != null && (s.foe || s.rounds < s.roundsMax)) {
+    if (f.flying && s.rounds != null && (s.armed || s.rounds < s.roundsMax)) {
       g.font = font(13);
       g.textAlign = 'left';
       g.fillStyle = s.rounds > 0 ? GREEN : RED;
@@ -609,7 +555,7 @@ export class Cockpit {
         dry.forEach((t, i) => g.fillText(t, W / 2, H * 0.3 + i * 18));
         g.font = font(11);
         g.fillStyle = GREEN;
-        g.fillText('LAND TO REFUEL' + (f.debug ? ' (T: DEBUG REFILL)' : ''), W / 2, H * 0.3 + dry.length * 18);
+        g.fillText('LAND TO REFUEL' + (f.debug ? ' (K: DEBUG REFILL)' : ''), W / 2, H * 0.3 + dry.length * 18);
       }
     }
     // The call, under the nose.
@@ -694,7 +640,9 @@ export class Cockpit {
     const C = s.C;
     const dist = toMe(C.frame.getWorldPosition(new THREE.Vector3())).length();
     const ranges = [250, 500, 1000, 2000, 5000, 10000, 20000];
-    const rng = ranges.find((r) => r > dist * 1.15 + 120) ?? ranges[ranges.length - 1];
+    // Far enough for the carrier, and for the target once there is one (targeting.mjs).
+    const tgt = s.tg?.find(s.tg.target), want = Math.max(dist * 1.15 + 120, tgt ? tgt.range * 1.1 : 0);
+    const rng = ranges.find((r) => r > want) ?? ranges[ranges.length - 1];
     const sc = 110 / rng, ox = 128, oy = 140;
     const pt = (p) => {
       const q = toMe(p);
@@ -738,6 +686,9 @@ export class Cockpit {
     x.moveTo(ox, oy);
     x.lineTo(...end);
     x.stroke();
+    // Everything within 20 km (targeting.mjs): ours squares, foes diamonds, the objectives gold, the target ringed; past
+    // this plot's ring, a tick on its edge.
+    s.tg?.radar(x, pt, ox, oy, 110, rng);
     // Her, nose up.
     x.fillStyle = GREEN;
     x.beginPath();

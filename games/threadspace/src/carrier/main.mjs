@@ -14,7 +14,7 @@
 //   each system runs by what her layout has (no drums, no hangar, no fighters, no career: see "what she has", below)
 //   ?host=<id>   a second ship built beside her, 400 m off the port beam, seen from outside only (no systems)
 //   ?at=bridge|helm|hangar|engineering|mess|fighter|gun|gun-ventral   start there   ?view=cutaway   start in the cutaway
-//   ?debug=1   T in a fighter refills her tanks anywhere (normally they are topped up on the pad after a landing)
+//   ?debug=1   K in a fighter refills her tanks anywhere (normally they are topped up on the pad after a landing)
 //   ?seed=N&hold=1   repeatable runs for tools/carrier-check.mjs (no frames until a script steps them)
 //   __carrier in the console: the ship, the helm, the walker, the fighter, go(roomId), info() (draw calls, triangles,
 //   frame time)
@@ -47,6 +47,7 @@ import { Integrity } from './integrity.mjs';
 import { Weapons } from './weapons.mjs';
 import { Plant } from './plant.mjs';
 import { HelmSight } from './helmsight.mjs';
+import { Targeting } from './targeting.mjs';
 import { Sfx } from '../sfx.mjs';
 import { Feel } from './gunfeel.mjs';
 import { Gas } from './gas.mjs';
@@ -518,6 +519,9 @@ walker.floater = new Floater(G); // weightless: the handholds, pushing off, drif
 // The CIC's picture of a raid seen coming, general quarters (Y) and time compression (, .): contacts.mjs.
 const contacts = (G.contacts = new Contacts(G, { guns, ship, dc, el: document.getElementById('c-contact') }));
 helmSight.contacts = contacts;
+// Seeing the others from the seat (targeting.mjs, design/PLAYABLE.md "Seeing the others"): the marks on the HUDs, the
+// target (T Y B U, Esc) and whoever last hit you. It reads the fleet's lists and changes nothing.
+const targeting = (G.targeting = helmSight.targeting = new Targeting(G));
 const deep = (G.deep = new Deep(G, {
   home: () => host?.obj ?? C.obj, world, view, ambience, announcer, sfx,
   crew: () => (orders?.crew ?? []).map((c) => ({ id: c.id, who: c.who }))
@@ -591,7 +595,10 @@ input.onAction = (code) => {
   }
   if (code === 'Backspace') return possession.back(); // back to the last person you were in
   if (mode === 'space' && G.space.key(code)) return; // the map's keys (space-map.mjs)
-  if (code === 'Period' || code === 'Comma' || code === 'KeyY') return contacts.key(code); // time compression, general quarters
+  // Y: general quarters while the CIC's contact card offers it (a raid tracked, the ship not at stations), and in a seat
+  // that targets the next of ours otherwise (targeting.mjs).
+  const gqOffered = !!contacts.track && !ship.stations;
+  if (code === 'Period' || code === 'Comma' || (code === 'KeyY' && (gqOffered || !targeting.seat(mode)))) return contacts.key(code); // time compression, general quarters
   if (mode === 'space') return;
   if (mode === 'cutaway') return cutSeat.key(code);
   if (G.boarding?.key(code)) return; // a prize taken: 1 claim, 2 scuttle (boarding.mjs)
@@ -605,6 +612,7 @@ input.onAction = (code) => {
   if (career.blocks(code, mode)) return; // a key the career keeps from you yet (L: launch and recovery by your own hand)
   // Nobody flies her home with someone outside on the lanyard (eva.mjs).
   if (mode === 'helm' && code === 'KeyL' && (G.eva?.w || G.eva?.cycling)) return routine.note('Not with someone outside on the lanyard: bring them in first (crew orders, 9).', 4);
+  if (targeting.key(code, mode)) return; // T Y B U: the target (targeting.mjs)
   seats[mode].key(code);
 };
 
@@ -868,6 +876,7 @@ function tick(dt, draw = true, real = dt) {
   aboard.frame(dt, { inside: mode !== 'fighter' && mode !== 'cutaway' }); // the hull ticking, the lamps dipping as she lights
   C.push = push; // the gimballed couches swing round for a burn (floating.mjs `gimbal`)
   walk.feel(push, dt);
+  targeting.frame(dt); // what is about you, and your target, before the seat's HUD draws them (targeting.mjs)
   seats[mode].frame(dt, drive, f); // (`f`: the helm's outside view orbits on the right button)
   walker.floater.tick(dt, mode); // an injury healing, and the brace countdown (weightless.mjs)
   // A hit shakes you, the harder the nearer it struck (aboard only: from outside you see it instead).
@@ -1255,6 +1264,7 @@ if (HOST_ID) {
   }
   world.add(H.obj);
   window.__carrier.host = H;
+  G.host = { obj: H.obj, name: HL.name ?? 'Carrier' }; // ours, on the HUDs (targeting.mjs)
   hostBeacons = window.__carrier.hostBeacons = new Beacons(H, { sun: view.sun }); // her lamps and her glint, seen from out here
   // ?berth=<id>: she starts carried in that berth of the host's hangar (berth.mjs), the hangar drawn round her and the
   // host's bay doors worked from here. `?berth=1` takes the first berth; a host with a hangar but no `berths` in her

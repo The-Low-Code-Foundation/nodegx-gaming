@@ -16,6 +16,9 @@
 //   put the nose on the crossed circle and burn.
 // - The plant: the heat in the sinks, the radiators, the reaction mass left (as Δv), and torpedoes in flight.
 //
+// - The contact layer (targeting.mjs): every ship about her marked, the target boxed (T Y B U, Esc). In a manned
+//   turret this canvas carries only that layer, over the turret's own sight.
+//
 // It draws on its own canvas (`#c-hhud`) and changes nothing; `toggleNav()` and `say()` are its only verbs.
 
 import * as THREE from 'three';
@@ -87,7 +90,10 @@ export class HelmSight {
     this.navFrame(dt);
     const cv = this.canvas, g = this.g;
     if (!cv || !g) return;
-    if (mode !== 'helm') {
+    // In a turret, seated: only the contact layer (the turret's own sight is weapons/turrets.mjs's, on #c-ghud, under
+    // this canvas; it marks the raider and its bandits itself, so they are left to it unless targeted).
+    const gun = mode === 'gun' && !!this.guns.seated && !!this.targeting;
+    if (mode !== 'helm' && !gun) {
       if (cv.dataset.on) (g.clearRect(0, 0, cv.width, cv.height), delete cv.dataset.on);
       return;
     }
@@ -97,6 +103,11 @@ export class HelmSight {
     if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) (cv.width = Math.round(w * dpr)), (cv.height = Math.round(h * dpr));
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.clearRect(0, 0, w, h);
+    if (gun) {
+      const R = this.guns.raider;
+      this.targeting.draw(g, w, h, camera, { seat: 'gun', skip: (c) => c.ref === R || c.kind === 'bandit', palette: { ours: GREEN, foe: RED, goal: '#ffd36a' }, margin: 40, lineY: h - 96 });
+      return;
+    }
     g.lineWidth = 1.5;
     g.font = '12px ui-monospace, Menlo, monospace';
     g.textAlign = 'left';
@@ -138,9 +149,12 @@ export class HelmSight {
         for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) g.moveTo(p.x + sx * b, p.y + sy * (b - 6)), g.lineTo(p.x + sx * b, p.y + sy * b), g.lineTo(p.x + sx * (b - 6), p.y + sy * b);
         g.stroke();
         g.fillStyle = RED;
-        const label = `${R.label} ${km(R.range)}${R.hull != null && R.label !== 'UNK DRIVE' ? ` · hull ${Math.round(R.hull * 100)}%` : ''}`; // nothing known of an unclassified contact's hull
-        const lw = g.measureText(label).width;
-        g.fillText(label, Math.max(8, Math.min(w - lw - 8, p.x + b + 6)), Math.max(16, Math.min(h - 8, p.y - 4)));
+        // (Your target already has its name and numbers beside its box: targeting.mjs.)
+        if (this.targeting?.target !== this.guns.raider) {
+          const label = `${R.label} ${km(R.range)}${R.hull != null && R.label !== 'UNK DRIVE' ? ` · hull ${Math.round(R.hull * 100)}%` : ''}`; // nothing known of an unclassified contact's hull
+          const lw = g.measureText(label).width;
+          g.fillText(label, Math.max(8, Math.min(w - lw - 8, p.x + b + 6)), Math.max(16, Math.min(h - 8, p.y - 4)));
+        }
       }
       const l = R.lead && project(R.lead);
       if (l) {
@@ -283,6 +297,11 @@ export class HelmSight {
       g.font = '12px ui-monospace, Menlo, monospace';
       g.textAlign = 'left';
     }
+    // Everything about her (targeting.mjs): ours, foes, the objectives, the target boxed. The raider is bracketed above
+    // (with its gun solution), so it gets no second mark unless it is the target.
+    this.targeting?.draw(g, w, h, camera, { seat: 'helm', skip: (c) => c.ref === this.guns.raider && !!R.target, palette: { ours: GREEN, foe: RED, goal: '#ffd36a' }, margin: 40, lineY: h - 96 });
+    g.lineWidth = 1.5;
+    g.textBaseline = 'alphabetic';
     // The plant, and the panel.
     const P = this.plant;
     if (P) {
