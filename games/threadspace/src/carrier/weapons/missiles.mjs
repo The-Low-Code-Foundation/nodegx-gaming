@@ -118,7 +118,7 @@ export const missileParts = {
     if (this.myFlares == null || !fi.flying) this.myFlares = this.W.flares.fighter.count;
     this.lock = null;
     this.seeing = 0;
-    if (fi.flying && !this.crippled && this.rails > 0) {
+    if (fi.flying && !this.crippled && this.rails > 0 && !fi.skua) { // the Skua carries Mattocks, not heat-seekers
       const w = fi.obj, p = w.getWorldPosition(_a), nose = _b.copy(FWD).transformDirection(w.matrixWorld);
       // Slaved to the selected contact when it is near the nose; along the nose otherwise.
       const sel = this.selected?.();

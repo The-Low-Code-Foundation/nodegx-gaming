@@ -16,6 +16,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { foldWings } from '../ships.mjs';
 
 let proto = null;
+let skuaProto = null; // the Skua (tools/blender/skua_build.py → assets/carrier/skua.glb), when a pad holds one
 const CANOPY = new THREE.MeshStandardMaterial({ name: 'CanopyGlass', color: '#9fb8d0', metalness: 0, roughness: 0.05, transparent: true, opacity: 0.07, depthWrite: false, side: THREE.DoubleSide, envMapIntensity: 0.2 });
 const COMBINER = new THREE.MeshBasicMaterial({ name: 'HudGlass', color: '#7fffb0', transparent: true, opacity: 0.012, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending });
 
@@ -35,14 +36,29 @@ function openBottom(g) {
   g.setIndex(keep);
 }
 
-/** Loads the model once. False if it is not there (the hangar keeps the fighters built in code). */
-export async function loadFighterModel(url = 'assets/carrier/fighter.glb') {
+/** Loads the model once. False if it is not there (the hangar keeps the fighters built in code). The Skua's model
+ *  loads with it when `skua` (a pad holds one); without it her pads keep a code-built fighter. */
+export async function loadFighterModel(url = 'assets/carrier/fighter.glb', { skua = false } = {}) {
   try {
     proto = (await new GLTFLoader().loadAsync(url)).scene;
   } catch {
     return false;
   }
-  proto.traverse((o) => {
+  prepare(proto);
+  if (skua && !skuaProto) {
+    try {
+      skuaProto = (await new GLTFLoader().loadAsync('assets/carrier/skua.glb')).scene;
+      prepare(skuaProto);
+    } catch {
+      skuaProto = null;
+    }
+  }
+  return true;
+}
+
+/** The materials as the game wants them (both models share the cockpit's names). */
+function prepare(root) {
+  root.traverse((o) => {
     if (!o.isMesh) return;
     const m = o.material;
     // Metal with nothing to reflect renders near black (no environment map): keep it mostly paint, as the hull does.
@@ -63,16 +79,21 @@ export async function loadFighterModel(url = 'assets/carrier/fighter.glb') {
     // The cockpit's labels are read at a slant (the side consoles): keep them sharp.
     for (const t of [m.map, m.emissiveMap]) if (t) t.anisotropy = 8;
   });
-  return true;
 }
+
+/** Whether the Skua's model is loaded. */
+export const hasSkuaModel = () => !!skuaProto;
 
 /** Whether the model is loaded (a frigate's fighter, rider.mjs, loads it on a page with no hangar). */
 export const hasFighterModel = () => !!proto;
 
-/** A copy of the model, `n` its side number. */
-export function makeFighter(n) {
-  const g = proto.clone(true);
-  g.name = `fighter-${n}`;
+/** A copy of the model, `n` its side number. With `skua`, the Skua: the same nodes as the fighter's (her cockpit is the
+ *  fighter's, moved forward), and her own: `turret` (the ball: train about y), `turretGuns` (elevate about x),
+ *  `tmuzzles` and `geye` in the guns' frame, `mattocks` (the four on their rails, hidden as each is fired). */
+export function makeFighter(n, { skua = false } = {}) {
+  const g = (skua ? skuaProto : proto).clone(true);
+  g.name = `${skua ? 'skua' : 'fighter'}-${n}`;
+  g.userData.craft = skua ? 'skua' : 'fighter';
   const get = (name) => g.getObjectByName(name);
   const u = g.userData;
   u.halos = [];
@@ -86,7 +107,15 @@ export function makeFighter(n) {
   u.strobe = get('strobe');
   u.strobe.visible = false;
   u.eye = get('eye').position.clone();
-  u.muzzles = ['muzzle_l', 'muzzle_r'].map((k) => get(k)?.position.clone() ?? new THREE.Vector3(0, -0.8, -5.6));
+  // The Skua has no forward guns: her muzzles are none.
+  u.muzzles = skua ? [] : ['muzzle_l', 'muzzle_r'].map((k) => get(k)?.position.clone() ?? new THREE.Vector3(0, -0.8, -5.6));
+  if (skua) {
+    u.turret = get('turret');
+    u.turretGuns = get('turret_guns');
+    u.tmuzzles = ['tmuzzle_l', 'tmuzzle_r'].map((k) => get(k).position.clone());
+    u.geye = get('geye').position.clone();
+    u.mattocks = [0, 1, 2, 3].map((k) => get(`mattock_${k}`));
+  }
   // Your legs, boots and kneeboard: drawn only from the seat (`cockpitOnly`), so a parked fighter's seat is empty.
   const legs = get('legs');
   if (legs) {
@@ -105,7 +134,7 @@ export function makeFighter(n) {
   // The side number, stencilled on both sides of the nose.
   const num = String(n).padStart(2, '0');
   for (const [name, s] of [['decal_l', -1], ['decal_r', 1]]) {
-    const d = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 0.65), numberMaterial(num));
+    const d = new THREE.Mesh(new THREE.PlaneGeometry(skua ? 1.6 : 1.3, skua ? 0.8 : 0.65), numberMaterial(num));
     d.position.copy(get(name).position);
     d.rotation.y = (s * Math.PI) / 2;
     g.add(d);
@@ -148,7 +177,9 @@ export function setGear(g, k) {
 /** Puts the Blender fighters in the hangar in place of the code-built ones, on the same spots. */
 export function swapFighters(C) {
   C.fighters.forEach((old, i) => {
-    const w = makeFighter(i + 1);
+    const skua = old.userData.craft === 'skua';
+    if (skua && !skuaProto) return; // no skua.glb: her pad keeps its code-built stand-in
+    const w = makeFighter(i + 1, { skua });
     w.position.copy(old.position);
     w.quaternion.copy(old.quaternion);
     w.userData.live = true;

@@ -13,6 +13,9 @@ export const KEYS = {
   float: '<b>weightless</b> · <b>push off</b> W off a hold, a wall, the deck or the deckhead (hold for harder, Shift W: big push) · <b>pull along</b> A D S holding on · <b>take hold</b> Space (the glow; one you look at, a little further off, too) · <b>adrift</b> W A S D swim, slowly (clipped on, Space hauls in) · <b>suit puffer</b> P on or off: W A S D puff, Space brakes · <b>look</b> mouse · <b>use</b> E · <b>ship view</b> Tab',
   helm: '<b>thrust</b> W S · <b>slide</b> A D · <b>rise / sink</b> R F · <b>pitch / yaw</b> mouse or arrows · <b>roll</b> Z C · <b>flight assist</b> Space · <b>all stop</b> hold X · <b>broadside</b> click · <b>railgun</b> Q · <b>radiators</b> G · <b>flares</b> M · <b>nav plot</b> N · <b>view</b> V · <b>stand up</b> E · <b>ship view</b> Tab',
   pad: '<b>launch</b> hold W (once the bay is open) · <b>climb out</b> E · <b>view</b> V · <b>ship view</b> Tab',
+  skua: '<b>burn</b> hold W (Shift: hard burn) · <b>retro jet</b> S · <b>slide</b> A D · <b>rise / sink</b> R F · <b>aim</b> mouse (M: stick) or arrows · <b>roll</b> Z C · <b>Mattock</b> nose on a ship 3 s to lock, Q fires · <b>next contact</b> X · <b>flares</b> G · <b>hold</b> Space · <b>view</b> V · <b>land</b> fly down the lane, or E near the bay · <b>gunner\'s seat</b> Tab · <b>ship view</b> `',
+  skuaPad: '<b>launch</b> hold W (once the bay is open) · <b>climb out</b> E · <b>view</b> V · <b>gunner\'s seat</b> Tab · <b>ship view</b> `',
+  skuaGunner: '<b>lay the guns</b> mouse · <b>fire</b> click · <b>pilot\'s seat</b> Tab · <b>ship view</b> `',
   fighter: '<b>burn</b> hold W (Shift: hard burn) · <b>retro jet</b> S · <b>slide</b> A D · <b>rise / sink</b> R F · <b>aim</b> mouse (M: stick) or arrows · <b>roll</b> Z C · <b>guns</b> hold click · <b>next contact</b> X · <b>missile</b> Q · <b>flares</b> G · <b>hold</b> Space · <b>stop</b> flip onto ⊗ and burn · <b>view</b> V · <b>land</b> fly down the lane, or E near the bay · <b>ship view</b> Tab',
   gun: '<b>lay the guns</b> mouse or arrows · <b>fire</b> hold click · <b>through the sight</b> Z or wheel · <b>leave</b> E · <b>ship view</b> Tab',
   cutaway: '<b>crew</b> click one · <b>follow</b> F · <b>hand back</b> L · <b>move</b> W A S D (Q E down, up) · <b>orbit</b> drag · <b>pan</b> right-drag · <b>zoom</b> wheel, toward the mouse · <b>look at</b> double-click anything · <b>levels</b> 1 – 9 · <b>side on</b> M (again: her other half; click a room) · <b>drums, held still</b> K, or click one (Esc back) · <b>move her</b> right click (Ctrl: after the rest) · <b>run / pause</b> Space · <b>the map</b> zoom out · <b>back to them</b> Tab · <b>last one you controlled</b> Backspace',
@@ -49,14 +52,16 @@ export class CarrierHud {
     this.modeNow = null;
   }
 
-  mode(m) {
-    if (m === this.modeNow) return;
+  /** The HUD for seat `m`; `keys` picks another keys line for it (a Skua's, in the fighter's HUD). */
+  mode(m, keys = m) {
+    if (m === this.modeNow && keys === this.keysNow) return;
     this.modeNow = m;
+    this.keysNow = keys;
     this.floatNow = false;
     this.helmEl.hidden = m !== 'helm' && m !== 'fighter';
     this.helmEl.classList.toggle('fighter', m === 'fighter');
     this.cutEl.hidden = m !== 'cutaway';
-    this.keysEl.innerHTML = KEYS[m] ?? '';
+    this.keysEl.innerHTML = KEYS[keys] ?? KEYS[m] ?? '';
   }
 
   /** Walking, the keys line for weightless or not (weightless.mjs). */

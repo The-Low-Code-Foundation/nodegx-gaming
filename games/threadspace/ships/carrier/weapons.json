@@ -195,7 +195,7 @@
    "radius": 4,
    "damage": 0.04,
    "stock": 3200,
-   "heat": 6e-05,
+   "heat": 0.00006,
    "fighterRange": 400,
    "fighterDamage": 0.6,
    "fighterSpread": 0.04,
@@ -358,6 +358,93 @@
      120,
      60,
      30
+    ]
+   },
+   "aims": {
+    "about": "Where a Mattock can be locked on her and what hits do (src/core/aims.mjs; any ship's layout can declare its own `aims`). `points`: each `id`, `name`, `short`, `does` (what it is: `drive`, `turret` with `index` the turret, `tubes`, `bridge`, `pdc`, `racks`, or `hull`, her keel or spine), `at` in her frame, `r` metres (the pip finds it within that of the line; a hit within twice that is on it) and `hits` to put it out. `disable`: with that many parts out (the keel not counted) she is disabled, a prize; a `sinks` part put out breaks her up.",
+    "disable": 2,
+    "points": [
+     {
+      "id": "drive",
+      "name": "Drive",
+      "short": "DRIVE",
+      "does": "drive",
+      "at": [
+       0,
+       1.5,
+       36
+      ],
+      "r": 6,
+      "hits": 1
+     },
+     {
+      "id": "turret-fore",
+      "name": "Forward turret",
+      "short": "TUR-F",
+      "does": "turret",
+      "index": 0,
+      "at": [
+       0,
+       7.7,
+       -22
+      ],
+      "r": 3.5,
+      "hits": 1
+     },
+     {
+      "id": "turret-aft",
+      "name": "After turret",
+      "short": "TUR-A",
+      "does": "turret",
+      "index": 1,
+      "at": [
+       0,
+       7.7,
+       24
+      ],
+      "r": 3.5,
+      "hits": 1
+     },
+     {
+      "id": "bridge",
+      "name": "Bridge tower",
+      "short": "BRIDGE",
+      "does": "bridge",
+      "at": [
+       0,
+       9,
+       8
+      ],
+      "r": 4.5,
+      "hits": 1
+     },
+     {
+      "id": "tubes",
+      "name": "Torpedo room",
+      "short": "TUBES",
+      "does": "tubes",
+      "at": [
+       0,
+       -1.5,
+       -36
+      ],
+      "r": 5,
+      "hits": 1
+     },
+     {
+      "id": "keel",
+      "name": "Keel",
+      "short": "KEEL",
+      "does": "hull",
+      "sinks": true,
+      "at": [
+       0,
+       0,
+       2
+      ],
+      "r": 9,
+      "hits": 3
+     }
     ]
    }
   },

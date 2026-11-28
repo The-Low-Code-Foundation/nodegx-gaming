@@ -105,15 +105,17 @@ export const broadsideParts = {
   /** Each torpedo: its guidance (proportional navigation on the line to its target, the rest of its thrust down that
    *  line), the weave in its last stretch, its drive, and what it meets. */
   torpsFrame(dt) {
-    const T = this.W.torpedo, R = this.raider;
+    const T0 = this.W.torpedo, R = this.raider;
     const raiderLive = R && !R.gone && !R.dead && !R.target;
     for (const t of this.torps) {
       if (t.dead) continue;
+      const T = t.mattock?.K ?? T0; // a Skua's Mattock flies on its own numbers (weapons/mattocks.mjs)
       t.t += dt;
       t.prev.copy(t.pos);
-      // The target: a point in the carrier, or the raider.
+      // The target: a point in the carrier, or the raider; a Mattock's, the part of a ship it is locked on.
       let tp, tv;
       if (t.decoy) (tp = _a.copy(t.decoy.pos)), (tv = t.decoy.vel); // it took one of her flares for her (missiles.mjs `torpLure`)
+      else if (t.mattock) (tp = this.mattockAim(t, _a, _d)), (tv = _d);
       else if (t.side === 'theirs') (tp = this.C.frame.localToWorld(_a.copy(t.aim))), (tv = this.body.vel);
       else if (raiderLive) (tp = _a.copy(R.obj.position)), (tv = _d.copy(R.v).add(this.body.vel));
       else tp = null;
@@ -165,6 +167,7 @@ export const broadsideParts = {
       if (burning) this.trail(_tp.copy(t.pos).addScaledVector(nose, -3.4), nose, t.vel, 30, dt, 2);
       // What it meets.
       if (t.decoy && t.pos.distanceTo(t.decoy.pos) < T.fuse + 4) this.killTorp(t, 'flare');
+      else if (t.mattock) this.mattockMeets(t, tp);
       else if (t.side === 'theirs') {
         if (t.pos.distanceTo(this.C.obj.position) < 300) {
           const s = { torpedo: true };
@@ -175,7 +178,7 @@ export const broadsideParts = {
         if (r < T.fuse + R.K.size[2] * 0.5 && this.hitsRaider(t.prev, t.pos, _b)) this.detonate(t, false, _b);
         else if (r < T.fuse + 6) this.detonate(t, false, t.pos);
       }
-      if (t.t > T.life) this.killTorp(t, null);
+      if (!t.dead && t.t > T.life) this.killTorp(t, null);
     }
     this.torps = this.torps.filter((t) => !t.dead);
   },
@@ -199,8 +202,21 @@ export const broadsideParts = {
   /** A torpedo is shot down (`by` who, for the log and the call) or burns out. */
   killTorp(t, by) {
     if (t.dead) return;
+    // A Mattock shot inside `carry` m of its point still lands: 1.5 t at 600 m/s does not stop because it is holed
+    // (weapons/mattocks.mjs). Its pieces reach the part a fraction of a second later.
+    if (t.mattock && by && by !== 'flare' && t.mattock.K.carry) {
+      const tp = this.mattockAim(t, new THREE.Vector3(), new THREE.Vector3());
+      if (tp && t.pos.distanceTo(tp) < t.mattock.K.carry) {
+        (this.mattockLog ??= []).push({ t: +this.time.toFixed(2), ev: 'holed, carried on', by });
+        return this.mattockHit(t, tp);
+      }
+    }
     t.dead = true;
     t.obj.removeFromParent();
+    if (t.mattock) {
+      (this.mattockLog ??= []).push({ t: +this.time.toFixed(2), ev: by ? 'shot down' : 'spent', by: by ?? null });
+      if (by === 'raider') this.dc?.say(null, 'Mattock shot down by her point defence.', 0, 3);
+    }
     if (!by) return;
     this.flash(t.pos, 9, '#ffc080', 0.5);
     this.flash(t.pos, 4, '#ffffff', 0.12);
@@ -226,7 +242,8 @@ export const broadsideParts = {
       const A = _e.copy(a).sub(t.prev).add(t.pos), ab = _f.subVectors(b, A);
       const ap = _g.subVectors(t.pos, A);
       const k = clamp(ap.dot(ab) / Math.max(1e-9, ab.lengthSq()), 0, 1);
-      if (ap.addScaledVector(ab, -k).length() < r) return t;
+      // A Mattock is a slim dart (weapons/mattocks.mjs): a round must pass `pdHit` as near to take it.
+      if (ap.addScaledVector(ab, -k).length() < (t.mattock ? r * (t.mattock.K.pdHit ?? 1) : r)) return t;
     }
     return null;
   }

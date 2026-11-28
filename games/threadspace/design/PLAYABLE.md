@@ -505,6 +505,125 @@ abreast spread arrived strung out over minutes).
   gains on it slowly (her Mover plans for a target at a steady speed). A formation does not keep station on the move
   of a ship it escorts; Homeworld's formation tactics (aggressive, passive) are not here.
 
+## The Skua (28 November 2026, design review D4 and D5)
+
+Gold flight is now three Skuas: two-seat torpedo bombers. That makes nine fighters and three bombers. Bombers are
+there to disable a ship so she can be boarded and kept, not to sink her.
+
+**Her.**
+- 15 m long, 4.4 m wide with her radiators folded. 20 t empty, 26 t with four 1.5 t Mattocks on belly rails.
+- A 480 kN drive: 1.9 g loaded, 2.5 g empty (measured: 1.88 g, then 2.45 g after four releases). 3,600 kg of jet gas.
+- Her hull is 2.2× the fighter's. The cockpit and the turret are armoured. The rails are a weak spot while loaded,
+  and wrecked release gear cannot drop a Mattock.
+- The pilot sits forward. The gunner sits aft in a ball turret with twin light cannon over the rear half of the sky.
+  She has no forward guns.
+- Written by `tools/skua.mjs` (the layout's `skua`, `ships/carrier/skua.json`). Her model is
+  `tools/blender/skua_build.py` → `assets/carrier/skua.glb`. Her flight spec and damage parts are in the same entry.
+  `src/carrier/craft.mjs` says which pad holds which craft. Gold's pads (port, the three aft: 3 to 5) are painted to
+  her length and she fits them.
+- **Her turn, measured:** a half turn on the keys takes 6.55 s. Flown on the aim (the attitude hold) it takes 8.3 s,
+  against 4.7 s for the fighter measured the same way. That is about 1.8× the fighter, not the 4.5 s against 2 s the
+  review asked for; the fighter itself turns slower than that "2 s". The gap is the ratio asked for, so her jets were
+  left as they are.
+
+**Two seats.** Tab swaps seats while you fly her (`src/carrier/skua-crew.mjs`, `G.skua`, `__carrier.skua`). In the
+gunner's seat the cab is `turret-cab.mjs` at scale 0.2 on a proxy gunhouse, and the sight is drawn on `#c-ghud`. The
+mouse lays the guns and a click fires. Your pilot (an AI, through `fighter.ai`) flies the flight's orders:
+- hold where she is;
+- strike, standing off and holding her nose on the part, then firing when locked;
+- move;
+- home, handing over to flight control.
+
+On the pad, Tab forward is the launch. In the pilot's seat the AI gunner covers the rear.
+
+**How the AI gunner picks targets** (the review's question):
+- **What it considers:** only what is behind her beam, within 1,800 m, and inside the ball's train and elevation arcs.
+- **Urgency:** a target's weight / (1 + the seconds until it is within 400 m at its closing speed, taken as at least
+  5 m/s).
+  - A missile homing on her weighs 10.
+  - A bandit weighs 1, or 1/0.45 when its nose is within 0.2 rad of her (lined up for a gun run).
+  - The raider weighs 0.05, and is fired on only when the flight's weapons are FREE.
+- **Switching:** it changes target only for one 1.6× as urgent, and takes 0.6 s to react to a new one.
+- **Firing:** bursts of 1.4 s with 0.5 s pauses, only while the guns are laid within 0.03 rad of the lead point (an
+  intercept at 1,050 m/s). Under the flight's HOLD it does not fire.
+- Its rounds can take a missile homing on her, as the point defence's do (`weapons/projectiles.mjs`).
+
+So it shoots what will reach her soonest, missiles first, and does not chase what is crossing or going away.
+
+**The Mattock** (`src/carrier/weapons/mattocks.mjs`, `guns.mlock`, `guns.mattockLog`).
+- **Locking:** hold her nose on a ship within 6 km for 3 s and it locks the aim point under the pip. The cockpit draws
+  the pip, a lock ring that closes as it builds, LOCKED and the part's name. Q fires.
+- **Flight:** it drops off the rail, lights, flies by proportional navigation to the part and weaves in its last
+  1,300 m.
+- **Point defence:** it can be shot down only inside 1,000 m. A round must strike its body to take it: `pdHit` 0.06
+  of a torpedo's kill radius, 0.24 m. Holed inside `carry` (150 m) of its point, it still lands, because 1.5 t at
+  600 m/s carries its pieces into the part.
+  - Why: at first every Mattock died, whatever the kill radius, because in its last hundred metres the raider's guns
+    cannot miss.
+  - Measured: six singles from 4.5 km, from six directions, at her forward turret: three shot down, three holed and
+    carried on into it.
+  - Earlier, with 0.12 and no carry: four fired 0.8 s apart at her drive, two shot down and two hit, and she was
+    adrift.
+- **A hit:** one hit on the part it was locked on, and `hull` on her hull.
+- **Aim points:** generic, in `src/core/aims.mjs`. A layout declares `aims: { disable, points: [{ id, name, short,
+  does, at, r, hits, index?, sinks? }] }`. The raider's are at `weapons.raider.aims`: drive, both turrets, bridge
+  tower, torpedo room and keel (keel: hull, 3 hits, sinks). With two parts out (the keel not counted) she is disabled.
+  `tools/check.mjs` checks every `aims`.
+- **Other ships:** another ship becomes a target by pushing onto `guns.aimTargets`. The format is in the head of
+  `weapons/mattocks.mjs` and in the side-session note for the Kiln Compact.
+
+**The hangar.** The deck crew top her tanks up in 6 s, then hang one Mattock a rail every 12 s (`rearm`): 54 s from
+empty, against the fighter's 4 s. A cheap Skua (one the fleet flies) takes 70 s on the pad against a fighter's 25 s.
+Her repair times are her own (`skua.repair`).
+
+**The map.** Gold shows as "Gold bombers", and its card has a **Strike** button (T). To strike:
+1. Pick Gold, then press T and click the ship.
+2. Pick the part: its button on Gold's card, or its number.
+
+Or start from the ship: her card has "Strike with: Gold", then the part. The pilot answers ("Copy, strike the raider's
+forward turret, there in 34 s").
+
+How the strike runs (`fleet.mjs`, the step `{ move: 'strike', foe, part }`):
+- The flight stands off the part at 0.8 of the Mattock's reach. Each Skua within reach and not opening on her faster
+  than 40 m/s holds her nose for the lock, and they release in turn 1.2 s apart.
+- They keep the part's hits plus two in the air at once: three for a one-hit part. Her point defence takes one dart
+  at a time, so a lone Mattock seldom gets through and a salvo does (first run: three released singly, all three shot
+  down). One shot down is made good.
+- Then on to the next strike in the plan, or home if the part is out, the rails are empty or the ship is gone.
+- With you in one of them, your AI pilot flies the same strike when you are in the gunner's seat.
+- Mattocks count in the craft rows.
+
+**Tested** in the browser pane, by script, muted (`?voice=0`, `__carrier.sfx.ctx.suspend()`), seed 7:
+- Pad 3 boarded and launched. She flew, and the gunner's seat came up with the cab and the sight.
+- Hand fire worked, and the AI gunner fired in bursts on a bandit once it came aft, and hit it.
+- A lock on the raider's drive in 3 s, and the salvo above.
+- A Strike given from the map's buttons: "Strike with: Gold" on the raider's card, then 2 for the forward turret.
+- In the first run the carrier's own guns sank the raider before Gold arrived, so they turned for home ("target
+  gone").
+- Then, with her fire control on HOLD, a plan of two strikes for Gold: her forward turret, then her drive.
+  - Each Skua released one at the turret 1.2 s apart. All three were holed and carried on, and the turret went out.
+  - On to the drive: three more released. One was shot down, one put the drive out, and she struck.
+  - Gold turned for home with two Mattocks each, about 45 s after the first release.
+- Before the salvo and the carry: ten released singly, and all ten were shot down.
+
+Not played by hand.
+
+**Readings** (seed 7, browser pane hidden):
+- `node tools/check.mjs`: "No problems."
+- The scripted checks against CLAUDE.md: every hash held but bump, now 7f1dd8cc. The Skuas on pads 3 to 5 are solid
+  in the hangar the cutter scrapes in; with those pads set back to fighters it gives 82dbe9cd again.
+- collide gave f6f02615 twice, each time straight after a long run, and dc6e8043 three times when run alone. It seems
+  to depend on load, not on this change.
+- brace fails as before, on its parked straps.
+- pilot gives 2ad28144, run by hand once the cutter's page had set `bump`.
+
+**Not done.**
+- The Skua's own voice lines (subtitles only).
+- A bomber escort order that keeps fighters on the bombers through the strike (escort works, but it is the general
+  one).
+- A carrier-sized target's aim points: the Kiln Compact's ships declare their own.
+- Her gunner seat has no zoom.
+
 ## Next (handoff, 28 November 2026, evening, the commit after `e125943`)
 
 **Where it stands.** `threadspace/playable`, local only, not pushed; `main` waits until Richard has played it. This

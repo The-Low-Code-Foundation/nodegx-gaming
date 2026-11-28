@@ -26,27 +26,30 @@
   },
   {
    "at": [
-    -9,
+    -11,
     -6.333333333333332
    ],
    "yaw": 1.5708,
-   "side": "port"
+   "side": "port",
+   "craft": "skua"
   },
   {
    "at": [
-    -9,
+    -11,
     0
    ],
    "yaw": 1.5708,
-   "side": "port"
+   "side": "port",
+   "craft": "skua"
   },
   {
    "at": [
-    -9,
+    -11,
     6.333333333333332
    ],
    "yaw": 1.5708,
-   "side": "port"
+   "side": "port",
+   "craft": "skua"
   },
   {
    "at": [

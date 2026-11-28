@@ -231,6 +231,27 @@ speed (`fleet.board`, `swapOut` on Tab), a cutter's crew loads her page with her
 Tab is now person → ship view → space map → person. On the map (design/PLAYABLE.md, 28 November 2026): Shift and a left drag is a box that picks every ship of ours in it (the carrier only if alone), Shift-click adds or drops one (`many`, `picked()`, `boxPick`, `toggle`); every order then goes to all of them (`orderAll`; one reply names the rest); a move for two or more of ours but the carrier forms them up Homeworld style (design/PLAYABLE.md, "Formations"; space-map.mjs `moveAll`, fleet.mjs `formUp`, `formsFrame`, `FORM`): slots round the point facing the way they go, spaced by each one's room, a guide flown on the slowest one's sums that the ships in their slots ride (`locked`), so they go and stop together; V cycles the shape (wedge, line abreast, column; `reshape` on a formation picked whole), the slots are drawn at the point while a move is armed (`drawSlots`), an order to one alone takes her out, and `save`/`load` keep it across a crossing (one ship, or one with the carrier: `spread`, `SPREAD` m abreast); and B goes back to the last focus (`backs`, `remember`, `focusBack`). Nothing in it runs until an order is given: the scripted checks
 never open it. `__carrier.fleet` (`info()`, `order(id, step)`), `__carrier.space`. What is left is in COMMAND.md phase 4.
 
+**The Skua** (design/PLAYABLE.md, "The Skua", 28 November 2026): Gold flight (port pads 3 to 5) is three two-seat
+torpedo bombers.
+- **Her data and model.** `tools/skua.mjs` writes the layout's `skua` (`ships/carrier/skua.json`; run
+  `node tools/carrier-v2.mjs`). Her model is `tools/blender/skua_build.py` → `assets/carrier/skua.glb`.
+  `src/carrier/craft.mjs` (`padSpec`, `isSkua`, `objSpec`) says which pad holds which craft. `fighter.mjs` flies her as
+  it flies a fighter (`fighter.skua`).
+- **Two seats.** Tab swaps seats (`src/carrier/skua-crew.mjs`, `G.skua`, `__carrier.skua`). In the gunner's seat the
+  ball turret uses `turret-cab.mjs` at scale 0.2 and the sight is on `#c-ghud`. While you are there an AI pilot flies
+  her through `fighter.ai` (a hook from a control frame to a control frame), and in the pilot's seat an AI gunner
+  covers the rear.
+- **The Mattock.** `src/carrier/weapons/mattocks.mjs`: Q fires once locked. It locks onto a part of a ship from
+  `src/core/aims.mjs`. A layout declares `aims` (the raider's are at `weapons.raider.aims`), and other ships join
+  through `guns.aimTargets`.
+- **The map.** The Strike order is T on the map, the step `{ move: 'strike', foe, part }` (`fleet.mjs` `strikeFire`,
+  `goalFor`).
+- **Point defence.** A Skua's turret rounds can take missiles (`weapons/projectiles.mjs`). The raider's point defence
+  needs `pdHit` × its kill radius to take a Mattock (`weapons/broadside.mjs` `torpHit`). One holed inside `carry` of
+  its point still lands (`killTorp`).
+- **Keys.** Flying a Skua, Tab swaps seats. Backquote (`) does what Tab does everywhere else (the ship view and the
+  map) and works on every page.
+
 **Phase 6, the crew as Sims, is built** (27 November 2026, first cut): 48 named crew with needs, moods, traits and a
 history, and 728 more counted by department and watch section (how many, how tired, how happy, how trained), lifted
 from the Life Sim game's needs, free will, actions and traits into `src/core/crew/` (no three.js: `node
@@ -574,7 +595,7 @@ once with the browser pane hidden): approach eb5d359c, raid 7d6a3f56, hull 770c5
 repair 328214f7, collide dc6e8043, bandits 0974511c (28 November 2026: the stern turret rests aft and has training stops, so it no longer swings through the tower; was f8e88841, which taking its `rest` and `stops` out still gives. Before that, 27 November 2026, the open sleeve: the bandits' runs and rounds meet the hull's new shape, gaps and all; was 490bede8; checked against the old hull.glb, which still gives 490bede8), missiles f1a55d3f, walk 5d7c4eee, float 69ebef46, brace: still
 fails while the straps are parked, career 74ca183d (28 November 2026: first run since the stern turret's `rest` and `stops`, and the same with this round's wall change taken out, so most likely the turret, which moved the raid it plays; not isolated further; was daf1506c), service 25acdda0, cutter 0a74c059 (28 November 2026: the hatch up into her dorsal turret moved off the crew space's doorway, so
 her turret climb starts from the other side of the passage; was b0943d0b; berth, recover, bump, pilot and eva kept
-theirs), berth b9ac3154, recover 704b044e, bump 82dbe9cd (27 November 2026, the open sleeve: the cutter's scrapes meet the hull's new shape; was 77d8b58e, which the old hull.glb still gives), pilot 2ad28144. The stern turret's `rest` and `stops` (28 November 2026) moved raid (was d5b8c156), helm (was a74f02f0), bandits and missiles (was a12d25c3); each goes back to its old hash with them taken out; approach, walk, float and cutter kept theirs. Flying the frigates' fighters yourself (28 November 2026: `fighter.rider`, the hatch) left approach, raid, helm, landing, repair, collide, bandits, missiles, walk, float, service and cutter as they were. Why they all moved: she is 59 m longer and
+theirs), berth b9ac3154, recover 704b044e, bump 7f1dd8cc (28 November 2026, the Skua: Gold's pads 3 to 5 hold Skuas, whose longer bodies and own balls are solid in the hangar her scrapes are played in; with those pads set back to fighters it gives 82dbe9cd again. Before that, 27 November 2026, the open sleeve: the cutter's scrapes meet the hull's new shape; was 77d8b58e, which the old hull.glb still gives), pilot 2ad28144. The stern turret's `rest` and `stops` (28 November 2026) moved raid (was d5b8c156), helm (was a74f02f0), bandits and missiles (was a12d25c3); each goes back to its old hash with them taken out; approach, walk, float and cutter kept theirs. The Skua (28 November 2026, design/PLAYABLE.md "The Skua") moved only bump (above) and left every other hash as it was: approach, raid, hull, helm, landing, repair, collide, bandits, missiles, walk, float, career, service, cutter, berth, recover, eva, board and pilot (run by hand on its page once `__carrier.bump` was set: from `runAll` it loses the race to it). collide gave f6f02615 twice, each time straight after a long run in the hidden pane, and dc6e8043 three times when run alone, so it seems to depend on load. Flying the frigates' fighters yourself (28 November 2026: `fighter.rider`, the hatch) left approach, raid, helm, landing, repair, collide, bandits, missiles, walk, float, service and cutter as they were. Why they all moved: she is 59 m longer and
 her origin is her middle, so every place in her frame forward of the hangar is 29.5 m further forward and everything
 aft 29.5 m further aft (where you start, the rooms, the doors, the spots); her mass, centre of mass and thrust are
 new (so every burn, turn and hit plays out differently); the hangar has twelve pads and four berths behind longer

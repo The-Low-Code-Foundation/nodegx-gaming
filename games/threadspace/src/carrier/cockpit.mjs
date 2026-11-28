@@ -466,6 +466,47 @@ export class Cockpit {
       g.shadowColor = 'rgba(80, 255, 150, 0.6)';
       g.strokeStyle = g.fillStyle = GREEN;
     }
+    // A Skua's Mattock sight (weapons/mattocks.mjs): the pip on her nose, the ship under it boxed, the lock building
+    // round it as a ring (amber, then red and LOCKED), the part under the pip named, and the rails.
+    if (f.flying && s.mattock) {
+      const Mk = s.mattock, M = Mk.lock, K = Mk.K;
+      const np = project(new THREE.Vector3(0, 0, -1).applyQuaternion(f.obj.getWorldQuaternion(new THREE.Quaternion())));
+      g.lineWidth = 1.6;
+      g.beginPath();
+      g.arc(np.x, np.y, 5, 0, Math.PI * 2);
+      g.stroke();
+      if (M) {
+        const fp = M.foe.obj.getWorldPosition(new THREE.Vector3());
+        const at = M.part ? M.foe.obj.localToWorld(new THREE.Vector3(...M.part.at)) : fp;
+        const p = project(at.sub(cam.position).normalize());
+        if (!p.behind) {
+          const k = Math.min(1, M.t / K.lock);
+          g.strokeStyle = g.fillStyle = M.locked ? RED : AMBER;
+          g.shadowColor = M.locked ? 'rgba(255, 90, 70, 0.6)' : 'rgba(255, 190, 70, 0.6)';
+          g.lineWidth = 2;
+          g.beginPath();
+          g.arc(p.x, p.y, 26, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * k);
+          g.stroke();
+          if (M.locked) for (const [x, y] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) g.beginPath(), g.moveTo(p.x + x * 32, p.y + y * 20), g.lineTo(p.x + x * 32, p.y + y * 32), g.lineTo(p.x + x * 20, p.y + y * 32), g.stroke();
+          g.lineWidth = 1.6;
+          g.font = font(12, 600);
+          g.textAlign = 'center';
+          g.fillText(M.locked ? `LOCKED · ${M.part?.short ?? ''}` : `LOCKING ${(Math.max(0, K.lock - M.t)).toFixed(1)}`, p.x, p.y - 42);
+          g.font = font(11);
+          if (M.part) g.fillText(`${M.part.name.toUpperCase()}${M.part.out ? ' · OUT' : ''}`, p.x, p.y + 44);
+        }
+      }
+      g.font = font(12);
+      g.textAlign = 'left';
+      g.fillStyle = M?.locked ? RED : M ? AMBER : GREEN;
+      g.fillText(M ? `MATTOCK ${M.locked ? 'LOCK' : 'LOCKING'}  ${M.foe.name.toUpperCase()} ${(M.range / 1000).toFixed(1)} km` : `MATTOCK  nose on a ship inside ${K.range / 1000} km`, 24, H - 124);
+      g.font = font(13);
+      const n = Mk.rails.filter(Boolean).length;
+      g.fillStyle = n ? GREEN : AMBER;
+      g.fillText(`MTK ${'▮'.repeat(n)}${'·'.repeat(Math.max(0, Mk.rails.length - n))}   FLR ${s.flares ?? 0}`, 24, H - 104);
+      g.shadowColor = 'rgba(80, 255, 150, 0.6)';
+      g.strokeStyle = g.fillStyle = GREEN;
+    }
     // Her missiles' seeker: a circle round what it has locked (amber, with its name, when that is one of ours, a flare
     // or anything but the enemy: it has no friend or foe), or, searching, how much heat it sees.
     if (f.flying && s.missiles > 0) {
@@ -536,7 +577,7 @@ export class Cockpit {
       g.strokeStyle = g.fillStyle = GREEN;
     }
     // Her cannon's drum, while there is something to shoot at or it is not full.
-    if (f.flying && s.rounds != null && (s.foe || s.rounds < s.roundsMax)) {
+    if (f.flying && s.rounds != null && !s.mattock && (s.foe || s.rounds < s.roundsMax)) { // (a Skua has no forward gun)
       g.font = font(13);
       g.textAlign = 'left';
       g.fillStyle = s.rounds > 0 ? GREEN : RED;
@@ -772,7 +813,8 @@ export class Cockpit {
       x.lineWidth = 1;
       for (const sh of r.shapes) {
         x.beginPath();
-        if (r.does === 'guns') for (const gx of [-0.2, 0.2]) x.rect(ox + (gx - 0.07) * sc, oy + (sh.box[2] - sh.box[5]) * sc, 0.14 * sc * 2, sh.box[5] * 2 * sc);
+        // The fighter's chin guns as two barrels (a Skua's guns are her ball turret: a ball, drawn below).
+        if (r.does === 'guns' && sh.box) for (const gx of [-0.2, 0.2]) x.rect(ox + (gx - 0.07) * sc, oy + (sh.box[2] - sh.box[5]) * sc, 0.14 * sc * 2, sh.box[5] * 2 * sc);
         else if (sh.box) x.rect(ox + (sh.box[0] - sh.box[3]) * sc, oy + (sh.box[2] - sh.box[5]) * sc, sh.box[3] * 2 * sc, sh.box[5] * 2 * sc);
         else if (sh.cyl) x.rect(ox + (sh.cyl[0] - sh.cyl[4]) * sc, oy + sh.cyl[2] * sc, sh.cyl[4] * 2 * sc, (sh.cyl[3] - sh.cyl[2]) * sc);
         else if (sh.ball) x.arc(ox + sh.ball[0] * sc, oy + sh.ball[2] * sc, sh.ball[3] * sc, 0, Math.PI * 2);
