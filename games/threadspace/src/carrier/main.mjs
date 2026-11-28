@@ -583,6 +583,9 @@ input.onAction = (code) => {
     if (!overview(mode)) return setMode(G.space && lastOutside === 'space' ? 'space' : 'cutaway');
     if (possession.cur) return possession.resume();
     if (possession.last && G.command) return possession.back();
+    // Back from a carried ship's page to the map (`toHostMap`): Tab goes back across to who you were in aboard her.
+    const R = G.returnTo, ru = R && G.fleet?.unit(R.unit);
+    if (ru && !possession.cur) return G.fleet.crossTo(ru, R.key);
     if (G.command && G.space) return setMode(mode === 'cutaway' ? 'space' : 'cutaway'), routine.note('Pick someone to take control of: click them, or choose them from the crew list (N).', 4);
     return backTo(modeBefore);
   }
@@ -614,6 +617,7 @@ function seesOut() {
  *  (`outside`), the camera as it was, so the view goes on from there. */
 function setMode(m, pose = null) {
   if (m === mode) return;
+  if (m === 'space' && toHostMap()) return; // a carried ship's page: the map is her host's (below)
   if (mode === 'cutaway') cut.exit(), G.shipView?.exit(), G.wheel?.show(null), G.space?.cutOut();
   if (mode === 'space') {
     G.space?.exit();
@@ -1210,6 +1214,8 @@ if (HOST_ID) {
   const H = (host = buildCarrier(HL));
   buildThrusterMeshes(H.frame, thrustersFromLayout(HL));
   if (q.get('hull') !== 'code') await loadHull(H, `assets/${HOST_ID}/hull.glb`);
+  // Her fighters on their pads as built in Blender, as on her own page (the code-built ones are an old shape).
+  if (H.fighters?.length && q.get('fighter') !== 'code' && (await loadFighterModel())) swapFighters(H);
   for (const I of H.decks.values()) I.group.visible = false;
   H.machinery.visible = false;
   for (const h of H.drums?.halves ?? []) h.blocks.visible = h.segs.visible = false;
@@ -1450,6 +1456,41 @@ function cross(e) {
   goAboard(e.ship, { ...P, possess: e.key }, { line: `Across to the ${e.ship}: ${e.name ?? e.job}.` });
 }
 
+/** The map from a carried ship's page (a cutter's in her berth, a frigate's at her mooring): the fleet and the map are
+ *  her host's, so zooming out to it (or Tab to it) goes back to the host's page with the map open on her (Richard,
+ *  28 November 2026: on the Heron's page the map had only her in it, to move or hold). What goes: where she is (ten
+ *  numbers, as fleet.mjs `crossTo` writes them) if she is off her cradle or mooring, her helm's order, and who you were
+ *  in, so Tab there brings you back across to them. Returns whether it is going. */
+let leaving = false;
+function toHostMap() {
+  if (!HOST_ID || !host || DOCKED) return false;
+  const unit = moorSpec ? `frigate-${SHIP_ID}` : berth ? `cutter-${berth.spec.id}` : null;
+  if (!unit) return false;
+  if (leaving) return true;
+  if (berth && berth.phase !== 'berthed' && berth.phase !== 'out') return routine.note(`She is ${berth.status() ?? 'busy'}: the map once she is clear.`, 4), true;
+  const H = host, params = { view: 'space', from: unit };
+  H.obj.updateMatrixWorld(true);
+  C.obj.updateMatrixWorld(true);
+  const qi = H.frame.getWorldQuaternion(new THREE.Quaternion()).invert();
+  const vel = body.vel.clone().sub(berth?.hostVel ?? new THREE.Vector3());
+  const off = moorSpec ? H.frame.worldToLocal(C.frame.localToWorld(new THREE.Vector3())).distanceTo(new THREE.Vector3(...moorSpec.at)) : 0;
+  const out = berth ? berth.phase === 'out' : moorOut || off > 3 || vel.length() > 0.3;
+  if (out) {
+    const p = H.frame.worldToLocal(C.obj.getWorldPosition(new THREE.Vector3()));
+    const v = vel.applyQuaternion(qi);
+    const qq = qi.clone().multiply(C.obj.getWorldQuaternion(new THREE.Quaternion()));
+    params.out = [...p.toArray(), ...v.toArray(), ...qq.toArray()].map((x) => Math.round(x * 1000) / 1000).join(',');
+    const o = orders?.helmOrder;
+    params.order = o === 'home' ? 'home' : o === 'goto' && orders.gotoAt ? 'goto' : o === 'fight' || o === 'evade' ? 'fight' : 'hold';
+    if (params.order === 'goto') params.at = orders.gotoAt.map((x) => Math.round(x)).join(',');
+  }
+  const back = possession.cur?.key ?? possession.last;
+  if (back) params.back = back;
+  leaving = true;
+  goAboard(HOST_ID, params, { line: 'Up to the plot: the whole patch of space.', secs: 0.8, title: 'THE MAP' });
+  return true;
+}
+
 // ?possess=<key>: come across from another ship to go into someone (possess.mjs): into them once they are aboard.
 if (q.has('possess')) {
   G.command = true;
@@ -1497,6 +1538,19 @@ if (MDATA) {
 G.missions = window.__carrier.missions = new Missions(G, { data: MDATA, world, dock, mode: () => mode, start: MISSION_Q, campaign: !!MDATA, raids: autoRaids, ships: PRIZE_SHIPS });
 // The screen: what each view shows, and the drawers the rest lives in (design/PLAYABLE.md step 1).
 G.screen = window.__carrier.screen = new Screen(G);
+// ?view=space&from=<unit>: back from a carried ship's page to the map (`toHostMap` there): she is put out where she
+// was with her order (fleet.mjs `arrive`), the map opens on her, and Tab takes you back across to `back`, who you
+// were in aboard her.
+if (q.get('view') === 'space' && G.space) {
+  G.command = true;
+  startEl.hidden = true;
+  const from = q.get('from'), nums = (s) => (s ?? '').split(',').map(Number);
+  const out = nums(q.get('out')), at = nums(q.get('at'));
+  if (from) fleet.arrive(from, out.length === 10 && out.every(Number.isFinite) ? out : null, { order: q.get('order') ?? 'hold', at: at.length === 3 && at.every(Number.isFinite) ? at : null });
+  if (from && q.get('back')) G.returnTo = { unit: from, key: q.get('back') };
+  setMode('space');
+  if (from && fleet.unit(from)) G.space.select({ kind: 'unit', id: from }, true), G.space.focusOn(from);
+}
 if (startEl.hidden) G.missions.begin(); // a page opened at a place (?at=, the crossing back from a cutter): no start screen
 
 // ?hold=1: no frames until a script steps them with `__carrier.tick()` (tools/carrier-check.mjs).

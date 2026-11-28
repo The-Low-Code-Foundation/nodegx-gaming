@@ -50,7 +50,14 @@ export class Cutaway {
     this.fov = CAM.fov; // main.mjs sets the camera's lens from this in the ship view: narrow side on, so she reads as a plan
     this.lens = null; // 'side' (the section, side on) or 'wheel' (a drum held still), or null: the free camera
     this.swing = null; // easing the camera to a fixed view, in her frame: { p0, t0, p1, t1, t, secs }
-    this.tiles = null; // the section's room tiles (`buildTiles`), made the first time it is shown
+    this.tiles = null; // the section's room tiles for the half shown (`buildTiles`), made the first time it is shown
+    this.tilesBy = {}; // each half's tiles, by `side`
+    // Side on, which half: 1 her port half seen from starboard, -1 her starboard half seen from port (M flips it).
+    // The cut runs just inside the rooms off the centreline passages (`sectionAt`), not down her middle: a cut down
+    // the middle opened only the passages, and the rooms either side stood behind their walls (Richard, 28 November
+    // 2026: "the rooms on the far side of the cutaway aren't visible").
+    this.side = 1;
+    this.sectionAt = sectionCuts(C.L);
     this.onRoom = null; // (room id, x, y): a room clicked in the section (ship-view.mjs `showRoom`)
     this.onLevel = null; // (level): the level changed (main.mjs: the wheel)
     // A click (a press and a release without moving): a room in the section, or a drum to look into from outside.
@@ -164,7 +171,8 @@ export class Cutaway {
     // Where Esc (and M, K again) goes back to from the section or a drum: the level you came from.
     if (was && !was.section && !was.drum) this.before = this.levels.indexOf(was);
     this.localH.constant = lv.cut ?? FAR;
-    this.localS.constant = lv.section ? 0 : FAR;
+    this.localS.normal.set(-this.side, 0, 0);
+    this.localS.constant = lv.section ? -Math.abs(this.cutX) : FAR;
     this.updatePlanes();
     if (this.on) {
       // The section and the drums each have a fixed view the camera swings to; anything else gives the camera back,
@@ -172,7 +180,7 @@ export class Cutaway {
       if (lv.section) this.sideOn();
       else if (lv.drum) this.endOn(lv.drum);
       else if (was?.section || was?.drum) this.free();
-      if (this.tiles) this.tiles.visible = !!lv.section;
+      for (const [k, g] of Object.entries(this.tilesBy)) g.visible = !!lv.section && Number(k) === this.side;
     }
     this.onLevel?.(lv);
     return lv;
@@ -191,8 +199,8 @@ export class Cutaway {
     this.lens = 'side';
     this.fov = SIDE.fov;
     this.unfollow();
-    if (!this.tiles) this.buildTiles();
-    this.tiles.visible = true;
+    this.tiles = this.tilesBy[this.side] ??= this.buildTiles(this.side);
+    for (const g of Object.values(this.tilesBy)) g.visible = g === this.tiles;
     const c = this.controls;
     c.enabled = true;
     c.enableRotate = false;
@@ -201,8 +209,19 @@ export class Cutaway {
     const v = THREE.MathUtils.degToRad(SIDE.fov), aspect = cam.aspect || 16 / 9;
     const hw = Math.atan(Math.tan(v / 2) * aspect);
     const dist = (C.L.length / SIDE.fill / 2) / Math.tan(hw);
-    const y = this.tilesMid ?? 0;
-    this.aim(new THREE.Vector3(dist, y, 0), new THREE.Vector3(0, y, 0));
+    const y = this.tiles.userData.mid ?? 0, x = this.cutX;
+    this.aim(new THREE.Vector3(x + this.side * dist, y, 0), new THREE.Vector3(x, y, 0));
+  }
+
+  /** Where the section's cut is now, across her (m, her frame). */
+  get cutX() {
+    return this.side > 0 ? this.sectionAt.port : this.sectionAt.stbd;
+  }
+
+  /** Side on: over to her other half (M in the section). */
+  flip() {
+    this.side = -this.side;
+    this.setLevel(this.level);
   }
 
   /** A drum held still (wheel.mjs draws the plan): the camera looks down her axis from off the bow, the rest of her
@@ -276,10 +295,11 @@ export class Cutaway {
   /** The section's tiles: each walkable or sealed compartment the cut shows (the cut passes through it, or nothing
    *  nearer the cut covers it), a flat pane on the cut tinted by what it is for, with a bright edge, as FTL draws its
    *  rooms. Click one for its card. Drum rooms are not here: the drums have their own plan (wheel.mjs). */
-  buildTiles() {
-    const C = this.C, g = new THREE.Group();
-    g.name = 'section-tiles';
-    const cand = C.labels.filter((l) => !l.c.drum && l.c.x && l.c.z && l.c.x[0] < 0 && l.y1 > l.y0).sort((a, b) => b.c.x[1] - a.c.x[1]);
+  buildTiles(side = 1) {
+    const C = this.C, g = new THREE.Group(), cx = side > 0 ? this.sectionAt.port : this.sectionAt.stbd;
+    g.name = `section-tiles-${side > 0 ? 'port' : 'starboard'}`;
+    // The rooms on the half kept, nearest the cut first.
+    const cand = C.labels.filter((l) => !l.c.drum && l.c.x && l.c.z && (side > 0 ? l.c.x[0] < cx : l.c.x[1] > cx) && l.y1 > l.y0).sort((a, b) => (side > 0 ? b.c.x[1] - a.c.x[1] : a.c.x[0] - b.c.x[0]));
     const taken = [];
     const area = (a) => (a.z[1] - a.z[0]) * (a.y[1] - a.y[0]);
     const over = (a, b) => Math.max(0, Math.min(a.z[1], b.z[1]) - Math.max(a.z[0], b.z[0])) * Math.max(0, Math.min(a.y[1], b.y[1]) - Math.max(a.y[0], b.y[0]));
@@ -290,22 +310,22 @@ export class Cutaway {
       taken.push(box);
       const w = l.c.z[1] - l.c.z[0], h = l.y1 - l.y0;
       const color = SYSTEMS[l.c.system]?.[0] ?? '#ffffff';
-      const pane = new THREE.Mesh(new THREE.PlaneGeometry(w, h).rotateY(Math.PI / 2), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: l.c.access === 'sealed' ? 0.1 : 0.16, depthWrite: false, toneMapped: false }));
-      pane.position.set(0.06, (l.y0 + l.y1) / 2, (l.c.z[0] + l.c.z[1]) / 2);
+      const pane = new THREE.Mesh(new THREE.PlaneGeometry(w, h).rotateY((side * Math.PI) / 2), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: l.c.access === 'sealed' ? 0.1 : 0.16, depthWrite: false, toneMapped: false }));
+      pane.position.set(cx + side * 0.06, (l.y0 + l.y1) / 2, (l.c.z[0] + l.c.z[1]) / 2);
       pane.userData.room = l.c.id;
       pane.userData.base = pane.material.opacity;
       pane.renderOrder = 2;
-      const edge = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.PlaneGeometry(w - 0.15, h - 0.15).rotateY(Math.PI / 2)), new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.75, toneMapped: false }));
-      edge.position.copy(pane.position).setX(0.08);
+      const edge = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.PlaneGeometry(w - 0.15, h - 0.15).rotateY((side * Math.PI) / 2)), new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.75, toneMapped: false }));
+      edge.position.copy(pane.position).setX(cx + side * 0.08);
       edge.userData.noFocus = true;
       g.add(pane, edge);
       ys += (l.y0 + l.y1) / 2;
       n++;
     }
-    this.tilesMid = n ? ys / n : 0;
+    g.userData.mid = n ? ys / n : 0;
     g.visible = false;
     C.frame.add(g);
-    this.tiles = g;
+    return g;
   }
 
   updatePlanes() {
@@ -461,6 +481,19 @@ export class Cutaway {
       t.el.hidden = !show;
     }
   }
+}
+
+/** Where the section cuts her, each side (m across, her frame): just inside the rooms off her centreline (the nearest
+ *  room edge either side of the middle, beyond the passages, and 0.2 m in, through the wall, its skirting and coving,
+ *  so that wall goes with the cut). A ship with nothing off the middle is cut down it. */
+function sectionCuts(L) {
+  let port = -Infinity, stbd = Infinity;
+  for (const c of L.compartments ?? []) {
+    if (c.drum || !c.x) continue;
+    if (c.x[1] < -0.5) port = Math.max(port, c.x[1]);
+    if (c.x[0] > 0.5) stbd = Math.min(stbd, c.x[0]);
+  }
+  return { port: Number.isFinite(port) ? port - 0.2 : 0, stbd: Number.isFinite(stbd) ? stbd + 0.2 : 0 };
 }
 
 function colourOf(c) {

@@ -283,7 +283,7 @@ export class ShipView {
 
   /** Each frame in the ship view: the roster twice a second, and every dot where its person is now. In the drums'
    *  plans the people are the plan's figures (wheel.mjs), not dots; elsewhere a drum's people get no dot, since they
-   *  would whizz round with her. Side on, only those on the near side of the cut. */
+   *  would whizz round with her. Side on, only those beyond the cut, in the half shown. */
   frame(dt) {
     if (!this.on) return;
     if ((this.t -= dt) <= 0) (this.t = 0.5), this.refresh();
@@ -305,7 +305,8 @@ export class ShipView {
       if (!p && e.bodiless && e.room) p = this.roomPoint(e, _w), (show = !!p);
       if (p) C.frame.worldToLocal(_l.copy(p));
       if (show && inDrum(C, _l)) show = false;
-      if (show && lv.section) show = _l.x <= 0.6;
+      // Side on, only those in the half kept (cutaway.mjs `side`, `cutX`), not those in the rooms cut away in front.
+      if (show && lv.section) show = cut.side * (_l.x - cut.cutX) <= 0.3;
       if (show && lv.cut !== undefined) {
         // A deck's level: the people on that deck (between its floor and the cut).
         const d = C.L.decks.find((x) => x.id === lv.deck);

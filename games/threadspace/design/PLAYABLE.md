@@ -380,6 +380,21 @@ does not), so something in the saved crew state adds a missing object.
   outer face on the line), so neighbours meet back to back. On the Heron, standing still, 3 to 10% of the screen
   changed from one frame to the next; now under 2%, and that is the screens and the crew.
 
+- **The map from another ship's page.** Going into one of the Heron's crew loads her own page, and its map had only
+  her in it, to move or hold. Now, on a carried ship's page (a frigate at her mooring, a cutter in her berth), zooming
+  out to the map (or Tab to it) goes back to the host's page with the map open on her (main.mjs `toHostMap`,
+  `?view=space&from=<unit>`): every ship and every order is there again. She comes back where she was, with her
+  speed, attitude and her helm's order (fleet.mjs `arrive`: home, hold, fight or a move), or lying at her mooring or
+  on her cradle; Tab goes back across to the person you were in (`G.returnTo`). What does not go: what the rest of
+  the fleet was doing when you crossed (each page starts its fleet fresh, as before), and her own fighter's state.
+- **The host's fighters, seen from a cutter.** The carrier built round a cutter's page had the old code-built
+  fighters on her pads; now they are the Blender ones, as on her own page (`swapFighters(H)`).
+- **Side on, both halves.** The section cut down her centreline, which only opened the passages: the rooms either
+  side stood behind the passage walls, and every crew dot was drawn, in front of the cut or behind a wall. Now it cuts
+  just inside the rooms off the centreline (cutaway.mjs `sectionCuts`, 2.1 m out on the carrier), so her port half's
+  rooms are open with their tiles; M again turns to her starboard half from the port side, and again back. Only the
+  people in the half shown get a dot. The passages themselves are not in either half.
+
 Not done: **the carrier's hub, given the same treatment** (the spine opening at the hub ring, the turning base of the
 spokes in view, and a handhold to catch). It is the same build on `hub.mjs` (`hubHatch`, `startSwing`), and it waits
 on how the Heron's version plays. **Map and cutaway as one view**: built the same day, design/COMMAND.md step 10.

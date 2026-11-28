@@ -172,6 +172,9 @@ class Group {
   }
 }
 
+/** A point in ship `G`'s frame (three numbers) as a world point. */
+const C_toWorld = (G, at) => (G.C.obj.updateMatrixWorld(true), G.C.frame.localToWorld(new THREE.Vector3(...at)));
+
 export class Fleet {
   /** `G` the game in hand (main.mjs): `C`, `L`, `body`, `guns`, `doors`, `fighter`, `berths`, `helmSight`, `crewPilot()`,
    *  `say(text)`. `people`: the people loaded (content/people/), for a cutter crew's names. */
@@ -1234,6 +1237,39 @@ export class Fleet {
       Object.assign(params, this.orderFor(g));
     }
     goAboard(spec.ship, params, { line: line ?? `Across to the ${c.name}.` });
+  }
+
+  /** Back from her own page to the map (main.mjs `toHostMap`, `?view=space&from=`): unit `id` put out where she was,
+   *  `out` ten numbers in this ship's frame as `crossTo` writes them (her centre of mass, her velocity against this
+   *  ship, her attitude), or null if she lay at her cradle or mooring; and her helm's order in her page's words
+   *  (`order` home, hold, fight, goto with `at`) given as the map's. */
+  arrive(id, out, { order = 'hold', at = null } = {}) {
+    const g = this.unit(id), c = g?.crafts?.[0];
+    if (!c || c.state === 'lost' || !c.berth?.P) return null;
+    if (out) {
+      const { C, body } = this.G;
+      C.obj.updateMatrixWorld(true);
+      const qf = C.frame.getWorldQuaternion(new THREE.Quaternion());
+      const q = qf.clone().multiply(new THREE.Quaternion(...out.slice(6, 10)).normalize());
+      const com = C.frame.localToWorld(new THREE.Vector3(...out.slice(0, 3)));
+      const w = c.mesh;
+      this.G.scene.attach(w);
+      w.quaternion.copy(q);
+      w.position.copy(com).sub(c.berth.P.obj.position.clone().applyQuaternion(q)); // her layout's origin, from her centre of mass
+      const vel = new THREE.Vector3(...out.slice(3, 6)).applyQuaternion(qf).add(body.vel);
+      Object.assign(c, { state: 'out', t: 0, real: false });
+      c.s = Mover.state(w.position, vel, _c.set(0, 0, -1).applyQuaternion(q));
+      c.v.copy(vel);
+      c.berth.P.fittings?.snap(false);
+      g.holdAt = null;
+    }
+    if (!out) return g;
+    const step = order === 'home' ? { move: 'recover' } : order === 'goto' && at ? { move: 'move', at: C_toWorld(this.G, at) } : { move: 'hold' };
+    if (order === 'fight') {
+      const foe = this.foes().filter((f) => f.kind === 'raider' || f.kind === 'bandit').sort((a, b) => a.p.distanceTo(c.pos(_a)) - b.p.distanceTo(c.pos(_a)))[0];
+      if (foe) return this.order(id, { move: 'attack', foe: foe.id });
+    }
+    return this.order(id, step);
   }
 
   /** The map's order for cutter group `g` in her own page's words (crew-orders.mjs `fromMap`): `{ order, at?, what? }`. */
