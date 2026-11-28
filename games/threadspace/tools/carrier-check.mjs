@@ -16,6 +16,7 @@
 //   carrier.html?at=fighter&near=1&voice=0&crew=0&dc=0&hold=1&seed=7    → run('collide')
 //   carrier.html?at=fighter&near=1&voice=0&crew=0&dc=0&hold=1&seed=7    → run('bandits')
 //   carrier.html?at=fighter&near=1&voice=0&crew=0&dc=0&hold=1&seed=7    → run('missiles')
+//   carrier.html?at=fighter&near=1&voice=0&crew=0&dc=0&hold=1&seed=7    → run('dogfight')
 //   carrier.html?at=bridge&near=1&voice=0&crew=0&dc=0&hold=1&seed=7     → run('walk')
 //   carrier.html?at=bridge&near=1&voice=0&crew=0&dc=0&hold=1&seed=7     → run('float')
 //   carrier.html?at=bridge&near=1&voice=0&crew=0&dc=0&hold=1&seed=7     → run('brace')
@@ -570,6 +571,56 @@ const scenarios = {
       t: r3(t), ...n, strafed, states: states.join(' '), kills: (g.kills ?? []).map((k) => `${k.who}@${r3(k.t)}`), near: r3(near),
       pdcHp: g.pdcs.map((p) => r3(p.hp)), fhull: r3(g.fhull), parts: parts(c), raiderDead: !!g.raider?.dead, ...snap(c)
     };
+  },
+
+  /** How long her gas lasts in a turning fight (design review after the 28 November 2026 play: three times the gas and
+   *  a crossfeed). Out 4 km off her port beam with nothing about, her nose is thrown onto a new bearing every `every`
+   *  to 2×`every` s (a seeded walk: `turn[0]`° to `turn[1]`° off where it was, held on it by the attitude hold) and her
+   *  drive lit for the first `burn` s of every `burnEvery`th, until both her tanks are dry or 30 minutes have gone.
+   *  The defaults are a fight at about the cheap model's 4 kg/s of gas (`tankers.mjs` `GAS.fight`); `{ every: 2,
+   *  turn: [40, 120], burn: 1, burnEvery: 3 }` is a frantic one, about four times that. It reads `bingo`, `crossing`
+   *  and `dryRcs` where her Flight has them, so the same script runs on a build from before the crossfeed.
+   *  When she went bingo (a third of her gas), when the crossfeed opened (her gas gone: the jets on the drive's
+   *  propellant) and when she was helpless (both dry), with her tanks at each, and the gas she used a second. */
+  async dogfight(c, o = {}) {
+    const { every = 6, turn = [30, 90], burn = 2, burnEvery = 2 } = o;
+    const f = c.fighter, C = c.C, THREE = await import('three');
+    c.bayNow();
+    run_(c, 60, () => f.flight.online && f.refuelT <= 0);
+    c.input.keys.add('KeyW');
+    run_(c, 30, () => f.flying);
+    c.input.keys.delete('KeyW');
+    run_(c, 1);
+    C.obj.updateMatrixWorld(true);
+    f.obj.position.copy(C.obj.localToWorld(new THREE.Vector3(-4000, 0, -300)));
+    f.body.vel.copy(c.body.vel);
+    f.body.ang.set(0, 0, 0);
+    const fl = f.flight, P = fl.prop, T = fl.S.tank, rand = mulberry(31), dt = 1 / 30;
+    const dry = () => fl.dryRcs ?? P.rcs <= 0, bingo = () => fl.bingo ?? P.rcs <= T.rcs / 3, crossing = () => !!fl.crossing;
+    const m = new THREE.Matrix4(), up = new THREE.Vector3(0, 1, 0), dir = new THREE.Vector3(0, 0, -1).applyQuaternion(f.obj.quaternion), ax = new THREE.Vector3();
+    const tanks = () => ({ main: Math.round(P.main), rcs: Math.round(P.rcs) });
+    const at = {};
+    let t = 0, next = 0, turns = 0, burnT = 0;
+    while (t < 1800 && f.flying && !dry()) {
+      if (t >= next) {
+        // A new bearing, about an axis across the last.
+        ax.set(rand() - 0.5, rand() - 0.5, rand() - 0.5).cross(dir).normalize();
+        dir.applyAxisAngle(ax, ((turn[0] + (turn[1] - turn[0]) * rand()) * Math.PI) / 180).normalize();
+        next = t + every * (1 + rand());
+        burnT = turns++ % burnEvery ? 0 : t + burn;
+      }
+      if (t < burnT) c.input.keys.add('KeyW');
+      else c.input.keys.delete('KeyW');
+      fl.aim.setFromRotationMatrix(m.lookAt(f.obj.position, f.obj.position.clone().add(dir), up));
+      t += run_(c, dt, () => false, dt);
+      if (!at.bingo && bingo()) at.bingo = { t: r3(t), ...tanks() };
+      if (!at.cross && crossing()) at.cross = { t: r3(t), ...tanks() };
+    }
+    c.input.keys.delete('KeyW');
+    at.end = { t: r3(t), ...tanks(), dry: dry() };
+    const gasT = at.cross?.t ?? (P.rcs <= 0 ? t : null);
+    const gasRate = gasT ? r3(T.rcs / gasT) : r3((T.rcs - P.rcs) / t);
+    return { tank: { ...T }, mass: f.body.mass, turns, gasRate, ...at, minutes: { bingo: r3((at.bingo?.t ?? NaN) / 60), cross: r3((at.cross?.t ?? NaN) / 60), dry: r3(t / 60) }, phase: f.phase };
   },
 
   /** Heat-seekers and flares (weapons/missiles.mjs): the bandits' setup, but you fight back. Your fighter turns its nose
@@ -1279,15 +1330,17 @@ export function hash(out) {
 }
 
 /** One scenario, on this page (opened with its URL, above). */
-export async function run(name) {
+export async function run(name, o) {
   const c = await ready();
-  const out = JSON.parse(JSON.stringify(await scenarios[name](c)));
+  const out = JSON.parse(JSON.stringify(await scenarios[name](c, o)));
   return { hash: hash(out), ...out };
 }
 
 const PAGES = {
   approach: 'at=bridge&near=0', // a raid seen coming: `near=0` comes before the `near=1` every page gets, so it wins
-  raid: 'at=bridge', hull: 'at=bridge', helm: 'at=helm', landing: 'at=fighter', repair: 'at=fighter', collide: 'at=fighter', bandits: 'at=fighter', missiles: 'at=fighter', walk: 'at=bridge', float: 'at=bridge', brace: 'at=bridge',
+  raid: 'at=bridge', hull: 'at=bridge', helm: 'at=helm', landing: 'at=fighter', repair: 'at=fighter', collide: 'at=fighter', bandits: 'at=fighter', missiles: 'at=fighter',
+  dogfight: 'at=fighter', // how long her gas lasts in a turning fight, alone (the gas and the crossfeed, 28 November 2026)
+  walk: 'at=bridge', float: 'at=bridge', brace: 'at=bridge',
   career: 'career=ship', // the carrier's own first week (ships/carrier/career.json), not the player's career
   // The player's career (content/careers/service.json): the start page, then a page per crossing. Since the game opens
   // as the ship's command (design/COMMAND.md phase 3), its start page offers the career only when asked: `career=service`.

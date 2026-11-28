@@ -752,7 +752,7 @@ export class SpaceMap {
     if (fm && fm.phase !== 'there') return this.formPlanOf(u, fm);
     const lead = u.lead;
     const step = to ? { move: 'move', at: to } : u.step;
-    if (!step || !['move', 'attack', 'escort', 'recover', 'salvage'].includes(step.move)) return null;
+    if (!step || !['move', 'attack', 'escort', 'recover', 'salvage', 'refuel'].includes(step.move)) return null;
     let T = null, vT = new THREE.Vector3();
     if (step.move === 'move') T = step.at.clone();
     else if (step.move === 'attack') {
@@ -760,10 +760,10 @@ export class SpaceMap {
       if (!f) return null;
       T = f.p.clone();
       vT.copy(f.v);
-    } else if (step.move === 'escort') {
+    } else if (step.move === 'escort' || step.move === 'refuel') {
       T = F.posOfUnit(step.of);
       if (!T) return null;
-      T.add(step.off ?? _v.set(0, 0, 0));
+      if (step.move === 'escort') T.add(step.off ?? _v.set(0, 0, 0));
       F.velOfUnit(step.of, vT);
     } else if (step.move === 'salvage') {
       T = this.G.missions?.posOfThing(step.thing);
@@ -891,7 +891,7 @@ export class SpaceMap {
       }
       const hull = out.reduce((a, c) => a + c.hull / c.hullMax, 0) / out.length;
       const rel = _v.copy(lead.real ? G.fighter.body.vel : lead.s?.v ?? cs.v).sub(cs.v);
-      this.blip(p, planeY, { kind: u.kind, id: u.id, col: u.colour, size: u.kind === 'frigate' ? 8 : u.kind === 'cutter' ? 6 : 5, shape: u.kind === 'flight' ? 'tri' : 'diamond', label: `${u.short}${u.kind === 'flight' && !u.rider ? ` ×${out.length}` : ''}`, sub: `${km(p.distanceTo(cs.p))} · ${Math.round(rel.length())} m/s${hull < 0.98 ? ` · hull ${Math.round(hull * 100)}%` : ''}`, vel: rel, nose: lead.s?.nose, r });
+      this.blip(p, planeY, { kind: u.kind, id: u.id, col: u.bingo ? COL.arm : u.colour, size: u.kind === 'frigate' ? 8 : u.kind === 'cutter' ? 6 : 5, shape: u.kind === 'flight' ? 'tri' : 'diamond', label: `${u.short}${u.kind === 'flight' && !u.rider ? ` ×${out.length}` : ''}${u.bingo ? ' BINGO' : ''}`, sub: `${km(p.distanceTo(cs.p))} · ${Math.round(rel.length())} m/s${hull < 0.98 ? ` · hull ${Math.round(hull * 100)}%` : ''}`, vel: rel, nose: lead.s?.nose, r });
     }
     // Theirs.
     for (const f of foes) {
@@ -1519,7 +1519,10 @@ export class SpaceMap {
     const canLaunch = u.crafts.some((c) => c.state === 'parked' && !c.real);
     const anyOut = u.crafts.some((c) => c.out);
     const rows = u.crafts.map((c) => {
-      const stat = `${esc(F.whereOf(c))} · hull ${Math.round((c.hull / c.hullMax) * 100)}% · ${c.kind === 'fighter' ? `${c.ammo} rounds` : `${c.ammo} shells`}${c.bay ? ` · ${c.missiles} missiles` : ''} · fuel ${Math.round(c.prop * 100)}%`;
+      // A fighter's two tanks: her drive's propellant and her jets' gas (amber at bingo, CROSSFEED once it is gone:
+      // tankers.mjs); a tanker's, what she has left to give.
+      const gas = c.kind === 'fighter' ? ` · gas <b class="${c.gas <= 0 ? 'm-xfeed' : u.bingo || c.gas <= (this.G.L.fighter?.flight?.bingo ?? 0.333) ? 'm-bingo' : ''}">${c.gas <= 0 ? 'CROSSFEED' : `${Math.round(c.gas * 100)}%`}</b>` : '';
+      const stat = c.kind === 'tanker' ? esc(F.tankers.stat(c)) : `${esc(F.whereOf(c))} · hull ${Math.round((c.hull / c.hullMax) * 100)}% · ${c.kind === 'fighter' ? `${c.ammo} rounds` : `${c.ammo} shells`}${c.bay ? ` · ${c.missiles} missiles` : ''} · fuel ${Math.round(c.prop * 100)}%${gas}`;
       if (u.rider) {
         const key = `pilot:${c.id}`, M = esc(u.mother?.name ?? 'frigate');
         const btn = key === you ? '<i>you</i>' : c.state === 'lost' ? '' : `<button class="small" data-do="into" data-key="${esc(key)}">Fly her</button>`;
@@ -1537,17 +1540,19 @@ export class SpaceMap {
     // A frigate's fighter (rider.mjs): launched from here, then a unit of her own on the frigate's key with a dot.
     const R = u.carries, rc = R?.crafts[0];
     const rider = rc ? `<div class="m-row"><span class="m-lbl">Her fighter</span>${rc.state === 'parked' && !u.crafts.every((c) => c.state === 'lost') ? (rc.ready ? `<button class="small" data-do="rider" data-id="${esc(R.id)}">Launch fighter</button>` : `<span>${esc(F.whereOf(rc))}</span>`) : `<span>${esc(F.whereOf(rc))}</span>`}${rc.state !== 'parked' || R.plan.length ? `<button class="small" data-do="pick" data-kind="unit" data-id="${esc(R.id)}">Her card</button>` : ''}</div>` : '';
-    return `${this.head(u.name, esc(F.status(u)), u.colour)}
+    const tk = u.kind === 'tanker'; // unarmed: escort, move, hold, recover (tankers.mjs)
+    return `${this.head(u.name, esc(F.status(u)), u.bingo ? COL.arm : u.colour)}
+      ${u.bingo ? `<div class="m-note m-bingo">Bingo gas: ${u.step?.move === 'refuel' ? `going to ${esc(F.unit(u.step.of)?.name ?? 'a tanker')} for gas, then back to her orders` : u.step?.move === 'recover' ? 'coming home' : 'time for a tanker or home'}.</div>` : ''}
       ${this.formRow(u)}
       <div class="m-row">
         ${canLaunch ? `<button data-do="now" data-move="launch">${u.kind === 'frigate' ? 'Cast off' : u.rider ? 'Drop' : 'Launch'} <kbd>L</kbd></button>` : ''}
         <button class="primary" data-do="arm" data-verb="move">Move <kbd>M</kbd></button>
-        <button data-do="arm" data-verb="attack">Attack <kbd>K</kbd></button>
+        ${tk ? '' : '<button data-do="arm" data-verb="attack">Attack <kbd>K</kbd></button>'}
         <button data-do="arm" data-verb="escort">Escort <kbd>J</kbd></button>
         ${anyOut ? `<button data-do="now" data-move="recover">${u.kind === 'frigate' ? 'Moor' : u.rider ? 'Back to her bay' : 'Recover'} <kbd>R</kbd></button>` : ''}
         <button data-do="now" data-move="hold">Hold <kbd>H</kbd></button>
       </div>
-      ${this.weaponsRow(u, ['hold', 'tight', 'free'])}
+      ${tk ? `<div class="m-note">Unarmed. Escorting, she hangs ${((this.G.L.fighter?.rescue?.map?.behind ?? 2000) / 1000).toFixed(0)} km behind; a bingo fighter within ${((this.G.L.fighter?.rescue?.map?.reach ?? 15000) / 1000).toFixed(0)} km comes to her hose. From a cockpit, 1 calls her to you.</div>` : this.weaponsRow(u, ['hold', 'tight', 'free'])}
       ${this.planRows(u)}
       ${rider}
       <details class="m-crew"${u.rider ? ' open' : ''}><summary>${u.kind === 'flight' && !u.rider ? 'Her fighters and pilots' : 'Her state'}</summary>${rows}</details>

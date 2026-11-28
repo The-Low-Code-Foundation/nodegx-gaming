@@ -86,7 +86,9 @@ export class StatusCalls {
       drive: (H.drive ?? 1) > 0,
       main: leaking('main'),
       rcs: leaking('rcs'),
-      jetsBad: H.blocks.some((k) => k < (w?.jetsBad ? JETS.good : JETS.bad))
+      jetsBad: H.blocks.some((k) => k < (w?.jetsBad ? JETS.good : JETS.bad)),
+      bingo: !!F.flight?.bingo,
+      cross: !!F.flight?.crossing
     };
     if (w && this.fobj === D.obj && !quiet) {
       if (w.drive && !now.drive) this.say('fighter-drive-offline', 'down');
@@ -94,6 +96,8 @@ export class StatusCalls {
       if (!w.main && now.main) this.say('fighter-leak', 'down', { what: 'Propellant leak.' });
       if (!w.rcs && now.rcs) this.say('fighter-leak', 'down', { what: 'Jet gas leak.' });
       if (!w.jetsBad && now.jetsBad) this.say('fighter-jets', 'down');
+      if (!w.bingo && now.bingo && !now.cross) this.say('fighter-bingo', 'down');
+      if (!w.cross && now.cross) this.say('fighter-crossfeed', 'down');
     }
     this.fwas = now;
     this.fobj = D.obj;
@@ -120,6 +124,8 @@ export class StatusCalls {
     else if (id === 'fighter-drive-restored') this.C.bus?.emit('call', { id: 'fighter-drive-restored', ...vars });
     else if (id === 'fighter-leak') this.C.bus?.emit('call', { id: 'fighter-leak', ...vars });
     else if (id === 'fighter-jets') this.C.bus?.emit('call', { id: 'fighter-jets', ...vars });
+    else if (id === 'fighter-bingo') this.C.bus?.emit('call', { id: 'fighter-bingo', ...vars });
+    else if (id === 'fighter-crossfeed') this.C.bus?.emit('call', { id: 'fighter-crossfeed', ...vars });
   }
 
   /** The alert before the words: `down` two falling tones, twice; `up` three rising; `deny` a low double buzz. */

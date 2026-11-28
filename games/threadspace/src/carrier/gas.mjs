@@ -348,9 +348,11 @@ export class DriveFx {
       }
     } else this.acc = 0;
     this.lastNp.copy(np);
-    // The jets: a glint at the valve, and a burst of cold gas flung out in a cone.
+    // The jets: a glint at the valve, and a burst of cold gas flung out in a cone (on the crossfeed, hot gas: orange).
+    const hot = fl.crossing ? 1 : 0;
     fl.noz.forEach((n, i) => {
       const gl = this.glints[i];
+      if (gl.userData.hot !== hot) (gl.userData.hot = hot), gl.material.color.set(hot ? '#ffa24a' : '#e4f0ff');
       if (n.open && !n.was) n.flash = 1;
       n.flash = n.open ? Math.max(n.flash * Math.exp(-dt / 0.05), 0.2) : n.flash * Math.exp(-dt / 0.04);
       gl.visible = n.flash > 0.02;
@@ -360,7 +362,7 @@ export class DriveFx {
       }
       // The puff itself (puff.mjs, through `gas.puffs`): told every frame, so it has the pop when the valve opens.
       const P = this.gas.puffs;
-      if (P) P.jet(n, obj.localToWorld(_c.copy(n.at)), _b.copy(n.dir).applyQuaternion(q), n.open ? 1 : 0, dt, JET_SCALE);
+      if (P) P.jet(n, obj.localToWorld(_c.copy(n.at)), _b.copy(n.dir).applyQuaternion(q), n.open ? 1 : 0, dt, JET_SCALE, hot);
     });
   }
 }

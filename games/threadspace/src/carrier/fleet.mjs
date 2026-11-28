@@ -41,6 +41,10 @@
 // turrets, laid for a ship, hit a fighter a third as often). The real fighter is the weapons' own business
 // (weapons/fighter-guns.mjs, bandits.mjs `wantsYou`).
 //
+// Jet gas and the tankers (tankers.mjs): a cheap fighter keeps her jets' gas (`gas`) beside her drive's propellant
+// (`prop`), calls bingo at a third, and goes to a tanker or home; the hangar's two tankers are units (`kind: 'tanker'`)
+// that escort a flight or formation and fill it from their load.
+//
 // Nothing here runs until an order is given, so the scripted checks (tools/carrier-check.mjs) do not move.
 
 import * as THREE from 'three';
@@ -51,6 +55,7 @@ import { thrustersFromLayout, updatePlumes } from './newton.mjs';
 import { goAboard, setEva, setPrize } from '../core/voyage.mjs';
 import { fetchJson } from '../core/ship.mjs';
 import { keepOut, route } from './pilot.mjs';
+import { Tankers } from './tankers.mjs';
 
 export const WEAPONS = { hold: 'HOLD', tight: 'TIGHT', free: 'FREE', auto: 'AUTO' };
 export const WEAPONS_WHY = {
@@ -151,7 +156,8 @@ class Craft {
     Object.assign(this, { state: 'parked', s: null, t: 0, gunT: 0, real: false, ready: true, rearmT: 0, lostT: 0 }, o);
     this.hull = this.hullMax;
     this.ammo = this.ammoMax;
-    this.prop = 1;
+    this.prop = 1; // her drive's propellant, a share of her tank
+    this.gas = 1; // her jets' gas (tankers.mjs `burn`)
     this.v = new THREE.Vector3();
   }
 
@@ -211,6 +217,8 @@ export class Fleet {
     this.makeCutters();
     this.makeFrigates();
     for (const g of this.riders ?? []) this.add(g); // after every frigate, so the map's keys stay theirs
+    this.tankers = new Tankers(this, { Group, Craft }); // the hangar's two tankers, units of their own, last
+    for (const g of this.tankers.groups) this.add(g);
   }
 
   // --- what there is -------------------------------------------------------------------------------------------------
@@ -404,6 +412,7 @@ export class Fleet {
     if (!u) return null;
     step = { ...step, t: this.time };
     if (u.kind === 'carrier') return this.orderCarrier(step);
+    if (u.kind === 'tanker' && (step.move === 'attack' || step.move === 'salvage')) return this.tankers.radio(u, 'Negative: we are unarmed. Escort, move, hold or recover.'), null;
     // A craft on her pad given somewhere to go is launched first.
     const needsOut = step.move === 'move' || step.move === 'attack' || step.move === 'escort' || step.move === 'salvage';
     const steps = needsOut && !u.crafts.some((c) => c.out) && !(then && u.plan.some((s) => s.move === 'launch')) && u.crafts.some((c) => c.state === 'parked') ? [{ move: 'launch', t: this.time }, step] : [step];
@@ -512,6 +521,7 @@ export class Fleet {
     if (s.move === 'move') return `move to a point ${km(s.at.distanceTo(this.G.C.obj.position))} from the carrier`;
     if (s.move === 'attack') return `attack the ${this.foe(s.foe)?.name.toLowerCase() ?? 'contact'}`;
     if (s.move === 'escort') return `escort the ${s.of?.startsWith('m:') ? this.G.missions?.thingName(s.of.slice(2)) ?? 'ship' : this.unit(s.of)?.name.toLowerCase() ?? 'carrier'}`;
+    if (s.move === 'refuel') return `to ${this.unit(s.of)?.name ?? 'a tanker'} for gas`;
     if (s.move === 'salvage') return `${s.why === 'scan' ? 'survey' : s.why === 'board' ? 'board' : 'salvage'} the ${this.G.missions?.thingName(s.thing) ?? 'thing'}`;
     if (u?.rider) return { launch: 'drop from her bay', recover: `back to her bay under the ${u.mother?.name ?? 'frigate'}`, hold: 'hold station' }[s.move] ?? s.move;
     return { launch: u?.kind === 'frigate' ? 'cast off' : 'launch', recover: u?.kind === 'frigate' ? 'back to her mooring' : 'recover aboard', hold: 'hold station' }[s.move] ?? s.move;
@@ -531,7 +541,7 @@ export class Fleet {
     if (n('landing')) bits.push(`${n('landing')} landing`);
     if (n('parked')) bits.push(`${n('parked')} aboard`);
     if (n('lost')) bits.push(`${n('lost')} lost`);
-    return `${bits.join(', ')}${u.note ? ` · ${u.note}` : ''}`;
+    return `${u.bingo ? 'BINGO · ' : ''}${bits.join(', ')}${u.note ? ` · ${u.note}` : ''}`;
   }
 
   // --- formations ----------------------------------------------------------------------------------------------------
@@ -764,6 +774,7 @@ export class Fleet {
     // The carrier: a finished plan is done with.
     if (this.carrier.plan.length && !G.pilot?.busy) this.carrier.plan = [];
     this.formsFrame(dt);
+    this.tankers.frame(dt); // who is fighting (for their gas), bingo, the tankers' stations
     for (const g of this.groups) this.groupFrame(g, dt);
     this.fight(dt);
     this.bay();
@@ -788,6 +799,9 @@ export class Fleet {
         const ph = F.phase;
         c.state = ph === 'flying' ? 'out' : ph === 'launch' ? 'launch' : ph === 'landing' || ph === 'turn' ? 'landing' : ph === 'wrecked' ? 'lost' : 'parked';
         c.v.copy(F.body.vel);
+        const T = this.G.L.fighter.flight.tank; // her tanks as the cockpit has them, for her card and her bingo
+        c.prop = Math.max(0, Math.min(1, F.flight.prop.main / T.main));
+        c.gas = Math.max(0, Math.min(1, F.flight.prop.rcs / T.rcs));
         if (c.state === 'out') {
           c.s ??= Mover.state(c.mesh.position, F.body.vel, _a.set(0, 0, -1).applyQuaternion(c.mesh.quaternion));
           c.s.p.copy(c.mesh.position);
@@ -839,7 +853,8 @@ export class Fleet {
       else if (c.state === 'parked' && !c.ready && (c.rearmT -= dt) <= 0) {
         c.ready = true;
         c.ammo = c.ammoMax;
-        c.prop = 1;
+        c.prop = c.gas = 1;
+        if (c.kind === 'tanker') this.tankers.refilled(c);
         // In her frigate's bay: fuel and rounds from the frigate; missiles and repairs only from the carrier's deck crew,
         // so only while the frigate lies at her mooring.
         if (c.bay && this.motherOf(c)?.state === 'parked') (c.missiles = c.missilesMax), (c.hull = c.hullMax);
@@ -853,9 +868,10 @@ export class Fleet {
       return;
     }
     if (s?.move === 'recover') return this.recoverFrame(g, dt);
+    if (s?.move === 'refuel') return this.tankers.refuelFrame(g, dt);
     const T = _a, vT = _b.set(0, 0, 0);
     let hold = false, form = null;
-    if (!s || s.move === 'hold' || s.move === 'launch') {
+    if (!s || s.move === 'hold' || s.move === 'launch' || g.serving) {
       g.holdAt ??= lead.pos(new THREE.Vector3());
       T.copy(g.holdAt);
       hold = true;
@@ -906,6 +922,7 @@ export class Fleet {
       g.note = form.phase === 'form' ? 'in her slot, waiting on the rest' : `in formation · ${PHASE_NAME[Gd.ph] ?? Gd.ph} · ${km(Gd.p.distanceTo(form.at))} to go`;
       this.place(lead);
       lead.prop = Math.max(0, lead.prop - (Gd.ph === 'burn' || Gd.ph === 'brake' ? dt / 600 : Gd.ph === 'jets' ? dt / 6000 : 0));
+      this.tankers.burn(lead, g, lead.s.ph, dt);
     } else if (!lead.real) {
       // A cutter keeps to flight control's speed near the carrier, as her crew pilot does when she is flown for real
       // (berth.mjs `RECOVER`: 20 m/s inside 900 m), and opens up to her cruise over the next kilometre.
@@ -925,7 +942,8 @@ export class Fleet {
       } else if (s?.move === 'move' && lead.s.ph === 'there' && !W) this.next(g);
       this.place(lead);
       lead.prop = Math.max(0, lead.prop - (lead.s.ph === 'burn' || lead.s.ph === 'brake' ? dt / 600 : lead.s.ph === 'jets' ? dt / 6000 : 0));
-    } else g.note = 'flown by you';
+      this.tankers.burn(lead, g, lead.s.ph, dt);
+    } else g.note = lead.kind === 'tanker' ? 'gone to your fighter with her hose' : 'flown by you';
     // The wingmen: in their slots off the lead.
     noseQuat(lead.s.nose, _q);
     let k = 1;
@@ -937,6 +955,7 @@ export class Fleet {
       c.s.v.copy(lead.real ? this.G.fighter.body.vel : lead.s.v);
       c.s.nose.copy(lead.s.nose);
       c.prop = lead.prop;
+      c.gas = lead.gas;
       this.place(c);
     }
   }
@@ -984,6 +1003,7 @@ export class Fleet {
 
   /** Off the pad and down the lane (a fighter), or out on the cradle's arms (a cutter); then hers in the world. */
   launchFrame(c, dt) {
+    if (c.kind === 'tanker') return this.tankers.launchFrame(c, dt); // off her stand along the hangar (tankers.mjs)
     c.t += dt;
     const w = c.mesh, h = c.home;
     const ahead = _a.set(0, 0, -1).applyQuaternion(h.quat);
@@ -1033,6 +1053,7 @@ export class Fleet {
   /** The point off her door that a craft comes home through, in the world. */
   gateOf(c, out = new THREE.Vector3()) {
     const { C, L } = this.G;
+    if (c.kind === 'tanker') return this.tankers.gateOf(c, out);
     if (c.bay) return c.home.parent.localToWorld(out.set(c.home.pos.x, c.home.pos.y - (c.bay.drop ?? 16) - BAY.gate, c.home.pos.z));
     if (c.kind === 'fighter') {
       const [gx, gy] = L.fighter.landing.gate;
@@ -1145,6 +1166,7 @@ export class Fleet {
   }
 
   startLanding(c) {
+    if (c.kind === 'tanker') return this.tankers.startLanding(c);
     const w = c.mesh, h = c.home;
     this.G.C.obj.updateMatrixWorld(true);
     h.parent.attach(w);
@@ -1167,6 +1189,7 @@ export class Fleet {
   }
 
   landFrame(c, dt) {
+    if (c.kind === 'tanker') return this.tankers.landFrame(c, dt);
     c.t += dt;
     const k = Math.min(1, c.t / c.pathT), w = c.mesh;
     w.position.copy(c.path.getPointAt(smooth(k)));
@@ -1342,7 +1365,7 @@ export class Fleet {
     // Out: the real fighter, where she is, as fast as she goes.
     const w = c.mesh, wp = w.position.clone(), wq = w.quaternion.clone();
     const tank = G.L.fighter.flight.tank;
-    w.userData.prop = { main: tank.main * c.prop, rcs: tank.rcs * Math.max(0.3, c.prop) };
+    w.userData.prop = { main: tank.main * c.prop, rcs: tank.rcs * c.gas };
     c.home.parent.add(w);
     w.position.copy(c.home.pos);
     w.quaternion.copy(c.home.quat);
@@ -1380,6 +1403,7 @@ export class Fleet {
     const w = F.obj;
     c.s = Mover.state(w.position, F.body.vel, _a.set(0, 0, -1).applyQuaternion(w.quaternion));
     c.prop = Math.max(0, Math.min(1, F.flight.prop.main / G.L.fighter.flight.tank.main));
+    c.gas = Math.max(0, Math.min(1, F.flight.prop.rcs / G.L.fighter.flight.tank.rcs));
     c.state = 'out';
     c.real = false;
     G.cockpit?.detach();
@@ -1430,8 +1454,9 @@ export class Fleet {
   }
 
   whereOf(c) {
-    const fr = c.kind === 'frigate', home = c.bay ? `In her bay under the ${c.group.mother?.name ?? 'frigate'}` : fr ? 'At her mooring' : c.kind === 'cutter' ? 'On her cradle' : 'On her pad';
+    const fr = c.kind === 'frigate', home = c.bay ? `In her bay under the ${c.group.mother?.name ?? 'frigate'}` : fr ? 'At her mooring' : c.kind === 'cutter' ? 'On her cradle' : c.kind === 'tanker' ? 'On her stand' : 'On her pad';
     if (c.bay && c.state === 'launch') return 'Dropping from her bay';
+    if (c.kind === 'tanker' && c.state === 'parked') return c.ready ? (c.spot.home ? home : 'Out on a rescue from the cockpit') : `${home}, filling`;
     if (c.bay && c.state === 'landing') return 'Rising into her bay';
     if (c.state === 'parked') return c.ready ? home : `${home}, refuelling`;
     if (c.state === 'lost') return 'Lost';
@@ -1539,7 +1564,7 @@ export class Fleet {
       id: g.id, weapons: g.weapons, plan: g.plan.map(step), holdAt: g.holdAt ? pt(g.holdAt) : null,
       began: g.began, lastLaunch: g.lastLaunch ?? null, form: g.form ?? null, locked: g.locked ?? null,
       crafts: g.crafts.map((c) => {
-        const o = { id: c.id, state: c.state === 'launch' ? 'parked' : c.state === 'landing' ? 'parked' : c.state, hull: c.hull, ammo: c.ammo, prop: c.prop, missiles: c.missiles, ready: c.ready, rearmT: c.rearmT };
+        const o = { id: c.id, state: c.state === 'launch' ? 'parked' : c.state === 'landing' ? 'parked' : c.state, hull: c.hull, ammo: c.ammo, prop: c.prop, gas: c.gas, load: c.load ? { ...c.load } : undefined, missiles: c.missiles, ready: c.ready, rearmT: c.rearmT };
         if (c.state === 'landing') Object.assign(o, { ready: false, rearmT: REARM * (this.rearmK ?? 1) });
         if (c.state === 'launch') Object.assign(o, { ready: true });
         if (c.state === 'out') {
@@ -1596,7 +1621,8 @@ export class Fleet {
       for (const cs of s.crafts ?? []) {
         const c = g.crafts.find((x) => x.id === cs.id);
         if (!c) continue;
-        Object.assign(c, { hull: cs.hull, ammo: cs.ammo, prop: cs.prop, missiles: cs.missiles, ready: cs.ready, rearmT: cs.rearmT ?? 0 });
+        Object.assign(c, { hull: cs.hull, ammo: cs.ammo, prop: cs.prop, gas: cs.gas ?? 1, missiles: cs.missiles, ready: cs.ready, rearmT: cs.rearmT ?? 0 });
+        if (c.load && cs.load) Object.assign(c.load, cs.load);
         if (cs.state === 'lost') {
           this.G.scene.attach(c.mesh);
           Object.assign(c, { state: 'lost', hull: 0, s: null });
@@ -1613,6 +1639,7 @@ export class Fleet {
           c.v.copy(vel);
           if (c.kind === 'fighter') foldWings(w, 0), setGear(w, 0);
           if (c.bay) c.bay.set?.(0);
+          if (c.kind === 'tanker') this.tankers.ensure(c);
           c.berth?.P?.fittings?.snap(false);
         }
       }

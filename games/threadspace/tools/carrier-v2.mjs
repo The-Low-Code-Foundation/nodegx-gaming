@@ -876,6 +876,25 @@ const thrusters = {
 // a hull this wide. Distances out from the centre line (the game uses them on whichever side a pad faces): her wings
 // spread just outside the hull, she is handed over 12 m out, and the landing gate is 28 m out, 4 m over the floor.
 const fighter = structuredClone(v1.fighter);
+// Jet gas for a whole fight (design review after the 28 November 2026 play, D2 = A): v1's 1.2 t of cold gas held about
+// three minutes of hard turning (each 30 kN jet at 300 s burns 10 kg/s; the `dogfight` check averages 6 kg/s), so a
+// squadron was dry and tumbling after one skirmish. The starboard saddle tank is now wound to three times the pressure
+// (the same bottle, 3.6 t of gas), and when it is dry the jets draw on the drive's propellant through a crossfeed at
+// three times the burn (flight.mjs `cross`). The 2.4 t more makes her 14.4 t full: the drive's 360 kN gives 2.6 g, not
+// 3.1, and her inertia grows by that gas in its tank (a cylinder at x 1.38, y −0.12, z −1.86 to 3.46, r 0.56, about her
+// centre of mass). Port and starboard now weigh 3.0 t and 3.6 t, so her centre of mass stays where it was (0.06 m off).
+{
+  const GAS = 3600, add = GAS - fighter.flight.tank.rcs, F = fighter.flight;
+  const [cx, cy, cz] = F.com, x = 1.38 - cx, y = -0.12 - cy, z = (-1.86 + 3.46) / 2 - cz, len = 3.46 + 1.86, r = 0.56;
+  const along = (len * len) / 12 + (r * r) / 4; // a solid cylinder about an axis across it, through its middle
+  F.inertia = [F.inertia[0] + add * (y * y + z * z + along), F.inertia[1] + add * (x * x + z * z + along), F.inertia[2] + add * (x * x + y * y + (r * r) / 2)].map((v) => Math.round(v / 100) * 100);
+  F.tank.rcs = GAS;
+  F.cross = 3; // dry of gas, the jets burn the drive's propellant at this many times the gas they would
+  fighter.mass += add;
+  fighter.about = fighter.about.replace('12 t; the main drive gives about 3 g', `${fighter.mass / 1000} t full; the main drive gives about ${Math.round((fighter.thrusters.main[0].force / fighter.mass / 9.81) * 10) / 10} g`);
+  F.about = F.about.replace('3 t of torch-drive propellant and 1.2 t of cold gas (about 250 m/s of sliding).', `3 t of torch-drive propellant and ${GAS / 1000} t of cold gas (about 850 m/s of sliding; the starboard tank at three times v1's pressure). \`cross\`: dry of gas, the jets draw on the drive's propellant through a crossfeed, burning that many times the gas they would (hotter, orange, harsher); she is helpless only when both tanks are dry. \`bingo\`: at that fraction of her gas she calls bingo and, under the map's orders, goes to a tanker or home.`);
+  F.bingo = 0.333;
+}
 {
   const hg = comps.find((c) => c.id === 'hangar');
   // The hull's width along the hangar: the loft sections either side of each point of it (the sleeve ends just forward).
@@ -909,14 +928,20 @@ fighter.collide = {
 // Home, each goes in `bay` m along the hangar from her pad (toward `bayMid`, the middle of the fighters' stretch of the
 // door: over the next pad, never the berths), from `home` m out past the gate, and is
 // stowed `stow` m in from the centre line after `inT` s.
+// A tanker carries `load` kg [drive propellant, jet gas] to give (about six fills of a bingo fighter); it comes home
+// when it has nothing left worth giving. On the space map (fleet.mjs, tankers.mjs) the two tankers are units of their
+// own: `map.behind` metres behind the flight or formation they escort, a bingo fighter within `map.reach` metres comes
+// to it, waits off it `map.queue` metres while another takes the hose, and a top-up takes `map.hook` seconds more than
+// the flow does; home, a tanker is filled again in `map.refill` seconds.
 fighter.rescue = {
   launch: 14, accel: 40, cruise: 450, margin: 0.55, jets: 6, turn: 1.8, tau: 0.5, clear: 22, near: 60,
   dock: { dist: 2.5, speed: 1.5 },
   grab: { spin: 0.04, hold: 34, range: 4, despin: 0.35, steady: 0.012 }, // a tumbling fighter: hold off her centre, a line on her, her spin taken off (rad/s, m, rad/s²)
   tow: { accel: 16, cruise: 320, beyond: 40 },
   bay: r3(PAD), bayMid: r3(doorZ[0] + PADS / 2), home: 12, stow: 14, inT: 6,
+  map: { behind: 2000, reach: 15000, queue: 120, hook: 6, refill: 90 },
   kinds: {
-    tanker: { station: [0, 8, 0.5], hoseAt: [0, -3.6, 2.2], port: [0, 1.4, 1], flow: [300, 120], hose: 9 },
+    tanker: { station: [0, 8, 0.5], hoseAt: [0, -3.6, 2.2], port: [0, 1.4, 1], flow: [300, 120], hose: 9, load: { main: 12000, rcs: 9000 } },
     tug: { station: [0, 0.6, -42], hoseAt: [0, 0.1, 5.2], port: [0, 0.2, -5.6], cable: 30, swing: 0.8, damp: 1.5 }
   }
 };
