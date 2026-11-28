@@ -22,6 +22,8 @@
 //                                    `pilot.release()` (the next order: a career's, the helm's)
 //   { do: 'turn', to }               `to`: 'prograde', 'retrograde', 'host-parallel', or an attitude in the frame
 //                                    ([x, y, z, w] or a Quaternion)
+//   { do: 'stop' }                   to rest against the frame where she is: turn over, brake, done under the jets'
+//                                    speed (the first leg for a ship handed over in flight)
 //   { do: 'recover' }                to the lane's holding point, parallel to the host, request recovery (L), slide in
 //                                    down the lane to the cradle's arms, by the rules and tolerances you get
 //                                    (recovery.mjs). Waved off, it backs out and comes again; waved off twice, it
@@ -504,12 +506,20 @@ export class Pilot {
     const to = _r.copy(T).sub(this.p), d = to.length(), rhat = _a.copy(to).multiplyScalar(1 / Math.max(d, 1e-6));
     const sp = this.v.length(), vc = this.v.dot(rhat);
     const aFull = this.mainAcc(), aBurn = aFull * K.thr;
+    // What stopping costs from the closing speed she has: the flip (coasting), then the burn; and the jets' last metres.
+    const vCap = o.through ? o.vEnd : Math.min(o.speed ?? Infinity, K.vMax);
+    const short = 35 + K.tol, light = this.G.drive?.delay?.() ?? 0;
+    const stop = vc > o.vEnd + 1 ? vc * (this.flipTime() + light) + (vc * vc - o.vEnd * o.vEnd) / (2 * aBurn * 0.85) + short : 0;
+    // Already coming on too fast to stop (handed a ship in flight: the space map's crossing, fleet.mjs `crossTo`):
+    // turn over and brake first, never a turn toward the point she is about to hit.
+    const tooFast = !o.through && aFull >= this.minMain && vc > K.vJets && stop >= d;
     if (L.ph === 'plan') {
       // A short hop, or no drive to speak of: the jets alone. Else turn, burn, flip, burn.
-      L.ph = d < (L.hop ?? K.hop) || aFull < this.minMain ? 'jets' : 'turn';
+      L.ph = tooFast ? 'flip' : d < (L.hop ?? K.hop) || aFull < this.minMain ? 'jets' : 'turn';
       L.hold = F.quat(new THREE.Quaternion()).invert().multiply(this.C.obj.quaternion); // the attitude she has, in the frame
       L.called = false;
     }
+    if (L.ph === 'turn' && tooFast) L.ph = 'flip';
     if (L.ph === 'jets' && this.replan && !o.through && d > 1.5 * (L.hop ?? K.hop) && aFull >= this.minMain) L.ph = 'turn';
     if (L.ph === 'jets') {
       this.steer(_aim.copy(F.quat(_fq)).multiply(L.hold));
@@ -523,10 +533,6 @@ export class Pilot {
       this.phase = `on the jets · ${km(d)} to go`;
       return d < o.tol && sp < o.vTol;
     }
-    // What stopping costs from the closing speed she has: the flip (coasting), then the burn; and the jets' last metres.
-    const vCap = o.through ? o.vEnd : Math.min(o.speed ?? Infinity, K.vMax);
-    const short = 35 + K.tol, light = this.G.drive?.delay?.() ?? 0;
-    const stop = vc > o.vEnd + 1 ? vc * (this.flipTime() + light) + (vc * vc - o.vEnd * o.vEnd) / (2 * aBurn * 0.85) + short : 0;
     // Across the line to the point, the jets take out what drift there is (her own x and y: the drive has z).
     const across = () => this.push(_t.copy(rhat).multiplyScalar(vc), [1, 1, 0]);
     if (L.ph === 'turn' || L.ph === 'burn' || L.ph === 'coast') {
@@ -575,6 +581,28 @@ export class Pilot {
       return false;
     }
     return false;
+  }
+
+  /** To rest against the frame, where she is: turn over and brake along the way she is going, then the jets. The
+   *  first leg of anything handed a ship in flight (crew-orders.mjs `fromMap`): a ship coming on fast is stopped
+   *  before anything is planned from where she is, whichever way the next point lies. */
+  fly_stop(L, dt) {
+    L.dt = dt;
+    const K = this.K, raw = this.raw, sp = this.v.length();
+    // Done at a walking pace, or when the jets have had long enough at the last of it (hurt jets: on as she is).
+    if (sp < 0.5 || (L.jetsT ?? 0) > 12) return this.next();
+    if (sp < 1.5 || this.mainAcc() < this.minMain) {
+      // The last of it on the jets, as she lies: a drift left in would keep moving every aim the next leg takes.
+      L.jetsT = (L.jetsT ?? 0) + (L.dt ?? 0.016);
+      this.steer(this.C.obj.quaternion);
+      this.push(_t.set(0, 0, 0));
+      this.phase = `stopping on the jets · ${sp.toFixed(1)} m/s`;
+      return;
+    }
+    // Tail first and the drive, throttled back as she slows so it doesn't overshoot into a drift the other way.
+    const ang = this.steer(this.nose(_b.copy(this.v).negate(), L.F));
+    this.phase = `${ang < 0.2 ? 'braking' : 'turning over'} to stop · ${Math.round(sp)} m/s`;
+    if (ang < 0.2) (raw[2] = -clamp(sp / (2 * Math.max(this.mainAcc(), 1e-6)), 0.03, 1)), (this.rawJets = false);
   }
 
   /** A leg that waits to be told (`hold` with `until: 'told'`) ends now; the plan goes on to its next leg. */

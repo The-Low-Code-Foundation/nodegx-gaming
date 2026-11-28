@@ -1,0 +1,624 @@
+{
+ "decks": [
+  {
+   "id": 1,
+   "name": "Main deck",
+   "floor": -1.5
+  }
+ ],
+ "compartments": [
+  {
+   "id": "bridge",
+   "name": "Bridge",
+   "deck": 1,
+   "access": "walk",
+   "system": "bridge",
+   "x": [
+    -4.8,
+    4.8
+   ],
+   "z": [
+    -30,
+    -19
+   ],
+   "float": true,
+   "windows": [
+    {
+     "side": "n",
+     "from": -3.4,
+     "to": 3.4,
+     "sill": 1,
+     "head": 2.4
+    }
+   ]
+  },
+  {
+   "id": "passage",
+   "name": "Spine passage",
+   "deck": 1,
+   "access": "walk",
+   "system": "corridor",
+   "x": [
+    -1,
+    1
+   ],
+   "z": [
+    -19,
+    25
+   ],
+   "float": true
+  },
+  {
+   "id": "captain",
+   "name": "Captain's cabin",
+   "deck": 1,
+   "access": "walk",
+   "system": "quarters",
+   "x": [
+    -5.2,
+    -1
+   ],
+   "z": [
+    -19,
+    -12
+   ],
+   "float": true,
+   "fit": "office"
+  },
+  {
+   "id": "airlock",
+   "name": "Airlock",
+   "deck": 1,
+   "access": "walk",
+   "system": "corridor",
+   "x": [
+    1,
+    5.2
+   ],
+   "z": [
+    -19,
+    -15.4
+   ],
+   "float": true,
+   "airlock": true
+  },
+  {
+   "id": "ops-locker",
+   "name": "Damage control locker",
+   "deck": 1,
+   "access": "walk",
+   "system": "damage",
+   "x": [
+    1,
+    5.2
+   ],
+   "z": [
+    -15.4,
+    -12
+   ],
+   "float": true,
+   "fit": "lockers"
+  },
+  {
+   "id": "tubes",
+   "name": "Torpedo tubes",
+   "access": "sealed",
+   "system": "magazine",
+   "x": [
+    -2,
+    2
+   ],
+   "y": [
+    -1.2,
+    1.2
+   ],
+   "z": [
+    -33.6,
+    -30.2
+   ]
+  },
+  {
+   "id": "sensor-nose",
+   "name": "Forward sensors",
+   "access": "sealed",
+   "system": "sensors",
+   "x": [
+    -1.2,
+    1.2
+   ],
+   "y": [
+    -1,
+    1
+   ],
+   "z": [
+    -37,
+    -34
+   ]
+  },
+  {
+   "id": "magazine-fwd",
+   "name": "Torpedo and point defence stores",
+   "access": "sealed",
+   "system": "magazine",
+   "x": [
+    -3.4,
+    3.4
+   ],
+   "y": [
+    -4.1,
+    -1.6
+   ],
+   "z": [
+    -29,
+    -13
+   ]
+  },
+  {
+   "id": "pdc-mag",
+   "name": "Point defence magazine",
+   "access": "sealed",
+   "system": "pdc",
+   "x": [
+    -3.4,
+    3.4
+   ],
+   "y": [
+    1.6,
+    4.1
+   ],
+   "z": [
+    -18,
+    -13
+   ]
+  },
+  {
+   "id": "sensor-room",
+   "name": "Sensor processing",
+   "access": "sealed",
+   "system": "sensors",
+   "x": [
+    -3.4,
+    3.4
+   ],
+   "y": [
+    1.6,
+    4.1
+   ],
+   "z": [
+    -29,
+    -18.2
+   ]
+  },
+  {
+   "id": "bearings",
+   "name": "Spin bearings and pod lifts",
+   "access": "sealed",
+   "system": "aux",
+   "x": [
+    -1.6,
+    1.6
+   ],
+   "y": [
+    1.6,
+    2.3
+   ],
+   "z": [
+    -8,
+    8
+   ]
+  },
+  {
+   "id": "workshop",
+   "name": "Workshop",
+   "deck": 1,
+   "access": "walk",
+   "system": "repair",
+   "x": [
+    -5.4,
+    -1
+   ],
+   "z": [
+    12,
+    19
+   ],
+   "float": true,
+   "fit": "workshop"
+  },
+  {
+   "id": "stores",
+   "name": "Stores",
+   "deck": 1,
+   "access": "walk",
+   "system": "stores",
+   "x": [
+    -5.4,
+    -1
+   ],
+   "z": [
+    19,
+    25
+   ],
+   "float": true,
+   "fit": "shelves"
+  },
+  {
+   "id": "wardroom",
+   "name": "Wardroom",
+   "deck": 1,
+   "access": "walk",
+   "system": "mess",
+   "x": [
+    1,
+    5.4
+   ],
+   "z": [
+    12,
+    19
+   ],
+   "float": true,
+   "fit": "tables"
+  },
+  {
+   "id": "switchgear",
+   "name": "Switchgear",
+   "access": "sealed",
+   "system": "power",
+   "x": [
+    1,
+    5.4
+   ],
+   "y": [
+    -1.5,
+    1.5
+   ],
+   "z": [
+    19,
+    25
+   ]
+  },
+  {
+   "id": "life-support",
+   "name": "Life support",
+   "access": "sealed",
+   "system": "life-support",
+   "x": [
+    -3,
+    3
+   ],
+   "y": [
+    1.6,
+    4.4
+   ],
+   "z": [
+    12.4,
+    16.8
+   ]
+  },
+  {
+   "id": "tank-keel",
+   "name": "Keel tank",
+   "access": "sealed",
+   "system": "tanks",
+   "x": [
+    -3.5,
+    3.5
+   ],
+   "y": [
+    -4.4,
+    -1.6
+   ],
+   "z": [
+    12.4,
+    16.8
+   ]
+  },
+  {
+   "id": "heatsink",
+   "name": "Heat sinks",
+   "access": "sealed",
+   "system": "heat",
+   "x": [
+    3.1,
+    4.6
+   ],
+   "y": [
+    1.6,
+    3.6
+   ],
+   "z": [
+    12.4,
+    16.8
+   ]
+  },
+  {
+   "id": "barbette-dorsal",
+   "name": "Dorsal turret barbette",
+   "access": "sealed",
+   "system": "turret",
+   "x": [
+    -1.6,
+    1.6
+   ],
+   "y": [
+    1.6,
+    4.6
+   ],
+   "z": [
+    17,
+    23
+   ]
+  },
+  {
+   "id": "barbette-ventral",
+   "name": "Ventral turret barbette",
+   "access": "sealed",
+   "system": "turret",
+   "x": [
+    -1.6,
+    1.6
+   ],
+   "y": [
+    -4.6,
+    -1.6
+   ],
+   "z": [
+    17,
+    23
+   ]
+  },
+  {
+   "id": "magazine-dorsal",
+   "name": "Dorsal turret magazine",
+   "access": "sealed",
+   "system": "magazine",
+   "x": [
+    -1.6,
+    1.6
+   ],
+   "y": [
+    1.6,
+    4.4
+   ],
+   "z": [
+    23.2,
+    26
+   ]
+  },
+  {
+   "id": "magazine-ventral",
+   "name": "Ventral turret magazine",
+   "access": "sealed",
+   "system": "magazine",
+   "x": [
+    -1.6,
+    1.6
+   ],
+   "y": [
+    -4.4,
+    -1.6
+   ],
+   "z": [
+    23.2,
+    26
+   ]
+  },
+  {
+   "id": "tank-upper-port",
+   "name": "Reaction mass tank, upper port",
+   "access": "sealed",
+   "system": "tanks",
+   "x": [
+    -4,
+    -1.8
+   ],
+   "y": [
+    1.6,
+    3.8
+   ],
+   "z": [
+    17,
+    26
+   ]
+  },
+  {
+   "id": "tank-upper-stbd",
+   "name": "Reaction mass tank, upper starboard",
+   "access": "sealed",
+   "system": "tanks",
+   "x": [
+    1.8,
+    4
+   ],
+   "y": [
+    1.6,
+    3.8
+   ],
+   "z": [
+    17,
+    26
+   ]
+  },
+  {
+   "id": "tank-lower-port",
+   "name": "Reaction mass tank, lower port",
+   "access": "sealed",
+   "system": "tanks",
+   "x": [
+    -4,
+    -1.8
+   ],
+   "y": [
+    -3.8,
+    -1.6
+   ],
+   "z": [
+    17,
+    26
+   ]
+  },
+  {
+   "id": "tank-lower-stbd",
+   "name": "Reaction mass tank, lower starboard",
+   "access": "sealed",
+   "system": "tanks",
+   "x": [
+    1.8,
+    4
+   ],
+   "y": [
+    -3.8,
+    -1.6
+   ],
+   "z": [
+    17,
+    26
+   ]
+  },
+  {
+   "id": "drone-rack",
+   "name": "Repair drone rack",
+   "access": "sealed",
+   "system": "repair",
+   "x": [
+    -1.6,
+    1.6
+   ],
+   "y": [
+    -4.4,
+    -1.6
+   ],
+   "z": [
+    26.2,
+    28.8
+   ]
+  },
+  {
+   "id": "eng-control",
+   "name": "Engineering control",
+   "deck": 1,
+   "access": "walk",
+   "system": "engineering",
+   "x": [
+    -5,
+    5
+   ],
+   "z": [
+    25,
+    29
+   ],
+   "float": true,
+   "windows": [
+    {
+     "side": "s",
+     "from": -3,
+     "to": 3,
+     "sill": 1,
+     "head": 2.3
+    }
+   ]
+  },
+  {
+   "id": "reactor",
+   "name": "Fusion reactor",
+   "access": "sealed",
+   "system": "reactor",
+   "x": [
+    -4,
+    4
+   ],
+   "y": [
+    -3.8,
+    3.8
+   ],
+   "z": [
+    29.2,
+    33
+   ]
+  },
+  {
+   "id": "drive",
+   "name": "Main drive machinery",
+   "access": "sealed",
+   "system": "drive",
+   "x": [
+    -2.6,
+    2.6
+   ],
+   "y": [
+    -2.4,
+    2.4
+   ],
+   "z": [
+    33.2,
+    36.6
+   ]
+  }
+ ],
+ "doors": [
+  {
+   "between": [
+    "passage",
+    "bridge"
+   ],
+   "at": 0,
+   "w": 1.2
+  },
+  {
+   "between": [
+    "passage",
+    "captain"
+   ],
+   "at": -15.5,
+   "w": 1.2
+  },
+  {
+   "between": [
+    "passage",
+    "airlock"
+   ],
+   "at": -17.2,
+   "w": 1.2
+  },
+  {
+   "between": [
+    "passage",
+    "ops-locker"
+   ],
+   "at": -13.7,
+   "w": 1.2
+  },
+  {
+   "between": [
+    "passage",
+    "workshop"
+   ],
+   "at": 15.5,
+   "w": 1.2
+  },
+  {
+   "between": [
+    "passage",
+    "stores"
+   ],
+   "at": 22,
+   "w": 1.2
+  },
+  {
+   "between": [
+    "passage",
+    "wardroom"
+   ],
+   "at": 15.5,
+   "w": 1.2
+  },
+  {
+   "between": [
+    "passage",
+    "eng-control"
+   ],
+   "at": 0,
+   "w": 1.2
+  }
+ ],
+ "ladders": []
+}

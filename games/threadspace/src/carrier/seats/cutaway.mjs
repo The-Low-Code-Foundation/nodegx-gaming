@@ -16,13 +16,13 @@ export class CutawaySeat {
 
   frame(dt) {
     const { cut, walker, hud, dc, career, shipView, possession } = this.G;
-    cut.frame(dt, walker.pos.clone());
+    cut.frame(dt, walker.pos.clone(), this.G.input?.keys);
     // "You are here": only when you are someone (in the command's view with nobody taken, there is no you).
     cut.pin.visible = !this.G.command || !!possession?.cur;
     dc.markScale = career.markScale = cut.pin.scale.x;
     shipView?.frame(dt);
     const who = possession?.who;
-    hud.where(`Ship view · ${cut.levels[cut.level].name}${who ? ` · you are in ${who.name ?? who.job}` : ''}`);
+    hud.where(`Ship view · ${cut.levels[cut.level].name}${who ? ` · controlling ${who.name ?? who.job}` : ''}`);
     hud.use(null);
   }
 }

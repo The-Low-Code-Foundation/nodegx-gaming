@@ -249,7 +249,7 @@ export class CrewPanel {
     if (e.craft || e.ship) return '';
     const dept = Object.entries(S.D.departments).find(([, d]) => d.posts.includes(e.job))?.[0] ?? ({ command: 'command', flight: 'flight', engineering: 'engineering', crew: 'supply' })[e.dept];
     const d = dept && S.dept(dept), x = d?.sections[this.crew.section];
-    return x ? `<div class="p-off">One of ${x.n} in ${esc(d.name.toLowerCase())}, ${SEC[this.crew.section].toLowerCase()} watch: tired ${pc(x.tired)}, happy ${pc(x.happy)}, trained ${pc(x.trained)}. Go into them and they have a name.</div>` : '';
+    return x ? `<div class="p-off">One of ${x.n} in ${esc(d.name.toLowerCase())}, ${SEC[this.crew.section].toLowerCase()} watch: tired ${pc(x.tired)}, happy ${pc(x.happy)}, trained ${pc(x.trained)}. Take control of one and they have a name.</div>` : '';
   }
 }
 

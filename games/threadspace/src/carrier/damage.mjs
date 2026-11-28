@@ -33,6 +33,13 @@ export function dressKits(C, I, deck) {
   for (const c of C.L.compartments) {
     if (c.access !== 'walk' || c.deck !== deck.id) continue;
     const P = C.passages?.get(c.id);
+    // A frigate's pod lifts (pods.mjs, built later) come down in her spine passage: keep both walls clear round each.
+    if (P) for (const lf of C.L.pods?.lifts ?? []) {
+      const [x, z] = lf.at;
+      if (x < c.x[0] || x > c.x[1] || z < c.z[0] || z > c.z[1]) continue;
+      const t = P.ax === 'z' ? z : x;
+      for (const wl of ['lo', 'hi']) P.taken[wl].push([t - 1.6, t + 1.6]);
+    }
     if (P) lockers(C, I, P, D);
     Object.entries(D.kits).filter(([, kit]) => kit.rooms?.includes(c.id)).forEach(([k, kit], i) => rack(C, I, c, k, kit, i));
   }

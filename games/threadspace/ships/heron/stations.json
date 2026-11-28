@@ -1,0 +1,108 @@
+{
+ "stations": [
+  {
+   "room": "bridge",
+   "at": [
+    0,
+    -21
+   ],
+   "yaw": 0,
+   "pose": "sitChair",
+   "dept": "command",
+   "post": "Captain",
+   "watch": "on"
+  },
+  {
+   "room": "bridge",
+   "at": [
+    4,
+    -25.3
+   ],
+   "yaw": 0,
+   "pose": "sitChair",
+   "dept": "crew",
+   "post": "Gunner",
+   "watch": "on"
+  },
+  {
+   "room": "bridge",
+   "at": [
+    -4,
+    -25.3
+   ],
+   "yaw": 0,
+   "pose": "sitChair",
+   "dept": "command",
+   "post": "Navigator",
+   "watch": "on"
+  },
+  {
+   "room": "eng-control",
+   "at": [
+    0,
+    27.1
+   ],
+   "yaw": 3.14159,
+   "pose": "workTable",
+   "dept": "engineering",
+   "post": "Engineer",
+   "watch": "on"
+  },
+  {
+   "room": "workshop",
+   "at": [
+    -3.2,
+    15.5
+   ],
+   "yaw": 1.5708,
+   "pose": "workTable",
+   "dept": "engineering",
+   "post": "Bosun",
+   "watch": "on"
+  },
+  {
+   "room": "wardroom",
+   "at": [
+    3.2,
+    15.5
+   ],
+   "yaw": -1.5708,
+   "pose": "workTable",
+   "dept": "crew",
+   "post": "Steward",
+   "watch": "on"
+  },
+  {
+   "room": "ops-locker",
+   "at": [
+    3.1,
+    -13.6
+   ],
+   "yaw": -1.5708,
+   "pose": "workTable",
+   "dept": "flight",
+   "post": "Fighter pilot",
+   "watch": "on"
+  }
+ ],
+ "routes": {
+  "about": "Wayfinding (src/carrier/wayfinding.mjs): each route is a coloured line painted along the floor of every passage, with arrows, that turns off through the door on the way to `to`. The overhead signs and the deck plans use the same colours.",
+  "lines": [
+   {
+    "name": "Bridge",
+    "to": "bridge",
+    "color": "#58b0ff"
+   },
+   {
+    "name": "Engineering",
+    "to": "eng-control",
+    "color": "#ff9a30"
+   },
+   {
+    "name": "Airlock",
+    "to": "airlock",
+    "color": "#e8d84a"
+   }
+  ]
+ }
+}

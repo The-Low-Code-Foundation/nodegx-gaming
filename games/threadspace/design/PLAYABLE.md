@@ -1,0 +1,307 @@
+# Playable: Homeworld to look at, FTL to run
+
+Written 27 November 2026, after Richard played the overnight build (the nine COMMAND.md phases, tip `threadspace/boarding`).
+The mechanics are there. What he sees is not the game he described.
+
+## What the play found
+
+| Where | What's wrong | Why it happened |
+|---|---|---|
+| **Outside the carrier** | The drums look like solid octagonal blocks. No spokes, no lift shafts, no sense of two wheels turning. | The spokes and lifts are built (`drum.mjs` `drumOutside`), but they sit inside the fixed armoured sleeve, so you only see them through its open ends. |
+| **Space map** | A flat chart: thin rings, labels, black. Nothing like Homeworld's zoom-and-pan world. | Phase 4 drew it as a 2D canvas over the view and switched the 3D scene off, so time compression would be cheap. |
+| **Ship view** | Panels everywhere (deck list, crew list, status board, mission log, help line). You can't see the ship. | Each phase added its own panel. Nobody took one away. |
+| **No cutaway** | The first carrier's ship view sliced the roof off a flat deck so you could see every room at once, the view Richard said could one day be an FTL-style game. It's gone. | Drum rooms sit round a circle, so a flat slice through a drum cuts nothing useful. The view stayed the same while the ship changed shape. |
+| **Orders** | Click "go" and nothing happens until you unpause, so you can't tell whether the order took. | The map opens paused and waits on a target (phase 4 decision). Nothing answers back when an order is given. |
+| **Following ships** | Once ships launch you can't zoom in on one, follow it, or orbit it to watch what it's doing. | The map is 2D and the 3D view is off while it's open. |
+
+The common cause: every phase kept the carrier experiments' scaffolding and added panels on top. This plan takes it away.
+
+## The rules from here
+
+1. **The screen belongs to the world.** At most four things on screen at once: a thin top bar (time, speed ×, paused,
+   resources), a card for what's selected (bottom left, only when something is), the orders for it (a short strip
+   along the bottom), and up to three lines of mission objectives (top left, can be folded away). Everything else
+   (status board, crew list, recruits, rooms, help) opens on a key or an icon and is closed by default.
+2. **One camera, one world.** There is no separate chart. The space map is the 3D scene zoomed out. The mouse wheel
+   goes in one continuous move from a fighter's tail to the whole patch of space, Homeworld style. Past a certain
+   distance a ship gets an icon and a name alongside its model.
+3. **Anything you do answers at once.** An order draws its path, the ship acknowledges it on the radio ("Red flight,
+   moving to the ice rock, forty seconds"), and its card shows the queued orders, even while paused.
+4. **Look in, don't read.** The ship view is a picture of the ship with its people in it, not a list of them.
+
+## The work, in order (each step playable when it's done)
+
+### 1. Clear the screen (quick win) — built 27 November 2026
+- One HUD shell: the top bar, the selection card, the orders strip and the objectives. Status, Crew, Rooms, Recruits
+  and Help go into drawers behind icons on the top bar (keys: I status, C crew, H help). All closed at start.
+- The control help shows once for each view, then folds to a "?".
+- Check at 1280×720: at least 70% of the screen is the world.
+
+### 2. Orders that answer back — built 27 November 2026 (replies are subtitles; recording them is open)
+- The game runs in real time when you open the map. Space is a tactical pause, shown by a clear PAUSED band along the
+  top edge.
+- An order given while paused is drawn solid in the flight's colour with its ETA and marked QUEUED on the card. When
+  you unpause, the first leg lights up and the radio acknowledges it.
+- Every order gets a radio acknowledgement: lines pre-rendered with Gemini TTS, the radio effect added in Web Audio,
+  subtitles meanwhile.
+- Auto time compression stays (×1 while anything is in reach) and shows in the top bar.
+
+### 3. One camera: the Homeworld map (the big one) — built 27 November 2026 (see the end)
+- The 3D scene stays on. Lift `space-map.mjs`'s drawing (rings, tracks, plans) into 3D lines and sprites in the
+  scene. The cheap ships from `fleet.mjs` get real models, built once and instanced: the fighter, cutter and raider
+  `.glb` files.
+- Camera: drag to orbit the focus, right-drag to pan, wheel to zoom from 30 m to 60 km on a curve. Double-click a ship
+  (or press F) to focus on her: the camera eases over and then follows her. Torpedoes and enemies can be focused
+  too. Backspace goes back to the last focus.
+- Move orders use Homeworld's disc: a faint plane appears under the selected ship, click to place the point, Shift
+  and drag to set the height (so height orders arrive at last).
+- Background: the sector's nebula skybox (`space.mjs` `SKIES`). The grid and range rings show only while you're
+  giving an order.
+- Level of detail: within about 3 km you see the model, beyond that the model plus an icon with a name, and beyond
+  about 20 km just the icon with a short trail. That way time compression stays cheap.
+- The cheap/real swap for possession stays as it is. Focusing a ship builds nothing; going into a pilot does.
+
+### 4. The cutaway, reborn FTL style
+- **The whole ship, side on.** Hold C or zoom right in on the carrier: the camera swings to a fixed side-on view and the
+  hull is cut lengthwise (`cutaway.mjs` already has the lengthwise section). You see the spine, the hangar with its
+  fighters, the bridge tower and the engine rooms as one floor plan. Rooms are tinted by what they're for, crew are
+  small figures walking about, each with a need bubble over their head (Sims style) when something's wrong.
+- **The drums as wheels, held still.** Richard (27 November): a camera on a spinning ring would make you sick, and dots
+  whizzing past are useless. So the drum's plan is drawn **de-spun**: click a drum and the view looks down its axis,
+  cut across, in the drum's own turning frame. The wheel holds still on screen, like a floor plan: the ring of rooms
+  round the rim, both decks, the spokes and lift cars, people walking about. Only the faint stars and the fixed spine
+  behind it turn, slowly (a turn every 16 s), and they are dimmed. The camera never spins with anything you look at
+  closely. (The fallback, if the still circle still reads badly: the ring unrolled into a flat FTL strip of 40 rooms.)
+  From outside, at the whole-ship level, the wheels are shown as they are, turning (step 5).
+- Click a room: a small card next to it (who's there, what it gives, what's short). Click a person: their card, and
+  "Go into them". No lists unless you open the Crew drawer.
+- Damage shows here as FTL does: rooms flash red, breaches vent, and damage control teams can be seen running.
+
+### 5. The wheels outside — built 27 November 2026 (lift cars not moving yet)
+- The armoured sleeve becomes an open frame: armour bands at each end, then longerons with gaps between them, so from
+  outside you see the two wheels counter-rotating inside, the spokes, and the lit lift cars going up and down. Rebuilt
+  in `tools/blender/carrier_v2_build.py` (the hull) and `drum.mjs` (`drumOutside`, moving lift cars).
+- The `ship-designer.html` design (`twin-drum`) gets a "sleeve: open frame" option so later ships can choose.
+
+## Where it's built
+
+A new branch, `threadspace/playable`, cut from the `threadspace/boarding` tip so the crew sim, missions, EVA and
+boarding all come along. `main` stays where it is until Richard plays this. Steps 1 and 2 are a session together,
+then one session each for 3, 4 and 5. Steps 4 and 5 can run side by side once 3 is in, because they touch different
+files.
+
+## Decisions (recommended answer first)
+
+1. **Sleeve**: an open frame so the wheels show from outside (recommended), or keep the solid armour and show the
+   wheels only in the cutaway.
+2. **Drums in the ship view**: an end-on wheel cutaway (recommended), or unrolled into a flat strip of rooms.
+3. **Pause**: the map runs live and Space pauses it (recommended), or it opens paused with a clear queued state.
+4. **Base**: build on top of the overnight branches (recommended), or start from `main` and take only the phases worth
+   keeping.
+
+## Built so far
+
+Steps 1 and 2, on `threadspace/playable` (27 November 2026), checked in the browser at 1280×720:
+
+- **The screen**: `src/carrier/screen.mjs` and the "screen belongs to the world" section at the end of `carrier.css`.
+  The ship view at start shows the ship, the top bar, the mission's current objective, the clock, four drawer buttons
+  and one level chip. The crew list (N), the status board (I, also on the map now) and the keys (?) are drawers,
+  closed at start; each view's keys show by themselves for 9 s the first time.
+- **The map**: runs when opened; Space (or P) pauses, with a striped PAUSED band across the top; arming an order no
+  longer pauses. Each order rings its target, says QUEUED on the card while paused, and gets a reply line ("Blue lead:
+  Copy, move to a point 3.2 km from the carrier. Queued: we go when you run time."). With nothing picked the fleet is a
+  strip of chips along the bottom; the picked ship's card is bottom left, her pilots and crew folded.
+
+Left from these two steps: the replies are not voiced (Gemini lines to record), the drawers do not remember their
+state across page loads, and the help text still lives in `hud.mjs` `KEYS` as one long line per view.
+
+Then, the same day, from Richard's second look:
+
+- **The ship view opens on the whole ship, uncut** (`cutaway.mjs` `level = 0`); a deck is cut only when you pick one.
+- **A free camera in the ship view** (`cutaway.mjs` `CAM`, `move`, `focusAt`, `unfollow`): W A S D or the arrows move
+  the middle of the view across the screen (Q E down and up), faster the further out; right-drag (or Shift-drag) pans;
+  the wheel zooms toward the mouse; double-click anything (her hull, a station, a ship) and the camera glides to it and
+  keeps it in the middle as it moves. Moving lets go of anything followed, a person followed from the ship view too.
+- **The open sleeve** (step 5): `tools/blender/carrier_v2_build.py` builds it as eight longerons on the octagon's
+  corners, eight lighter ribs along its flats and a hoop round each wheel, between the heavy end rings and the ring
+  between the halves; the plating, its inner skin, the inner frames and the hatches are gone. The ship view's whole-ship
+  level shows the drums' real outside (`drum.mjs` `drumOutside`) instead of the room blocks, and their belts are marked
+  so you see them turn: a pale panel every fifth segment, an amber band over each spoke, two rows of lamps.
+  Not changed, so out of step with the picture: `integrity.mjs` still treats the sleeve as armour a shell meets
+  (`meets`), and the drums are still not solid to a fighter, who can now fly in through the frame's gaps.
+- **"Go into them" is now "Take control"** everywhere the player reads it, "Let go" is "Hand back", and the ship view's
+  line says "controlling Lt Varga".
+
+Then, from Richard's third look (sending the cutter out for the cargo pod):
+
+- **The orders pane** (`space-map.mjs` `drawOrders`, `#c-mapnow`, top right on the map): every ship that has orders or
+  is out, one line each: her state now (GETTING READY, LAUNCHING, OUT, COMING ABOARD) and the order she's on ("launch,
+  then salvage the cargo pod"), marked QUEUED while time is stopped. Ships aboard with no orders share one line. Click a
+  line to pick her.
+- **Folded lists stay open**: the map's card is drawn afresh whenever a number on it changes, which closed any list you
+  had opened ("Her crew"). It now remembers which ones you opened, by their titles.
+- **A cutter leaves at flight control's speed**: the cheap cutter on the map has her real drive (thrust over mass, at
+  three quarters), but she went straight to her 220 m/s cruise off the cradle, while flown for real she keeps to 20 m/s
+  inside 900 m of the carrier. The map's cutter now does the same (`fleet.mjs` `NEAR`), opening up over the next
+  kilometre (the mover's coast burns again when its limit rises: `flightplan.mjs`).
+- **Going into her gunner keeps her mission**: crossing to a cutter (`fleet.mjs` `crossTo`) now carries the map's
+  order (`orderFor`: home, hold, fight, or goto a point, a move's or alongside a mission's thing), and her helm flies it
+  whoever you went into (`crew-orders.mjs` `fromMap`). Before, her helm only knew "as needed", so she drifted on at
+  cruise speed into the carrier. Her pilot first brings her to rest (`pilot.mjs` `fly_stop`: tail first, the drive
+  throttled back as she slows, the jets for the last metre a second), and any stretch that starts already too fast to
+  stop turns over and brakes before anything else. Checked: handed over 1.5 km out and 145 m/s inbound, she stopped
+  650 m off the hull, flew to the holding point and came down the lane.
+  Left: a salvage order crossed over flies her alongside the thing and holds; taking it aboard happens only on the map.
+  And coming back to the map from her page starts her afresh where her page left her, without the map's plan.
+
+## Step 3, built (27 November 2026)
+
+- **One camera**: the map is the 3D world. `space-map.mjs` keeps its own camera (orbit round the focus, under her as
+  well as over, pan, an eased zoom from 30 m to 400 km) and main.mjs `drawSpace` renders the scene from it every frame,
+  paused or not, with the fighter's tone mapping and bloom. The map's canvas is clear and draws only the overlay.
+- **What you see, by distance**: close in, a ship is her model with her name under it; past `MODEL_PX` (9 px on
+  screen) she is her icon and her name, as Homeworld's tactical overlay. Her numbers show when she is picked or under
+  the mouse. Names that would land on another are left out until hovered. Each ship leaves a short fading trail (two
+  dozen points, one every half second); a cheap ship's tail glows while her drive burns. White brackets, sized to her,
+  round the one picked; faint ones round the one under the mouse. A scale bar bottom right.
+- **Focus and follow**: double-click a ship, a contact or a mission's thing (or F for the one picked, C for the
+  carrier): the camera glides over to her, closes in to see her if it was far out, and keeps her in the middle.
+- **The move disc**: M, then a ring round her at her own level out to the cursor, the spoke to the point, its plan
+  and time. Hold Shift and move the mouse up or down: the point rises above her or sinks below on a stalk ("above her
+  68 m"); let go and it stays at that height. "After the rest of her plan" moved from Shift to Ctrl (or ⌘).
+- **Grid only when ordering**: range rings and bearings show while an order is being given; the weapons range while a
+  raid is about.
+- **Round her, not through her**: on the 2D chart the cheap ships flew straight through the carrier's hull and nobody
+  could tell. `fleet.mjs` `roundHer` now gives them the real pilot's route (pilot.mjs `route` round her hull's boxes):
+  out of the bay side, then over, under or round her, re-worked once a second of game time; the mover plans afresh at
+  each new point.
+
+Then, from Richard's look at step 3:
+
+- **A map cutter flies like a ship**: she used to keep her nose where it was and slide to the point. Her flight spec
+  now has `face: true` (flightplan.mjs: on a jets hop longer than four times her tolerance she turns to face where she
+  is going), and `fleet.mjs` `drives()` works out each frame what her drive and jets must be doing from the change in
+  her velocity and spin (main throttle from the push along her nose, jets from the rest) and lights her own plumes and
+  puffs with newton.mjs `updatePlumes`, as when you fly her. The map's own tail glow is skipped for a ship that has
+  real plumes. Her brackets and name sit on her centre of mass (`Craft.mid`), not her layout's origin.
+- **The drums at every cut level**: picking a deck in the ship view used to show the drums as solid blocks; now
+  the outside of the drums (sleeve, rings, spokes) shows at every level, as in "Whole ship", and is never clipped
+  (`drum.mjs` marks its materials `uncut`).
+- **Frigates**: three concepts (Heron escort with counter-spinning crew pods, Marten spinal-gun gunship, Shrike
+  boarding frigate) were mocked up; Richard picked the Heron and the Shrike, and both are built (below).
+
+## The frigates (27 November 2026)
+
+Two new ships between the cutter and the carrier, in the starting fleet:
+
+- **The Heron** (`node tools/heron.mjs`, `ships/heron/`): an escort frigate, 75 m, 3,100 t. One weightless deck down her
+  spine, bridge to engineering, with the captain's cabin, airlock, workshop, stores and wardroom off it; two turrets
+  (dorsal and ventral), chin and aft close-in guns, two forward tubes, folding radiators. Her crew live in four pods on
+  two collars round her neck, which turn opposite ways: out, the arms run the pods to 18 m and spin them up to 4 rpm
+  (about a third of a g); stowed, they stop level and run in to lie along her neck. Six posts: captain, gunner,
+  navigator, engineer, bosun, steward.
+- **The Shrike** (`node tools/shrike.mjs`, `ships/shrike/`): a boarding frigate, 70 m, 3,400 t, two weightless decks:
+  bridge, quarters, prize berths, workshop and winch room above; the marines' assault lock behind a breaching collar in
+  her bow, armoury, brig, sick bay, galley and mess below. One turret, three close-in guns, two tubes, tow booms aft.
+  Ten posts, a marine sergeant and two marines among them.
+- Both generators share `tools/frigate-kit.mjs` (the mooring's box, the hull and overlap checks, writing the folder).
+  `carrier.html?ship=heron` and `?ship=shrike` run either alone; her start card says what she is (`blurb`).
+- **Their moving parts** (`src/carrier/fittings.mjs`, built into any ship whose layout has `pods`, `collar` or `tow`):
+  the Heron's pods (reel out, spin up; spin down, level, reel in), the Shrike's collar (runs out) and booms (lift).
+  Looks only.
+- **The carrier's two moorings** (`tools/carrier-v2.mjs`): the Heron to starboard (`frigate-stbd`), the Shrike to port
+  (`frigate-port`), abreast the drum sleeve, each naming its `ship`. `src/carrier/moorings.mjs` builds each moored
+  frigate in the carrier's frame (pods stowed), with its own seeded dice so the scripted checks' numbers stay put;
+  she is solid to the fighter you fly.
+- **On the map** (`fleet.mjs`, `kind: 'frigate'`, units `frigate-heron` and `frigate-shrike`, keys 0 and −): Cast off
+  (her lines let go and she slides out on her jets, then the Heron's pods go out and spin up), Move, Attack, Escort,
+  Hold, and Moor (to the point off her mooring, the pods stowed first, then alongside). Heavier and slower to turn
+  than a cutter; her guns are a turret's, times her turrets. Her card lists her posts with **Take control**.
+- **Across to her** (`fleet.mjs` `crossToFrigate`): her page with `?host=carrier&mooring=<id>`, at her mooring, or
+  with `&out=` where the map had her, her orders (`&order=`) flown by the hand at her helm in the carrier's frame. At
+  her mooring, E at her boarding port is **Cross to the carrier** (`?at=mooring:<id>`: the start card, then Take
+  command).
+- A claimed prize no longer goes to a mooring a frigate holds (missions.mjs `claim`).
+
+Walking in the Heron's pods (27 November 2026, `src/carrier/pods.mjs`):
+
+- Each of her four pods is a room you walk in: two crew quarters (six berths and lockers each), the galley and mess,
+  the sickbay and gym. Each room turns with its pod at the end of its arm, at a third of a g (the HUD says how far
+  from her axis and how fast), with windows either side where the stars wheel past.
+- The way in is a lift in the spine passage under each collar, one per pod ("Lift out along the arm to …"). It runs only
+  while the pods are out and turning, and says why when it won't. The way back is E at the lift trunk's door in the
+  middle of the room. Both rides are a fade.
+- If the pods are called in while you are in one (the map's Moor, or a recovery), the lift takes you up to the spine first.
+- Every scripted check kept its hash (the pods are built only on the Heron's own page). `bump` had already moved with
+  the open sleeve (82dbe9cd; the old hull.glb still gives 77d8b58e), now recorded in CLAUDE.md.
+
+Fixed after a play (28 November 2026): the way into the Heron's pods and her rooms was blocked in three places, each
+a set laid out for the carrier's big rooms landing in her small ones: a yellow repair locker in front of the aft lift
+(damage.mjs `dressKits` now keeps the passage wall clear 1.6 m either side of a pod lift), the engineering control set's
+gimbal couch standing in the after passage (sets/eng-control.mjs: the dais, desk and couch need 8 m of room from the
+window, so a 4 m deep room gets only the bank, and the engineer stands at it), and the bridge's command couch 1.3 m
+inside the bridge door (sets/bridge.mjs: the command step keeps 2 m off the after bulkhead; the carrier's is exactly 2 m
+off, so hers is unchanged). The captain's post on both frigates is now that couch. On the cutter, the hatch up into the
+dorsal turret was drawn over the crew space's doorway; it is now on the other side of the passage
+(tools/cutter.mjs, the turret's `from`).
+
+### The frigates' fighters (28 November 2026)
+
+Mocked up first (an artifact, for approval), then built with the three answers: the frigate refuels her and reloads her
+guns and flares, missiles and real repairs only from the carrier; on the map she is launched from her frigate's card and
+then flies as a unit of her own on the frigate's key with a dot; her pilot is one of the frigate's posts, on repairs
+until she flies.
+
+- **Where she rides** (`rider` in the Heron's and the Shrike's layouts, tools/heron.mjs and tools/shrike.mjs): one of
+  the carrier's own fighters (side numbers 13 and 14), radiators spread flat, under the belly with her canopy up in the
+  hull, held by two clamp arms on her back. The Heron's is under the spine passage by the airlock (z −18), the Shrike's
+  aft under the lower passage's end (z 8).
+- **Built** by `src/carrier/rider.mjs` (`buildRider(P)`: the fighter, a dark bay roof, the arms, `set(k)` to close or
+  draw them up) on the carrier's page for each moored frigate (after they are made solid, so the collision hashes stay)
+  and on a frigate's own page (`G.rider`, part of her outside). Looks only: no colliders, uses or random numbers.
+- **Her pilot**: a post on each frigate, "Fighter pilot" (Heron: the ops locker; Shrike: the mess), whose job is
+  repairs, so they work about the ship until she flies (crew-orders.mjs gives anyone not at the helm or a gun repairs).
+- **On the map** (fleet.mjs `makeRider`, a `rider` flight of one, units `rider-heron` and `rider-shrike`): the
+  frigate's card has **Launch fighter** (and her fighter's state); the fighter's card has Drop, Move, Attack, Escort,
+  Hold and **Back to her bay**. The frigate's key picks the frigate, pressed again her fighter (her chip reads `0·` or
+  `-·`). Launch: the arms open, she falls 16 m on her jets, and is out with her frigate's velocity and 3 m/s ahead.
+  Recover: to a point 30 m under the drop, matched to her frigate's velocity, then up into the bay and clamped,
+  moored or under way. She won't launch or come in while her frigate is casting off or coming alongside. In the bay her
+  fuel and rounds are topped up after `REARM`; her missiles and her hull only while her frigate is at her mooring. A
+  frigate lost takes her fighter with her if she is in the bay. Nothing runs until an order is given.
+
+**Flying her yourself (28 November 2026, the same day):**
+
+- **From the map**: her card's **Fly her** (and the ship view's roster: "Heron's fighter", fighter pilot, the Heron)
+  puts you in her cockpit (fleet.mjs `board`: the real fighter takes her with `fighter.board(-1, rider)`, where
+  `fleet.riderOf(c)` hands over her bay, her home in the frigate's frame and the frigate's velocity). In the bay: W
+  (held) draws the arms up and drops her 16 m clear in 4.3 s, then she is yours with the frigate's velocity and 3 m/s
+  down. Out where she flies: the real fighter takes her where the cheap model had her, as a carrier fighter's pilot does.
+  Tab out of her flying and she flies on with her orders (`swapOut`); let go of her in the bay and she stays clamped.
+- **Bringing her home**: no lane. The gate is 30 m under where she drops to; within 250 m of it and under 15 m/s against
+  her frigate (the frigate not casting off or coming alongside), E hands her to the bay crew (fighter.mjs `landRider`):
+  down under the keel if she is over it, up under the bay, in, and the arms close. The screens say so: the APP screen
+  reads "<FRIGATE> BAY CREW", the gate's range, and "under 15 m/s: hand over"; the HUD's speeds are against the frigate.
+  Her tanks are topped up in the bay.
+- **The pilot's way in**: a floor hatch over her canopy (the layout's `rider.hatch`: the Heron's in the spine passage by
+  the airlock, z −18.6; the Shrike's at the aft end of the lower passage, z 6.6, short of the aft ladder), drawn on the
+  frigate's own page with a yellow rim. Weightless, you take hold beside it (Space), then E "Down into her fighter":
+  across to the carrier's page (`?at=rider:<mooring id>`), seated in her in the bay. Only while the frigate lies at her
+  mooring, as her boarding port; under way it stays shut and says her fighter is flown from the host's map.
+- **And out**: E in the bay climbs up through the hatch (fleet.mjs `climbUp`): across to the frigate's page as her
+  fighter pilot (`possess=post:<k>`, the "Fighter pilot" post), moored or under way.
+
+Not done: the canopy well (you go through the hatch with a fade, not a climb you see), and the fighter seen at work from
+the frigate's own page (there she stays clamped); a recess cut into the frigates' lofted hulls (the canopy sits up
+inside the hull); the bay's mouth as solid to anything; the rescue tug's tow ends in `land()`, which for her is the bay
+crew's path from wherever the tug lets go.
+
+Not done: crew in the pods (the rooms are empty; off-watch hands at the tables and in the berths are next); a lift
+ride you see (it is a fade); the pods' weight on things you drop. The
+Shrike's collar and booms worked by anything (the boarding and the tow are still the cutter's); coming alongside her
+mooring from her own page (the map does it; at her helm you can fly to the point off it, and cross when you are within
+150 m and under 2 m/s); Blender hulls for either (they use the lofted hull); the carrier's `hull.glb` rebuilt with the
+port mooring's tow plates (it would move the collision hashes); voices for their crews.
+
+Not done from the plan: models are the cheap meshes the fleet already had (no new instancing), no "back to the last
+focus" key (Backspace stays "the last one you controlled"), the drag-box select, and voiced replies.

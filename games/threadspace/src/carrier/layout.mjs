@@ -17,6 +17,7 @@ import { dressKits } from './damage.mjs';
 import { roomSurfaces, roomLights, dressRoom, dressHangar, SETS, messTable, desk, lookKey, P as PAL } from './sets.mjs';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { buildDrums } from './drum.mjs';
+import { buildFittings } from './fittings.mjs';
 import { dressHolds, net, strap } from './weightless.mjs';
 import { wearRoom } from './sets/wear.mjs';
 import { stencilRoom, ladderStencil } from './sets/stencils.mjs';
@@ -90,6 +91,7 @@ export function buildCarrier(L, hooks = {}) {
   bake(C.machinery);
   lightViewed(C);
   buildOutside(C);
+  C.fittings = buildFittings(C, { moored: !!hooks.moored }); // a frigate's pods, collar, booms (fittings.mjs)
   buildDrums(C); // the spin drums, when the layout has them (drum.mjs)
   // Where a room's things go: its deck's Interior. A drum room's is its segment's (drum.mjs `places` sets these for
   // the spin-drum carrier); a ship without drums has only decks.

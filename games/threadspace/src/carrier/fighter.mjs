@@ -40,6 +40,10 @@ const POWER_T = 3; // seconds for the drive to spin up after you climb in (the p
 const WRECK_T = 2.2; // seconds you watch her fireball before the crash and rescue team's fade (main.mjs)
 const REFUEL_T = 4; // seconds on the pad to top the tanks up after a landing
 const IDLE = { keys: new Set(), dx: 0, dy: 0 };
+// A frigate's fighter (rider.mjs), flown from her bay under the frigate's belly: `open` s for the clamp arms to draw up,
+// `drop` s to fall clear on her jets, `away` m/s she leaves the bay at, the hand-over gate `gate` m below where she
+// falls to, and `range` m off it and `speed` m/s against the frigate for her bay crew to bring her up.
+const RIDE = { open: 0.8, drop: 3.5, away: 3, gate: 30, range: 250, speed: 15 };
 const smooth = (k) => k * k * (3 - 2 * k);
 const _v = new THREE.Vector3();
 const _w = new THREE.Vector3();
@@ -108,15 +112,20 @@ export class Fighter {
 
   // --- getting in and out ------------------------------------------------------------------------------------------
 
-  board(i) {
+  /** Into the hangar's fighter `i`; or, with `rider`, a frigate's fighter in her bay (fleet.mjs `riderOf`: { obj, bay,
+   *  home { parent, pos, quat }, vel() the frigate's velocity, ok() whether she can let her go or take her in now,
+   *  why() why not, name }). */
+  board(i, rider = null) {
     this.disabled = false;
     this.towed = false;
-    const w = this.C.fighters[i];
-    this.index = i;
+    const w = rider ? rider.obj : this.C.fighters[i];
+    this.rider = rider;
+    this.index = rider ? -1 : i;
     this.obj = w;
-    this.berth = w.parent;
-    this.home = { pos: w.position.clone(), quat: w.quaternion.clone() }; // the pad, in the carrier's frame
-    this.out = Math.sign(_v.set(0, 0, -1).applyQuaternion(w.quaternion).x) || -1; // the side she launches to and lands from
+    this.berth = rider ? rider.home.parent : w.parent;
+    // The pad, in the carrier's frame (or her bay, in the frigate's).
+    this.home = rider ? { pos: rider.home.pos.clone(), quat: rider.home.quat.clone() } : { pos: w.position.clone(), quat: w.quaternion.clone() };
+    this.out = rider ? (rider.outward ?? 1) : Math.sign(_v.set(0, 0, -1).applyQuaternion(w.quaternion).x) || -1; // the side she launches to and lands from
     // Each fighter keeps her own tanks: what you leave in her is what the next sortie starts with.
     w.userData.prop ??= { ...this.S.flight.tank };
     this.flight.reset(w, w.userData.prop);
@@ -128,9 +137,10 @@ export class Fighter {
     this.phase = 'seated';
     this.canopy = 1;
     this.canopyWant = 0;
-    this.wings = w.userData.folded ?? 1;
-    this.wingsWant = 1;
-    this.gear = this.gearWant = 1;
+    // In a frigate's bay her radiators are already spread and her gear is up: the bay is as deep as she is.
+    this.wings = rider ? 0 : w.userData.folded ?? 1;
+    this.wingsWant = rider ? 0 : 1;
+    this.gear = this.gearWant = rider ? 0 : 1;
     this.inside = null;
     this.body.vel.set(0, 0, 0);
     this.body.ang.set(0, 0, 0);
@@ -146,10 +156,12 @@ export class Fighter {
     w.traverse((m) => (m.userData.cockpitHidden && (m.visible = true), m.userData.cockpitOnly && (m.visible = false)));
     if (w.userData.strobe) w.userData.strobe.visible = false;
     openCanopy(w, 1);
-    const spot = { x: this.home.pos.x + 1, z: this.home.pos.z - (this.C.boardAt ?? 4.6), yaw: Math.PI };
+    // Out of a frigate's fighter you climb up into the frigate (seats/fighter.mjs): no spot on this ship.
+    const spot = this.rider ? null : { x: this.home.pos.x + 1, z: this.home.pos.z - (this.C.boardAt ?? 4.6), yaw: Math.PI };
     this.phase = 'parked';
     this.index = -1;
     this.obj = null;
+    this.rider = null;
     return spot;
   }
 
@@ -189,21 +201,29 @@ export class Fighter {
 
   launch() {
     if (this.phase !== 'seated' || this.held) return; // under repair on her pad (fighter-repair.mjs): not until she is cleared
+    if (this.rider && !this.rider.ok()) return; // her frigate casting off or coming alongside: not now
     this.phase = 'launch';
     this.t = 0;
     this.vLocal.set(0, 0, 0);
-    this.C.bus?.emit('launch', { pad: this.index });
+    if (!this.rider) this.C.bus?.emit('launch', { pad: this.index });
   }
 
   /** Whether flight control will take you in now: out, within range of the bay and slow enough relative to her. */
   canLand(carrierVel) {
     if (this.phase !== 'flying') return false;
     const d = this.obj.position.distanceTo(this.gateWorld(_v));
+    // A frigate's fighter: under her frigate, matched with her, and the frigate steady.
+    if (this.rider) return this.rider.ok() && d < RIDE.range && _w.copy(this.body.vel).sub(this.rider.vel()).length() < RIDE.speed;
     return d < this.S.landing.range && _w.copy(this.body.vel).sub(carrierVel).length() < this.S.landing.speed;
   }
 
   /** The point off the bay door that landings come in through, in the world. */
   gateWorld(t = new THREE.Vector3()) {
+    if (this.rider) {
+      // Straight below her bay, under where she drops to.
+      const h = this.home.pos;
+      return this.berth.localToWorld(t.set(h.x, h.y - this.dropOf() - RIDE.gate, h.z));
+    }
     const [x, y] = this.S.landing.gate;
     const z = this.home?.pos.z ?? 0;
     return this.C.frame.localToWorld(t.set((this.out ?? -1) * Math.abs(x), y, z));
@@ -229,10 +249,38 @@ export class Fighter {
     return new THREE.Quaternion().setFromEuler(new THREE.Euler(0, (this.out ?? -1) * (Math.PI / 2), 0));
   }
 
+  /** How far a frigate's fighter falls clear of her bay before she flies (the layout's `rider.drop`). */
+  dropOf() {
+    return this.rider?.bay?.spec?.drop ?? 16;
+  }
+
+  /** A frigate's fighter handed to her bay crew: into the frigate's frame, up under the bay from below, and in. */
+  landRider() {
+    const w = this.obj;
+    this.berth.updateWorldMatrix(true, false);
+    this.berth.attach(w);
+    const p0 = w.position.clone(), home = this.home.pos, below = home.clone().add(_v.set(0, -this.dropOf(), 0));
+    const pts = [p0];
+    // Over her or level with her: first down under her keel, then across under the bay.
+    if (p0.y > below.y - 10) pts.push(new THREE.Vector3(p0.x, below.y - 25, p0.z));
+    pts.push(below.clone().add(_v.set(0, -8, 0)), below, home.clone());
+    this.path = new THREE.CatmullRomCurve3(pts, false, 'centripetal');
+    this.pathT = clamp(this.path.getLength() / 7, 6, 26);
+    this.q0 = w.quaternion.clone();
+    this.qIn = this.home.quat.clone();
+    this.ease = 'both';
+    this.lastLanding = { manual: false };
+    this.phase = 'landing';
+    this.t = 0;
+    this.body.vel.set(0, 0, 0);
+    this.body.ang.set(0, 0, 0);
+  }
+
   /** Hands her to flight control: back into the carrier's frame and along a path that goes round the hull. */
   land() {
     if (this.phase !== 'flying') return;
     this.disabled = false; // flight control has her: the repair crews mend her on her pad (fighter-repair.mjs)
+    if (this.rider) return this.landRider();
     const w = this.obj;
     this.C.obj.updateMatrixWorld(true);
     this.berth.attach(w); // keeps where she is; her position is now in the carrier's frame (and drawn with the hangar)
@@ -269,7 +317,7 @@ export class Fighter {
    *  she carries on in at the speed she came, slowing to a hover over her pad. `lane` is the lane's state, kept as the
    *  landing's grade (`lastLanding`). */
   capture(lane) {
-    if (this.phase !== 'flying') return;
+    if (this.phase !== 'flying' || this.rider) return;
     const w = this.obj;
     this.C.obj.updateMatrixWorld(true);
     this.berth.attach(w);
@@ -291,6 +339,20 @@ export class Fighter {
     this.t = 0;
     this.body.vel.set(0, 0, 0);
     this.body.ang.set(0, 0, 0);
+  }
+
+  /** A frigate's fighter clear of her bay: a body in the world, with the frigate's velocity and the push she left with. */
+  dropClear() {
+    const w = this.obj;
+    w.updateWorldMatrix(true, false);
+    const down = _w.set(0, -1, 0).transformDirection(this.berth.matrixWorld);
+    this.scene.attach(w);
+    this.body.vel.copy(this.rider.vel()).addScaledVector(down, RIDE.away);
+    this.body.ang.set(0, 0, 0);
+    this.flight.aim.copy(w.quaternion);
+    this.flight.popLock.fill(0);
+    this.stick.x = this.stick.y = 0;
+    this.phase = 'flying';
   }
 
   /** Out of the bay: from now on she is a body in the world with the velocity she really has. */
@@ -344,6 +406,14 @@ export class Fighter {
       if (this.refuelT > 0 && !this.refuelHold && (this.refuelT -= dt) <= 0) fl.refill();
       fl.carried(dt);
       if (hands && env.bayOpen && fl.online && f.keys.has('KeyW')) this.launch();
+    } else if (this.phase === 'launch' && this.rider) {
+      // A frigate's fighter: the clamp arms draw up, and she falls clear of the bay on her jets.
+      this.t += dt;
+      const open = Math.min(1, this.t / RIDE.open), u = clamp((this.t - RIDE.open) / RIDE.drop, 0, 1);
+      this.rider.bay?.set?.(1 - open);
+      w.position.copy(this.home.pos).add(_v.set(0, -this.dropOf() * smooth(u), 0));
+      fl.carried(dt, { hover: 0.35 });
+      if (u >= 1) this.dropClear();
     } else if (this.phase === 'launch') {
       this.t += dt;
       const L = this.S.launch, p0 = this.home.pos;
@@ -371,10 +441,20 @@ export class Fighter {
       const k = Math.min(1, this.t / this.pathT);
       w.position.copy(this.path.getPointAt(this.ease === 'out' ? 1 - (1 - k) ** 2 : smooth(k)));
       w.quaternion.slerpQuaternions(this.q0, this.qIn, smooth(Math.min(1, this.t / (this.pathT * 0.35))));
-      if (k > 0.7) this.wingsWant = 1;
-      if (k > 0.5) this.gearWant = 1;
+      if (k > 0.7 && !this.rider) this.wingsWant = 1;
+      if (k > 0.5 && !this.rider) this.gearWant = 1;
       fl.carried(dt, { hover: k > 0.6 ? 0.5 : 0 });
-      if (k >= 1) {
+      if (this.rider) this.rider.bay?.set?.(Math.max(0, (k - 0.85) / 0.15)); // the arms come down onto her back
+      if (k >= 1 && this.rider) {
+        // Up in her frigate's bay, clamped: the frigate's crew top her tanks up (fleet.mjs: missiles and repairs wait
+        // for the carrier's deck crew).
+        w.position.copy(this.home.pos);
+        w.quaternion.copy(this.home.quat);
+        this.phase = 'seated';
+        this.refuelT = REFUEL_T;
+        this.audio?.refill();
+        this.gl.refill();
+      } else if (k >= 1) {
         this.phase = 'turn';
         this.t = 0;
       }

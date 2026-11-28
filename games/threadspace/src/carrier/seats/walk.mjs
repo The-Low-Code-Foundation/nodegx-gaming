@@ -46,6 +46,7 @@ export class WalkSeat {
     const { L, C, walker } = G;
     this.deckNow = L.spawn.deck;
     this.drumNow = null; // the drum segment you stand in (the spin-drum carrier): { I, g, hid, did, seg }
+    this.podNow = null; // the frigate's crew pod you stand in (pods.mjs): { r, c, I, g, … }
     this.ride = null; // a lift car on its way up or down a spoke
     this.hubNow = null; // the hub ring you walk in (hub.mjs): { hub }
     this.swing = null; // between the spine and a hub ring: catching it ('catch') or pushing off it ('push')
@@ -90,6 +91,7 @@ export class WalkSeat {
   /** Walking, whether you can see out of the ship: only from a room with windows, the open hangar and its airlock, or
    *  with the cutaway's view. Not from a drum, a lift, the hub or a ladder. */
   seesOut() {
+    if (this.podNow) return true; // a pod's windows
     if (this.drumNow || this.hubNow || this.swing || this.climb || this.ride) return false;
     const r = roomAt(this.G.C, this.deckNow, this.G.walker.pos.x, this.G.walker.pos.z);
     return !r || !!(r.windows?.length || r.bay || r.vacuum || r.airlock);
@@ -100,7 +102,7 @@ export class WalkSeat {
    *  deck you are climbing to as well. */
   fixedShown(id) {
     const { drumNow, climb, swing, hubNow, deckNow } = this;
-    if (drumNow) return false;
+    if (drumNow || this.podNow) return false;
     if (climb?.kind === 'fixed' && id === climb.to.deck) return true;
     if (swing) return id === deckNow && (swing.kind === 'catch' ? swing.u === undefined || swing.u < 0.35 : swing.u > 0.6);
     return !hubNow && id === deckNow;
@@ -110,13 +112,14 @@ export class WalkSeat {
   roomNow() {
     const { drumNow, hubNow, swing, ride, deckNow } = this, { C, walker } = this.G;
     if (hubNow || swing) return null;
+    if (this.podNow) return this.podNow.c.id;
     if (drumNow) return ride ? null : drumRoomAt(C, drumNow.hid, drumNow.did, drumNow.seg, walker.pos.x, walker.pos.z)?.id;
     return roomAt(C, deckNow, walker.pos.x, walker.pos.z)?.id;
   }
 
   /** The deck you are on: a fixed deck's number, a drum deck's key in a drum, the hub ring's in one. */
   placeNow() {
-    return this.drumNow ? this.drumNow.I.deck.id : this.hubNow ? this.hubNow.hub.I.deck.id : this.deckNow;
+    return this.podNow ? this.podNow.I.deck.id : this.drumNow ? this.drumNow.I.deck.id : this.hubNow ? this.hubNow.hub.I.deck.id : this.deckNow;
   }
 
   // --- standing you somewhere ---------------------------------------------------------------------------------------
@@ -130,6 +133,7 @@ export class WalkSeat {
     if (k) return this.enterDrum(k.hid, k.did, seg, x, z, yaw);
     const I = this.G.C.decks.get(id);
     this.drumNow = null;
+    this.podNow = null;
     this.deckNow = id;
     this.G.walker.interior = I;
     this.G.walker.moveTo(new THREE.Vector3(x, I.floorY, z), yaw);
@@ -142,10 +146,24 @@ export class WalkSeat {
     const walker = this.G.walker;
     this.leaveHub();
     const b = drumWindow(this.G.C, hid, did, seg);
+    this.podNow = null;
     this.drumNow = b;
     walker.interior = b.I;
     walker.float = false;
     walker.pos.set(x, b.I.floorY, z);
+    walker.yaw = yaw;
+  }
+
+  /** Stands you in a frigate's crew pod (pods.mjs) at (x, z) in its frame: on its floor, with the spin's weight. */
+  enterPod(p, x, z, yaw = this.G.walker.yaw) {
+    const walker = this.G.walker;
+    this.leaveHub();
+    this.drumNow = null;
+    this.catwalk = null;
+    this.podNow = p;
+    walker.interior = p.I;
+    walker.float = false;
+    walker.pos.set(x, p.I.floorY, z);
     walker.yaw = yaw;
   }
 
@@ -471,12 +489,12 @@ export class WalkSeat {
     const { C, walker, routine, mode } = this.G, walking = mode() === 'walk';
     // Weightless rooms (`float` in the layout: the spin-drum carrier's spine, crew tunnel and trunks): by the handholds
     // (weightless.mjs, `walker.floater`).
-    if (walking) walker.float = !this.drumNow && !this.hubNow && !this.climb && !!roomAt(C, this.deckNow, walker.pos.x, walker.pos.z)?.float;
+    if (walking) walker.float = !this.drumNow && !this.podNow && !this.hubNow && !this.climb && !!roomAt(C, this.deckNow, walker.pos.x, walker.pos.z)?.float;
     if (walking) walker.frame(f, dt, { canMove: !this.G.fading && !routine.billOpen && !this.G.rack?.open && !this.ride && !this.swing && !this.climb });
     if (walking && !walker.float) {
       walker.floater?.idle(dt); // where there is weight the suit's puffer tops up
       // Floated into a room with weight (or off a ladder): your feet back on its deck.
-      if (!this.drumNow && !this.hubNow && !this.climb && !this.catwalk && !this.ride && !this.swing) {
+      if (!this.drumNow && !this.podNow && !this.hubNow && !this.climb && !this.catwalk && !this.ride && !this.swing) {
         const fy = C.decks.get(this.deckNow).floorY;
         if (Math.abs(walker.pos.y - fy) > 1e-3) walker.pos.y += (fy - walker.pos.y) * Math.min(1, dt * 5);
         else walker.pos.y = fy;
@@ -524,6 +542,15 @@ export class WalkSeat {
       hud.where(`${hub.h.name}, hub ring · ${hub.g.toFixed(2)} g · the floor turns round the spine at ${(hub.omega * hub.R).toFixed(1)} m/s${push > 0.3 ? ' · drive burning: down leans hard aft' : ''}`);
       const u = fading ? null : walker.nearestUse();
       hud.use(u ?? (fading ? null : { key: 'E', label: 'Push off up through the seal into the spine' }));
+    } else if (this.podNow) {
+      // A frigate's crew pod (pods.mjs): its room turns with it, so the camera stands in its frame, as in a drum's.
+      const p = this.podNow, eyeH = walker.eye(_v).y - walker.pos.y;
+      hud.float(false);
+      drumCamera(camera, p.g, walker.pos.x, walker.pos.y, walker.pos.z, eyeH, 0, walker.quat(_q));
+      const PD = L.pods, g = this.G.pods?.g(p) ?? PD.g / 9.81;
+      hud.where(`${p.r.name} · crew pod, ${p.collar.id} collar · ${g.toFixed(2)} g · ${PD.floorR.toFixed(0)} m from her axis, turning at ${PD.rpm} rpm`);
+      hud.use(fading ? null : walker.nearestUse());
+      p.I.tick(dt);
     } else if (drumNow) {
       hud.float(false);
       const { dk, h } = drumDeck(C, drumNow.hid, drumNow.did);
@@ -568,6 +595,7 @@ export class WalkSeat {
   lit() {
     const out = [];
     if (this.G.mode() === 'walk' && this.drumNow) out.push(...this.G.C.drums.shown);
+    if (this.G.mode() === 'walk' && this.podNow) out.push(this.podNow.I);
     if (this.G.mode() === 'walk' && (this.hubNow || this.swing)) out.push((this.hubNow?.hub ?? this.swing.hub).lit);
     if (this.climb?.lit) out.push(this.climb.lit);
     return out;

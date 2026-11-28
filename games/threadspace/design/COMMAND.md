@@ -294,7 +294,9 @@ What I decided, and why:
 What is left:
 
 - **Nothing flies to the frigate's mooring.** There is no frigate yet; the map draws the berth and the hull has the
-  tow points. A frigate is a new ship (designer, generator, page) and its approach and tow are new code.
+  tow points. A frigate is a new ship (designer, generator, page) and its approach and tow are new code. *(27 November
+  2026: done. The Heron and the Shrike lie at two moorings, starboard and port, and the map flies them out and back:
+  design/PLAYABLE.md, "The frigates".)*
 - **The voice lines for the seven new rooms are not recorded.** No recorded line names a room that is gone (no room id
   was removed); 290 of 466 lines are recorded (was 290 of 459). To record, in the `ai`'s voice: "Second pilots' ready
   room.", "Boat crews' rest room.", "After repair locker.", "After fan room.", "Tunnel deck after stores.", "After

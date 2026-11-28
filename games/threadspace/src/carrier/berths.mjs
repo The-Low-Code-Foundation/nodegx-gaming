@@ -53,7 +53,8 @@ export class Berths {
       if (!layouts.has(spec.ship)) layouts.set(spec.ship, await loadLayout(`ships/${spec.ship}`, fetchJson));
       const SL = layouts.get(spec.ship);
       const P = buildCarrier(SL);
-      buildThrusterMeshes(P.frame, thrustersFromLayout(SL));
+      const thr = thrustersFromLayout(SL); // kept: the space map's cheap model lights them as she flies (fleet.mjs `drives`)
+      buildThrusterMeshes(P.frame, thr);
       if (!this.code) await loadHull(P, `assets/${spec.ship}/hull.glb`);
       for (const I of P.decks.values()) I.group.visible = false;
       P.machinery.visible = false;
@@ -84,7 +85,7 @@ export class Berths {
       const bx = port[0] + inward * 0.5, bz = port[2] - 2.6, by = port[1] + 0.5;
       const look = new UpkeepLook({ G: this.G, P, I: this.I, upkeep, board: { at: [bx, by, bz], yaw: inward > 0 ? Math.PI / 2 : -Math.PI / 2 } });
       const use = this.I.use(`upkeep-${spec.id}`, '', bx + inward * 1.2, bz, () => this.press(upkeep), { r: 1.8, y: port[1] });
-      this.ships.push({ spec, P, group, upkeep, look, use });
+      this.ships.push({ spec, P, group, upkeep, look, use, thr });
     }
     return this;
   }

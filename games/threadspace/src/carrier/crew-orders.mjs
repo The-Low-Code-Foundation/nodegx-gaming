@@ -45,12 +45,15 @@ export class CrewOrders {
   /** `G`: the game in hand (main.mjs), with `pilot`, `guns`, `mend` and maybe `berth`. */
   constructor(G) {
     this.G = G;
+    // The named hands (the cutter's); a frigate's hands are her posts, unnamed (tools/heron.mjs, tools/shrike.mjs).
+    const posts = G.L.class === 'frigate';
     this.crew = (G.L.stations ?? [])
-      .filter((s) => s.person && s.post)
-      .map((s) => {
+      .map((s, k) => ({ s, k }))
+      .filter(({ s }) => s.post && !s.hostile && (s.person || posts))
+      .map(({ s, k }) => {
         const post = s.post;
         const job = /command|captain|cox/i.test(post) ? 'helm' : /gun/i.test(post) ? 'gun' : 'repair';
-        return { id: s.person, post, who: post, job };
+        return { id: s.person ?? `post:${k}`, person: !!s.person, post, who: post, job };
       });
     this.helmOrder = 'auto';
     this.open = false;
@@ -59,7 +62,7 @@ export class CrewOrders {
     this.el = document.getElementById('c-orders');
     this.line = document.getElementById('c-crew');
     // Their names, when their files have come (the posts until then).
-    for (const c of this.crew) fetchJson(`content/people/${c.id}.json`).then((p) => p?.name && (c.who = short(p.name))).catch(() => {});
+    for (const c of this.crew) if (c.person) fetchJson(`content/people/${c.id}.json`).then((p) => p?.name && (c.who = short(p.name))).catch(() => {});
   }
 
   /** The crew member on `job`, or null. */
@@ -140,6 +143,17 @@ export class CrewOrders {
     }
   }
 
+  /** The space map's order, carried across when you went into one of her crew (fleet.mjs `crossTo`, `orderFor`):
+   *  `order` home, hold, fight or goto (`at`, a point in the host's frame; `what`, what it is for, in words). */
+  fromMap(order, at = null, what = '') {
+    if (order === 'goto' && at?.length === 3 && at.every(Number.isFinite)) (this.helmOrder = 'goto'), (this.gotoAt = at), (this.gotoWhat = what);
+    else if (['home', 'hold', 'fight'].includes(order)) this.helmOrder = order;
+    else return;
+    this.fromMapStop = true;
+    const h = this.on('helm'), says = { home: 'bringing her home', hold: 'holding her here', fight: 'on the contact', goto: what || 'on our way to the map\'s point' };
+    if (h) this.tell(`${h.who}, at the helm: the map's orders, ${says[this.helmOrder]}.`);
+  }
+
   /** Each frame, before the pilot's (main.mjs `tick`): starts or stops the pilot's plan for the order, tells the gun
    *  whether its crew is on it, and draws the card and the crew's line. */
   frame(dt, mode) {
@@ -151,13 +165,18 @@ export class CrewOrders {
     const free = !berth || berth.phase === 'out';
     const want = h && mode !== 'helm' && free ? this.want() : null;
     const ours = pilot && this.flying && pilot.busy && pilot.plan === this.flying.plan;
-    const key = want && `${want}:${this.helmOrder}`;
+    const key = want && `${want}:${this.helmOrder}${want === 'goto' ? `:${this.gotoAt}` : ''}`;
     if (ours && (!want || this.flying.key !== key)) {
       pilot.abort(want ? 'a new order' : mode === 'helm' ? 'you have the helm' : 'stood down');
       this.flying = null;
     }
     if (want && pilot && !pilot.busy) {
-      const plan = want === 'home' ? [{ do: 'recover', max: Infinity }] : [{ do: want === 'hold' ? 'hold' : 'fight', evade: want === 'evade', secs: Infinity, max: Infinity }];
+      // Handed her in flight from the map: stop her first, whatever the order (pilot.mjs `fly_stop`).
+      const first = this.fromMapStop ? [{ do: 'stop', max: Infinity }] : [];
+      this.fromMapStop = false;
+      const plan = first.concat(want === 'home' ? [{ do: 'recover', max: Infinity }]
+        : want === 'goto' ? [{ do: 'goto', at: this.gotoAt, max: Infinity }, { do: 'hold', secs: Infinity, max: Infinity }]
+        : [{ do: want === 'hold' ? 'hold' : 'fight', evade: want === 'evade', secs: Infinity, max: Infinity }]);
       pilot.fly(plan, { who: h.who });
       this.flying = { plan: pilot.plan, key };
     }

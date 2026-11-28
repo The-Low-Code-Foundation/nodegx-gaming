@@ -1,0 +1,359 @@
+{
+ "about": "The Heron as data, built by tools/heron.mjs: an escort frigate that lies at a carrier's frigate mooring. Metres, the ship's frame (x starboard, y up, -z the bow). One weightless deck the length of her spine; her crew live in `pods`, spinning on arms round her neck. `envelope` is her outside with the radiators folded and the pods run in (what has to fit the mooring), `dock` her boarding port. The entries the carrier's layout also has mean what they mean there (CLAUDE.md, \"What the layout holds\").",
+ "name": "Heron",
+ "class": "frigate",
+ "version": 1,
+ "length": 75,
+ "mass": 3100000,
+ "com": [
+  0,
+  0,
+  6
+ ],
+ "envelope": {
+  "about": "Her outside with the radiators folded, the guns trained fore and aft and anything that runs in run in (a frigate's spin pods, her collar), in the ship's frame: `min` and `max` corners, and `size` [beam, height, length]. It has to fit a frigate mooring (ships/carrier/mounts.json `moorings`).",
+  "min": [
+   -7.8,
+   -6.7,
+   -38
+  ],
+  "max": [
+   7.8,
+   6.7,
+   41.9
+  ],
+  "size": [
+   15.6,
+   13.4,
+   79.9
+  ]
+ },
+ "sections": [
+  {
+   "id": "bow",
+   "type": "bow",
+   "z": [
+    -38,
+    -12
+   ],
+   "w": 11,
+   "h": 9,
+   "mass": 800000
+  },
+  {
+   "id": "neck",
+   "type": "midships",
+   "z": [
+    -12,
+    12
+   ],
+   "w": 5.6,
+   "h": 5.6,
+   "mass": 700000
+  },
+  {
+   "id": "stern",
+   "type": "stern",
+   "z": [
+    12,
+    37
+   ],
+   "w": 12.5,
+   "h": 10.5,
+   "mass": 1600000
+  }
+ ],
+ "hull": {
+  "main": [
+   {
+    "z": -38,
+    "w": 3.5,
+    "h": 3,
+    "y": 0
+   },
+   {
+    "z": -34.5,
+    "w": 8,
+    "h": 6.5,
+    "y": 0
+   },
+   {
+    "z": -30,
+    "w": 11,
+    "h": 9,
+    "y": 0
+   },
+   {
+    "z": -12,
+    "w": 11,
+    "h": 9,
+    "y": 0
+   },
+   {
+    "z": -9,
+    "w": 5.6,
+    "h": 5.6,
+    "y": 0
+   },
+   {
+    "z": 9,
+    "w": 5.6,
+    "h": 5.6,
+    "y": 0
+   },
+   {
+    "z": 12,
+    "w": 12,
+    "h": 10,
+    "y": 0
+   },
+   {
+    "z": 31,
+    "w": 12.5,
+    "h": 10.5,
+    "y": 0
+   },
+   {
+    "z": 35.5,
+    "w": 9,
+    "h": 8,
+    "y": 0
+   },
+   {
+    "z": 37,
+    "w": 7,
+    "h": 6,
+    "y": 0
+   }
+  ]
+ },
+ "helm": {
+  "room": "bridge",
+  "at": [
+   0,
+   -27.3
+  ],
+  "eye": [
+   0,
+   -0.19999999999999996,
+   -27.45
+  ]
+ },
+ "couches": {
+  "pilot": [
+   0,
+   -27.3
+  ],
+  "gunner": [
+   4,
+   -25.3
+  ],
+  "commander": [
+   -4,
+   -25.3
+  ]
+ },
+ "dock": {
+  "about": "Her docking and boarding port: the outer door of `room` (the airlock), in its `side` wall (e: starboard), centred at `at` [x, y, z] in the ship's frame (y is the middle of the door), `w` wide and `h` high, facing `out`. The skin there is at x = `skin`.",
+  "room": "airlock",
+  "side": "e",
+  "at": [
+   5.2,
+   -0.44999999999999996,
+   -17.2
+  ],
+  "w": 1.2,
+  "h": 2.1,
+  "out": [
+   1,
+   0,
+   0
+  ],
+  "skin": 5.5
+ },
+ "spawn": {
+  "deck": 1,
+  "at": [
+   0,
+   -10
+  ],
+  "yaw": 0
+ },
+ "thrusters": {
+  "main": [
+   {
+    "at": [
+     0,
+     0,
+     37
+    ],
+    "r": 2.7,
+    "force": 15000000
+   }
+  ],
+  "rcsForce": 550000,
+  "rcsScale": 0.8,
+  "rcs": [
+   {
+    "at": [
+     -5,
+     3.2,
+     -22
+    ]
+   },
+   {
+    "at": [
+     -5.6,
+     3.8,
+     28
+    ]
+   },
+   {
+    "at": [
+     5,
+     3.2,
+     -22
+    ]
+   },
+   {
+    "at": [
+     5.6,
+     3.8,
+     28
+    ]
+   },
+   {
+    "at": [
+     -5,
+     -3.2,
+     -22
+    ]
+   },
+   {
+    "at": [
+     -5.6,
+     -3.8,
+     28
+    ]
+   },
+   {
+    "at": [
+     5,
+     -3.2,
+     -22
+    ]
+   },
+   {
+    "at": [
+     5.6,
+     -3.8,
+     28
+    ]
+   }
+  ]
+ },
+ "blurb": "A prototype: the Heron, an escort frigate of 75 m that lies at the carrier's starboard mooring. One weightless deck down her spine, from the bridge to engineering, and her crew's quarters, mess and sick bay in four pods that run out on arms and spin round her neck for their weight. Two turrets, close-in guns and torpedo tubes. Take her helm, man a turret, and open the cutaway to see behind every wall.",
+ "pods": {
+  "about": "Her crew pods (tools/heron.mjs). Each collar (`collars`: its `z` range round the neck, `dir` the way it turns about +z) carries a balanced pair of pods on telescoping arms, k = 0 and k = 1 half a turn apart (k = 0 straight down at rest). `pod` is a pod's size: `w` across (round the spin), `h` floor to roof (along the arm), `len` along her. Out, a pod's middle is `deployedR` from her axis and its floor `floorR` (g there `g` m/s² at `rpm`); in, its middle is `stowedR` and it lies along x (the collar stopped at 0 or half a turn). `rooms` are what is in each pod (`collar`, `k`): each a room you walk in, turning with its pod (src/carrier/pods.mjs). `lifts` are where the pods' lifts meet the spine passage.",
+  "collarR": 4.2,
+  "collars": [
+   {
+    "id": "fore",
+    "z": [
+     -7.5,
+     -1.5
+    ],
+    "dir": 1
+   },
+   {
+    "id": "aft",
+    "z": [
+     1.5,
+     7.5
+    ],
+    "dir": -1
+   }
+  ],
+  "pod": {
+   "w": 7,
+   "h": 3.4,
+   "len": 5.4
+  },
+  "deployedR": 18,
+  "stowedR": 6.1,
+  "floorR": 19.7,
+  "rpm": 4,
+  "g": 3.5,
+  "rooms": [
+   {
+    "id": "pod-quarters-port",
+    "name": "Quarters, port watch",
+    "collar": "fore",
+    "k": 0,
+    "use": "berths",
+    "bunks": 6
+   },
+   {
+    "id": "pod-mess",
+    "name": "Galley and mess",
+    "collar": "fore",
+    "k": 1,
+    "use": "mess"
+   },
+   {
+    "id": "pod-quarters-stbd",
+    "name": "Quarters, starboard watch",
+    "collar": "aft",
+    "k": 0,
+    "use": "berths",
+    "bunks": 6
+   },
+   {
+    "id": "pod-sickbay",
+    "name": "Sickbay and gym",
+    "collar": "aft",
+    "k": 1,
+    "use": "medical"
+   }
+  ],
+  "lifts": [
+   {
+    "collar": "fore",
+    "at": [
+     0,
+     -4.5
+    ]
+   },
+   {
+    "collar": "aft",
+    "at": [
+     0,
+     4.5
+    ]
+   }
+  ]
+ },
+ "rider": {
+  "kind": "fighter",
+  "number": 13,
+  "at": [
+   0,
+   -5.5,
+   -18
+  ],
+  "yaw": 0,
+  "roof": -3.9,
+  "clamps": [
+   -21.2,
+   -15.4
+  ],
+  "drop": 16,
+  "hatch": {
+   "deck": 1,
+   "at": [
+    0,
+    -18.6
+   ]
+  }
+ }
+}

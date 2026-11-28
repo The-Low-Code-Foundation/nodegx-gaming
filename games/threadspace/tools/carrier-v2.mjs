@@ -755,14 +755,19 @@ const moorings = [];
   need(zs[1] - zs[0] >= FRIGATE.L, `The frigate's mooring is ${r1(zs[1] - zs[0])} m long, under her ${FRIGATE.L} m.`);
   const skinAt = (z) => { let lo = 0, hi = 60; for (let i = 0; i < 30; i++) { const m = (lo + hi) / 2; if (inLoft(hull.main, m, 0, z, 0)) lo = m; else hi = m; } return r3(lo); };
   const towZ = [bow.z[1] - 6, hz0 + 2];
-  moorings.push({
-    id: 'frigate-stbd', for: 'frigate', side: 'e', out: 1,
-    box: { x: [r1(x0), r1(x0 + FRIGATE.beam)], y: [-FRIGATE.h / 2, FRIGATE.h / 2], z: [r1(zm - FRIGATE.L / 2), r1(zm + FRIGATE.L / 2)] },
-    at: [r1(x0 + FRIGATE.beam / 2), 0, r1(zm)], yaw: 0,
-    tow: towZ.map((z) => [skinAt(z), 0, r1(z)]),
-  });
+  // One a side (27 November 2026: the Heron and the Shrike join the starting fleet): `ship` is the frigate who lies
+  // there at the start (her folder under ships/), as a berth's is.
+  for (const [id, side, o, ship] of [['frigate-stbd', 'e', 1, 'heron'], ['frigate-port', 'w', -1, 'shrike']]) {
+    const xs = [o * x0, o * (x0 + FRIGATE.beam)].sort((p, q) => p - q);
+    moorings.push({
+      id, for: 'frigate', ship, side, out: o,
+      box: { x: xs.map(r1), y: [-FRIGATE.h / 2, FRIGATE.h / 2], z: [r1(zm - FRIGATE.L / 2), r1(zm + FRIGATE.L / 2)] },
+      at: [r1(o * (x0 + FRIGATE.beam / 2)), 0, r1(zm)], yaw: 0,
+      tow: towZ.map((z) => [r3(o * skinAt(z)), 0, r1(z)]),
+    });
+  }
 }
-const mooringsAbout = 'Where another ship lies alongside her (tools/carrier-v2.mjs; design/COMMAND.md phase 5). Each: `for` (the kind of ship), `side` (\'w\' port, \'e\' starboard) and `out` (-1, +1), `box` the space she may fill (x, y, z ranges, the carrier\'s frame), `at` and `yaw` where her middle lies, and `tow` the tow points on the carrier\'s skin her lines make fast to. Nothing flies to it yet: the frigate is not built.';
+const mooringsAbout = 'Where another ship lies alongside her (tools/carrier-v2.mjs; design/COMMAND.md phase 5). Each: `for` (the kind of ship), `side` (\'w\' port, \'e\' starboard) and `out` (-1, +1), `box` the space she may fill (x, y, z ranges, the carrier\'s frame), `at` and `yaw` where her middle lies, and `tow` the tow points on the carrier\'s skin her lines make fast to, and `ship` the frigate who lies there at the start (her folder under ships/; fleet.mjs flies her, moorings.mjs draws her there).';
 
 const berthsAbout = 'The hangar\'s berths for medium ships (tools/carrier-v2.mjs; ROADMAP phase 11). Each: `ship` (her folder under ships/), `side` and the bay `door` she leaves by (\'w\' port, \'e\' starboard), `at` [x, y, z] where her own layout origin sits and `yaw` (0: bow forward; π: bow aft), in the carrier\'s frame, `out` (-1 port, +1 starboard: the way her cradle pushes her), `port` (her docking port\'s door centre, carrier\'s frame: the gangway\'s spur ends there), `sill` (that door\'s sill, y) and `skin` (the x of her skin at it), `clear` (metres out from the centreline where her origin is when she is clear of the hull), and `box` (her envelope in the berth, radiators folded: x, y, z ranges).';
 

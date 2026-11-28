@@ -66,7 +66,7 @@ export class Mover {
 
   /** One step of `dt` seconds toward `T` (world), which moves at `vT`. Changes `s`. Returns the distance to go; `s.ph`
    *  is 'there' once she is stopped on it. `hold`: keep station on it (the jets only, never 'there'). */
-  step(s, T, vT, dt, { hold = false } = {}) {
+  step(s, T, vT, dt, { hold = false, vMax = Infinity } = {}) {
     const S = this.S, aB = S.aMain * S.thr;
     s.t += dt;
     const r = _r.copy(T).sub(s.p), d = r.length(), rh = _h.copy(r).multiplyScalar(1 / Math.max(d, 1e-6));
@@ -90,21 +90,24 @@ export class Mover {
       const v = Math.min(S.vJets, d / S.tauP, Math.sqrt(2 * S.aJets * Math.max(0, d)));
       const want = _d.copy(rh).multiplyScalar(v).add(vT);
       s.v.add(capLen(want.sub(s.v), S.aJets * dt));
-      s.w = Math.max(0, s.w - S.alpha * dt);
+      // `face`: a hop on the jets turns her to face the way she goes, as a pilot would (the map reads it as a ship
+      // going somewhere, not a model sliding); holding station, or at the last metres, she stays as she lies.
+      if (S.face && !hold && d > S.tol * 4) turnTo(rh);
+      else s.w = Math.max(0, s.w - S.alpha * dt);
       if (!hold && d < S.tol && sp < 0.5) s.ph = 'there';
     } else if (s.ph === 'turn' || s.ph === 'burn' || s.ph === 'coast') {
       // The nose along the change of velocity she needs: at the point, less whatever she has across the line to it.
       const dir = _n.copy(rh).multiplyScalar(Math.max(vc, 0) + 30).sub(vr).normalize();
       const off = turnTo(dir);
       across();
-      const vCap = S.vMax;
+      const vCap = Math.min(S.vMax, vMax); // `vMax`: a limit where she is (fleet.mjs: slow near the carrier)
       if (s.ph === 'turn') {
         // Round and settling (a target that moves never lets the turn quite stop): light the drive.
         if (off < 0.05 && (s.w < 0.02 || off < 0.02 || s.t - (s.turnAt ??= s.t) > 3 * Math.sqrt(Math.PI / Math.max(1e-5, S.alpha)))) (s.ph = 'burn'), (s.turnAt = null);
       } else if (s.ph === 'burn') {
         if (off < 0.12) s.v.addScaledVector(s.nose, aB * dt);
         if (vc >= vCap) s.ph = 'coast';
-      }
+      } else if (vc < vCap - 5 && off < 0.12) s.ph = 'burn'; // coasting under a limit that has opened up (clear of the carrier)
       if (s.ph !== 'turn' && this.stopDist(vc) >= d) s.ph = 'flip';
     } else if (s.ph === 'flip' || s.ph === 'brake') {
       // Tail first: the nose against the way she is going.

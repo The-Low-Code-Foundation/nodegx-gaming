@@ -10,21 +10,33 @@
 // each change of phase marked, the arrival time at the end. An order being given shows its plan under the cursor
 // before you click.
 //
-// Time on the map: it opens paused (P runs it; the map pauses or slows while you plan). Running, `,` and `.` step it
-// through ×¼, ×½, ×1 and then the CIC's time compression (contacts.mjs `WARP`, held at ×1 while anything is in reach).
-// Choosing an order that wants a target (move, attack, escort) pauses it until you click, then runs on as it was.
+// Time on the map (design/PLAYABLE.md step 2): it runs when you open it, as Homeworld's does. Space (or P) is the
+// tactical pause, shown by a band across the top (screen.mjs). Running, `,` and `.` step it through ×¼, ×½, ×1 and
+// then the CIC's time compression (contacts.mjs `WARP`, held at ×1 while anything is in reach). Every order answers at
+// once, paused or not: a ring where it was given, its plan drawn, the pilot's reply (screen.mjs `radio`), and QUEUED
+// on the card while time is stopped.
 //
-// The mouse: left click picks a ship (or, with an order chosen, its target); right click gives the ship picked the
-// obvious order (a foe: attack it; one of ours: escort her; the plane: move there); Shift with either adds it after
-// the rest of her plan. Drag to turn the view round, right-drag to pan, wheel to zoom. Keys: 1 to 9 pick the carrier,
-// the flights and the cutters; M move, K attack, J escort, L launch, R recover, H hold; F keeps the picked one in the
-// middle, C the carrier; Esc drops the order; W A S D pan. Tab goes on to the person you are in (main.mjs).
+// One camera, one world (design/PLAYABLE.md step 3, Homeworld): the map is the 3D scene itself, rendered from this
+// map's camera (main.mjs `drawSpace`), with what Homeworld draws over it on a clear canvas: a ship close enough to see
+// is her model and her name under it; further out (under `MODEL_PX` on screen) her icon and her name; her numbers when
+// she is picked or under the mouse; a short trail behind each ship, a glow at a cheap ship's tail while her drive
+// burns, brackets round the one picked, the scale bottom right. Range rings and bearings show only while an order is
+// being given; the weapons range while a raid is about.
+//
+// The mouse: left click picks a ship (or, with an order chosen, its target); double-click (or F) eases the camera over
+// to her and follows her; right click gives the ship picked the obvious order (a foe: attack it; one of ours: escort
+// her; space: move there, at her own height); Ctrl (or ⌘) with either adds it after the rest of her plan. M is
+// Homeworld's move disc: a ring round her at her level out to the cursor; hold Shift and move the mouse to lift the
+// point above her or sink it below, let go and it stays. Drag to turn the view round (over or under her), right-drag
+// to pan, the wheel to zoom from 30 m to 400 km, eased. Keys: 1 to 9 pick the carrier, the flights and the cutters;
+// M move, K attack, J escort, L launch, R recover, H hold; F follows the picked one, C the carrier; Esc drops the
+// order; W A S D pan. Tab goes on to the person you are in (main.mjs).
 //
 // Possession from the map: a flight's card lists her pilots and a cutter's her crew, each with "Go into them" (a
 // fighter's pilot: into her cockpit here, possess.mjs; a cutter's crew: across to her page, fleet.mjs `crossTo`).
 //
-// It is a canvas and two cards over the view (`#c-map`, `#c-mapbar`, `#c-mapcard`); main.mjs stops drawing the 3D view
-// while it is up. It changes nothing but through fleet.mjs's verbs.
+// It is a clear canvas and three cards over the view (`#c-map`, `#c-mapbar`, `#c-mapcard`, `#c-mapnow` the orders).
+// It changes nothing but through fleet.mjs's verbs.
 
 import * as THREE from 'three';
 import { clockOf, legsOf } from './flightplan.mjs';
@@ -37,8 +49,15 @@ const nice = (x) => {
   const p = 10 ** Math.floor(Math.log10(x)), k = x / p;
   return (k < 1.5 ? 1 : k < 3.5 ? 2 : k < 7.5 ? 5 : 10) * p;
 };
+/** The keys that pick ours, in the order of `fleet.units()`: the carrier, the flights, the cutters, the frigates. */
+const UNIT_KEYS = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0', 'Minus'];
+const UNIT_KEY_LABEL = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-'];
 const COL = { ours: '#7dffb0', carrier: '#cfe8ff', foe: '#ff6a5a', unk: '#ffc24a', plan: '#7dd8ff', arm: '#ffd36a', grid: 'rgba(80, 140, 190, 0.28)', gridText: 'rgba(150, 190, 220, 0.55)', text: '#cfe8ff', muted: '#7d93a8' };
 const PACES = [0.25, 0.5, 1];
+const ZOOM = { min: 30, max: 4e5 }; // metres from the focus: a fighter's tail to the whole raid
+const RADIUS = { raider: 45, bandit: 8, torpedo: 3, missile: 2 }; // their half lengths, metres
+const MODEL_PX = 9; // bigger than this on screen, a ship is her model; smaller, her icon and name
+const TRAIL = { every: 0.5, n: 24 }; // a point of a ship's trail each half second of wall clock, two dozen kept
 const MARK = { turn: 'T', burn: 'B', coast: 'C', flip: 'F', brake: '▼', jets: 'J', there: '●' };
 const _p = new THREE.Vector3(), _f = new THREE.Vector3(), _v = new THREE.Vector3(), _w = new THREE.Vector3(), _ndc = new THREE.Vector3();
 
@@ -50,19 +69,37 @@ export class SpaceMap {
     this.g = this.canvas.getContext('2d');
     this.bar = document.getElementById('c-mapbar');
     this.card = document.getElementById('c-mapcard');
+    // The orders in force (top right, always on while the map is): each ship, what she's doing, what she's been told.
+    this.orders = document.createElement('div');
+    this.orders.id = 'c-mapnow';
+    this.orders.hidden = true;
+    this.card.parentNode.appendChild(this.orders);
+    this.orders.addEventListener('pointerdown', (e) => {
+      const b = e.target.closest('[data-do]');
+      if (!b) return;
+      e.preventDefault();
+      this.act(b.dataset.do, b.dataset);
+    });
     this.cam = new THREE.PerspectiveCamera(45, 1, 1, 1e8);
     this.ray = new THREE.Raycaster();
     this.yaw = 0.6;
     this.pitch = 0.9;
     this.dist = 12000;
+    this.distGoal = this.dist; // the wheel sets this; the camera eases to it (Homeworld's smooth zoom)
+    this.glide = 0; // seconds left of a focus's ease to a new ship
     this.center = new THREE.Vector3();
+    this.trails = new Map(); // id → [points]: where each ship has been, a short line behind her
+    this.trailT = 0;
+    this.lift = { h: 0, on: false, y0: 0, h0: 0, foot: null }; // the move disc's height (Shift and the mouse)
+    this.armAt = null; // where the armed move's click would send her (the disc's point, height and all)
+    this.hover = null;
     this.follow = 'carrier'; // a unit id or foe id kept in the middle (null once you pan)
     this.on = false;
-    this.pace = 0; // 0 paused; ¼, ½, 1 (and the CIC's compression above that)
+    this.pace = 1; // 0 paused; ¼, ½, 1 (and the CIC's compression above that)
     this.paceRun = 1; // what P runs it at
     this.sel = null; // { kind: 'unit' | 'foe', id }
     this.arm = null; // { verb, id }: an order waiting for its target
-    this.armPace = null; // the pace before an order paused it
+    this.pings = []; // { p, col, t0 }: a ring where each order was given (wall clock)
     this.mouse = { x: 0, y: 0, in: false };
     this.items = []; // what was drawn where, for picking
     this.plans = new Map(); // unit id → { P, t }: plans worked out, kept half a second
@@ -76,8 +113,9 @@ export class SpaceMap {
 
   enter() {
     this.on = true;
-    this.canvas.hidden = this.bar.hidden = this.card.hidden = false;
-    this.pace = 0; // the map opens paused: plan first
+    this.canvas.hidden = this.bar.hidden = this.card.hidden = this.orders.hidden = false;
+    this.ordersHtml = '';
+    // The map runs as you open it (it was paused, and orders seemed not to take): Space pauses.
     this.follow ??= 'carrier';
     if (this.follow) this.center.copy(this.where(this.follow) ?? this.G.C.obj.position);
     this.cardHtml = '';
@@ -88,7 +126,7 @@ export class SpaceMap {
   exit() {
     this.on = false;
     this.arm = null;
-    this.canvas.hidden = this.bar.hidden = this.card.hidden = true;
+    this.canvas.hidden = this.bar.hidden = this.card.hidden = this.orders.hidden = true;
   }
 
   /** The steps of simulation for `real` seconds of wall clock (main.mjs `frame`): none while paused, fewer slowed. */
@@ -101,24 +139,26 @@ export class SpaceMap {
 
   /** The time line on the bar. */
   paceText() {
-    if (this.pace <= 0) return '<b class="bad">PAUSED</b> <kbd>P</kbd> run';
+    if (this.pace <= 0) return '<b class="bad">PAUSED</b> <kbd>Space</kbd> run';
     const w = this.pace < 1 ? `×${this.pace === 0.25 ? '¼' : '½'}` : `×${this.contacts.warp}`;
     const why = this.contacts.why || (this.pace >= 1 && this.contacts.warp <= 1 ? this.contacts.hold() : null);
-    return `<b>${w}</b> <kbd>,</kbd> <kbd>.</kbd> · <kbd>P</kbd> pause${why ? ` · <i>held at ×1: ${esc(why)}</i>` : ''}`;
+    return `<b>${w}</b> <kbd>,</kbd> <kbd>.</kbd> · <kbd>Space</kbd> pause${why ? ` · <i>held at ×1: ${esc(why)}</i>` : ''}`;
   }
 
   // --- keys and the mouse --------------------------------------------------------------------------------------------
 
   /** A key from main.mjs's `onAction` (true if it was the map's). The rest come through `hooks`' own listener. */
   key(code) {
-    const digit = /^Digit([1-9])$/.exec(code);
-    if (digit) {
-      const u = this.fleet.units()[+digit[1] - 1];
-      if (u) this.select({ kind: 'unit', id: u.id }, true);
+    const k = UNIT_KEYS.indexOf(code);
+    if (k >= 0) {
+      const u = this.fleet.units()[k];
+      // A frigate's key again picks her fighter (rider.mjs), and again her: the fighter's key is hers with a dot.
+      const r = u?.carries && this.sel?.kind === 'unit' && this.sel.id === u.id ? u.carries : u;
+      if (r) this.select({ kind: 'unit', id: r.id }, true);
       return true;
     }
     if (code === 'Period' || code === 'Comma') return this.paceKey(code), true;
-    if (code === 'KeyF' && this.sel) return (this.follow = this.sel.id), true;
+    if (code === 'KeyF' && this.sel) return this.focusOn(this.sel.id), true;
     if (code === 'KeyM') return this.armVerb('move'), true;
     if (code === 'KeyK') return this.armVerb('attack'), true;
     if (code === 'KeyJ') return this.armVerb('escort'), true;
@@ -136,30 +176,43 @@ export class SpaceMap {
     else if (this.pace >= 1) this.pace = 0.5;
     else if (this.pace > 0.25) this.pace = 0.25;
     if (this.pace > 0) this.paceRun = this.pace;
-    this.armPace = null;
     this.cardHtml = '';
   }
 
   togglePause() {
     if (this.pace > 0) (this.paceRun = this.pace), (this.pace = 0);
     else this.pace = this.paceRun || 1;
-    this.armPace = null;
+    this.cardHtml = '';
   }
 
   hooks() {
     const c = this.canvas;
     addEventListener('keydown', (e) => {
       if (!this.on || e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
-      if (e.code === 'KeyP') this.togglePause();
+      if (e.target?.closest?.('input, select, textarea')) return;
+      if (e.code === 'KeyP' || e.code === 'Space') this.togglePause();
       else if (e.code === 'Escape') this.arm ? this.disarm() : this.select(null);
       else if (e.code === 'KeyR') this.now('recover');
-      else if (e.code === 'KeyC') (this.follow = 'carrier');
+      else if (e.code === 'KeyC') this.focusOn('carrier');
       else if (e.code === 'Delete' && this.sel?.kind === 'unit') this.fleet.drop(this.sel.id, 0);
       else return;
       e.preventDefault();
       this.cardHtml = '';
     });
+    // The move disc's height (Homeworld): hold Shift and move the mouse up or down; let go and it stays.
+    addEventListener('keydown', (e) => {
+      if (!this.on || e.key !== 'Shift' || e.repeat || this.arm?.verb !== 'move' || !this.lift.foot) return;
+      Object.assign(this.lift, { on: true, y0: this.mouse.y, h0: this.lift.h });
+    });
+    addEventListener('keyup', (e) => {
+      if (e.key === 'Shift') this.lift.on = false;
+    });
     c.addEventListener('contextmenu', (e) => e.preventDefault());
+    // Double-click a ship, a contact or a thing: the camera eases over to her and keeps her in the middle.
+    c.addEventListener('dblclick', (e) => {
+      const r = c.getBoundingClientRect(), it = this.pick(e.clientX - r.left, e.clientY - r.top);
+      if (it) this.focusOn(it.id);
+    });
     c.addEventListener('pointerdown', (e) => {
       c.setPointerCapture?.(e.pointerId);
       this.drag = { x: e.clientX, y: e.clientY, b: e.button, moved: 0, shift: e.shiftKey };
@@ -176,7 +229,7 @@ export class SpaceMap {
       if (d.moved < 5) return;
       if (d.b === 0) {
         this.yaw -= dx * 0.006;
-        this.pitch = Math.max(0.12, Math.min(1.5, this.pitch + dy * 0.005));
+        this.pitch = Math.max(-1.45, Math.min(1.5, this.pitch + dy * 0.005)); // under her as well as over (it's space)
       } else this.panBy(-dx, -dy);
     });
     c.addEventListener('pointerleave', () => (this.mouse.in = false));
@@ -185,12 +238,15 @@ export class SpaceMap {
       this.drag = null;
       if (!d || d.moved >= 5) return;
       const r = c.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
-      if (d.b === 0) this.click(x, y, e.shiftKey);
-      else if (d.b === 2) this.rightClick(x, y, e.shiftKey);
+      // "Then, after that": Ctrl (or ⌘) with any order; Shift too, but for a move, whose Shift is the disc's height.
+      const then = e.ctrlKey || e.metaKey || (e.shiftKey && this.arm?.verb !== 'move');
+      if (d.b === 0) this.click(x, y, then);
+      else if (d.b === 2) this.rightClick(x, y, then);
     });
     c.addEventListener('wheel', (e) => {
       e.preventDefault();
-      this.dist = Math.max(200, Math.min(2.5e6, this.dist * 1.15 ** Math.sign(e.deltaY)));
+      // From a fighter's tail (30 m) to the whole raid (400 km), in steps that feel the same at every range.
+      this.distGoal = Math.max(ZOOM.min, Math.min(ZOOM.max, this.distGoal * 1.2 ** Math.sign(e.deltaY)));
     }, { passive: false });
     // The card: its buttons act on pointer down (it is redrawn four times a second; a click could fall between).
     this.card.addEventListener('pointerdown', (e) => {
@@ -222,25 +278,68 @@ export class SpaceMap {
     this.center.z += (-Math.sin(this.yaw) * dx + Math.cos(this.yaw) * dy) * s;
   }
 
+  /** The camera eases over to `id` (a unit, a foe, `m:` a mission's thing) and keeps her in the middle; close in to
+   *  see her if the view is far out, as Homeworld's focus does. */
+  focusOn(id) {
+    const p = this.where(id);
+    if (!p) return;
+    this.follow = id;
+    this.glide = 0.8;
+    const r = this.radiusOf(id);
+    this.distGoal = Math.max(ZOOM.min, Math.min(this.distGoal, r * 9), r * 4);
+  }
+
+  /** How big `id` is (metres, about her half length): for the focus, and whether she shows as her model or an icon. */
+  radiusOf(id) {
+    if (!id) return 20;
+    if (id === 'carrier') return 190;
+    if (id.startsWith('m:')) return this.G.missions?.m?.thing?.(id.slice(2))?.radius ?? 25;
+    const u = this.fleet.unit(id);
+    if (u) return u.kind === 'frigate' ? 40 : u.kind === 'cutter' ? 22 : 9;
+    const f = this.fleet.foe(id);
+    return f ? RADIUS[f.kind] ?? 10 : 20;
+  }
+
+  /** The screen radius of a thing `r` metres across at `p`, in pixels. */
+  px(p, r) {
+    const d = Math.max(1, this.cam.position.distanceTo(p));
+    return (r * this.H) / (2 * Math.tan(THREE.MathUtils.degToRad(this.cam.fov) / 2) * d);
+  }
+
+  /** The game's camera put where the map's is (main.mjs `drawSpace`): the 3D view is the map. */
+  place(camera) {
+    camera.position.copy(this.cam.position);
+    camera.quaternion.copy(this.cam.quaternion);
+    camera.up.set(0, 1, 0);
+    if (camera.fov !== this.cam.fov || camera.near !== this.cam.near || camera.far !== this.cam.far) {
+      camera.fov = this.cam.fov;
+      camera.near = this.cam.near;
+      camera.far = this.cam.far;
+      camera.updateProjectionMatrix();
+    }
+    camera.updateMatrixWorld();
+  }
+
   // --- picking and giving orders -------------------------------------------------------------------------------------
 
   pick(x, y, { kinds = null, not = null } = {}) {
-    let best = null, bd = 18;
+    // The nearest, by how far inside its own size on screen the point is (a big model is picked anywhere on her).
+    let best = null, bd = 1;
     for (const it of this.items) {
       if (kinds && !kinds.includes(it.kind)) continue;
       if (not && it.id === not) continue;
       if (it.kind === 'mark') continue; // drawn only (a claimed prize at her mooring)
-      const d = Math.hypot(it.x - x, it.y - y);
+      const d = Math.hypot(it.x - x, it.y - y) / Math.max(16, it.r ?? 0);
       if (d < bd) (bd = d), (best = it);
     }
     return best;
   }
 
   /** Where the plane through the carrier is under screen point (x, y), or null. */
-  planeAt(x, y, out = new THREE.Vector3()) {
+  planeAt(x, y, out = new THREE.Vector3(), level = this.G.C.obj.position.y) {
     _ndc.set((x / this.W) * 2 - 1, -(y / this.H) * 2 + 1, 0.5);
     this.ray.setFromCamera(_ndc, this.cam);
-    const pl = new THREE.Plane(new THREE.Vector3(0, 1, 0), -this.G.C.obj.position.y);
+    const pl = new THREE.Plane(new THREE.Vector3(0, 1, 0), -level);
     return this.ray.ray.intersectPlane(pl, out);
   }
 
@@ -263,7 +362,7 @@ export class SpaceMap {
     }
     if (it?.kind === 'foe' && u.kind !== 'carrier') return this.send(u, { move: 'attack', foe: it.id }, shift);
     if (it && it.kind !== 'foe' && u.kind !== 'carrier') return this.send(u, { move: 'escort', of: it.id }, shift);
-    const at = this.planeAt(x, y);
+    const at = this.planeAt(x, y, new THREE.Vector3(), this.where(u.id)?.y);
     if (at) this.send(u, { move: 'move', at }, shift);
   }
 
@@ -279,14 +378,14 @@ export class SpaceMap {
     const u = this.sel?.kind === 'unit' ? this.fleet.unit(this.sel.id) : null;
     if (!u) return this.say('Pick one of ours first: click her, or 1 to 9.');
     if (u.kind === 'carrier' && verb !== 'move') return this.say('The carrier moves and holds: her fighters and cutters attack and escort.');
-    this.arm = { verb, id: u.id };
-    if (this.pace > 0) (this.armPace = this.pace), (this.pace = 0);
+    this.arm = { verb, id: u.id }; // time runs on while you pick the target (Space pauses it)
+    Object.assign(this.lift, { h: 0, on: false, foot: null });
+    this.armAt = null;
     this.cardHtml = '';
   }
 
   disarm() {
     this.arm = null;
-    if (this.armPace) (this.pace = this.armPace), (this.armPace = null);
     this.cardHtml = '';
   }
 
@@ -294,7 +393,7 @@ export class SpaceMap {
     const a = this.arm, u = this.fleet.unit(a.id);
     if (!u) return this.disarm();
     if (a.verb === 'move') {
-      const at = this.planeAt(x, y);
+      const at = this.armAt?.clone() ?? this.planeAt(x, y);
       if (!at) return;
       this.send(u, { move: 'move', at }, shift);
     } else if (a.verb === 'attack') {
@@ -302,7 +401,7 @@ export class SpaceMap {
       if (!it) return this.say('Click a contact to attack.');
       this.send(u, { move: 'attack', foe: it.id }, shift);
     } else if (a.verb === 'escort') {
-      const it = this.pick(x, y, { kinds: ['carrier', 'flight', 'cutter'], not: u.id });
+      const it = this.pick(x, y, { kinds: ['carrier', 'flight', 'cutter', 'frigate'], not: u.id });
       if (!it) return this.say('Click one of ours to escort.');
       this.send(u, { move: 'escort', of: it.id }, shift);
     }
@@ -321,7 +420,15 @@ export class SpaceMap {
     this.fleet.order(u.id, step, { then });
     this.plans.delete(u.id);
     this.cardHtml = '';
-    this.say(`${u.name}: ${then ? 'then ' : ''}${this.fleet.label(step, u)}.`);
+    // The answer, at once and whether or not time runs: a ring where the order points, and the reply.
+    const at = step.at ?? (step.foe ? this.where(step.foe) : step.of ? this.where(step.of) : step.thing ? this.where(`m:${step.thing}`) : null) ?? this.where(u.id);
+    if (at) this.pings.push({ p: at.clone(), col: u.colour ?? COL.carrier, t0: performance.now() });
+    const P = then ? null : this.planOf(u);
+    const eta = P?.eta != null ? `, there in ${clockOf(P.eta)}` : '';
+    const who = u.kind === 'carrier' ? 'Helm' : u.kind === 'flight' && !u.rider ? `${u.short ?? u.name} lead` : u.name;
+    const words = `${then ? 'After that, ' : 'Copy, '}${this.fleet.label(step, u)}${eta}.${this.pace <= 0 ? ' Queued: we go when you run time.' : ''}`;
+    if (this.G.screen) this.G.screen.radio(who, words, u.colour ?? COL.carrier);
+    else this.say(`${u.name}: ${words}`);
   }
 
   say(t) {
@@ -345,6 +452,12 @@ export class SpaceMap {
     if (what === 'cross') {
       const g = F.unit(d.id);
       if (g) F.crossTo(g, d.key);
+      return;
+    }
+    if (what === 'rider') {
+      // A frigate's fighter (rider.mjs): launched from her card, then picked, so the next order is hers.
+      const r = F.unit(d.id);
+      if (r) this.select({ kind: 'unit', id: r.id }, true), this.send(r, { move: 'launch' });
       return;
     }
     if (what === 'attackWith') {
@@ -375,6 +488,10 @@ export class SpaceMap {
     if (!id) return null;
     if (id.startsWith('m:')) return this.G.missions?.posOfThing(id.slice(2), out) ?? null;
     const u = this.fleet.unit(id);
+    if (u && u.kind !== 'carrier') {
+      const c = u.lead ?? u.crafts.find((x) => x.state !== 'lost');
+      return c ? c.mid(out) : null;
+    }
     if (u) return this.fleet.posOfUnit(id, out);
     const f = this.fleet.foe(id);
     return f ? out.copy(f.p) : null;
@@ -435,16 +552,17 @@ export class SpaceMap {
     const k = this.plans.get(key);
     if (k && performance.now() - k.t < 500 && (!to || k.at.distanceTo(to) < this.dist * 0.004)) return k.P;
     // From where the lead is (or, still aboard, from her bay door at the carrier's speed).
-    const from = lead?.s ? { ...lead.s, p: lead.s.p.clone(), v: lead.s.v.clone(), nose: lead.s.nose.clone(), ph: lead.s.ph === 'there' ? 'plan' : lead.s.ph } : null;
+    const from = lead?.s ? { ...lead.s, p: lead.s.p.clone(), v: lead.s.v.clone(), nose: lead.s.nose.clone(), ph: lead.s.ph === 'there' || u.wp ? 'plan' : lead.s.ph } : null; // (going round the carrier: from a fresh start)
     const s = from ?? { p: F.posOfUnit(u.id) ?? this.G.C.obj.position.clone(), v: this.G.body.vel.clone(), nose: new THREE.Vector3(u.crafts[0]?.outward ?? -1, 0, 0).applyQuaternion(this.G.C.obj.quaternion), w: 0, ph: 'plan', t: 0 };
-    const P = u.mover.predict(s, T, vT, { dt: u.kind === 'cutter' ? 1 : 0.5, max: 3600, every: u.kind === 'cutter' ? 2 : 4 });
+    const P = u.mover.predict(s, T, vT, { dt: u.kind === 'flight' ? 0.5 : 1, max: 3600, every: u.kind === 'flight' ? 4 : 2 });
     this.plans.set(key, { P, t: performance.now(), at: (to ?? T).clone() });
     return P;
   }
 
   // --- drawing -------------------------------------------------------------------------------------------------------
 
-  /** Each animation frame (main.mjs), whether or not time runs: the view, the map and, now and then, the card. */
+  /** Each animation frame (main.mjs), whether or not time runs: the camera, the overlay over the 3D view (main.mjs
+   *  `drawSpace` renders the world from this camera) and, now and then, the card. */
   draw(real) {
     if (!this.on) return;
     const { G } = this, g = this.g;
@@ -452,35 +570,47 @@ export class SpaceMap {
     // W A S D pan, at the zoom's pace.
     const k = this.input.keys, px = (k.has('KeyD') ? 1 : 0) - (k.has('KeyA') ? 1 : 0), pz = (k.has('KeyS') ? 1 : 0) - (k.has('KeyW') ? 1 : 0);
     if (px || pz) this.panBy(px * real * this.H * 0.9, pz * real * this.H * 0.9);
+    // The zoom eases to where the wheel set it, and a new focus glides over before it locks on.
+    const ease = real > 0 ? 1 - Math.exp(-real * 7) : 1;
+    this.dist *= (this.distGoal / this.dist) ** ease;
     if (this.follow) {
       const p = this.where(this.follow, _w);
-      if (p) this.center.lerp(p, real > 0 ? 1 - Math.exp(-real * 8) : 1);
+      if (p) this.center.lerp(p, this.glide > 0 ? 1 - Math.exp(-real * 5) : 1);
       else this.follow = null;
+      this.glide = Math.max(0, this.glide - real);
     }
     const C0 = G.C.obj.position, planeY = C0.y;
-    this.cam.near = this.dist / 500;
-    this.cam.far = this.dist * 400;
+    this.cam.fov = 50;
+    this.cam.near = Math.max(0.2, this.dist / 2000);
+    this.cam.far = Math.max(2e5, this.dist * 400);
     this.cam.updateProjectionMatrix();
     this.cam.position.set(Math.sin(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), Math.cos(this.yaw) * Math.cos(this.pitch)).multiplyScalar(this.dist).add(this.center);
     this.cam.lookAt(this.center);
     this.cam.updateMatrixWorld();
 
+    // The overlay: clear, so the world shows through.
     g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-    g.fillStyle = '#04070b';
-    g.fillRect(0, 0, this.W, this.H);
+    g.clearRect(0, 0, this.W, this.H);
     g.font = '11px ui-monospace, Menlo, monospace';
+    g.textBaseline = 'alphabetic';
     this.items = [];
-    this.grid(C0, planeY);
+    this.said = []; // the names drawn this frame, so the next one does not land on them
+    // Range rings and bearings only while an order is being given (Homeworld's grid shows when you move a ship).
+    if (this.arm) this.grid(C0, planeY);
+    else this.weaponsRing(C0, planeY);
 
-    const F = this.fleet, foes = F.foes();
+    const F = this.fleet, foes = F.foes(), running = this.pace > 0;
+    this.sampleTrails(real, running, foes);
+    this.drawTrails();
     // The raid's track: where it has been, the line it is flying in on, its time to weapons range.
     this.raid(foes, planeY);
-    // Plans, under the ships.
+    // Plans, under the ships: the one picked bright, the rest faint.
     for (const u of F.units()) {
       const P = this.planOf(u);
-      if (P) this.path(P, this.sel?.id === u.id ? COL.plan : 'rgba(125, 216, 255, 0.45)', u);
+      if (P) this.path(P, this.sel?.id === u.id ? COL.plan : 'rgba(125, 216, 255, 0.28)', u, this.sel?.id === u.id);
     }
-    // An order waiting for its target: the plan under the cursor.
+    // An order waiting for its target: the move disc, or the words under the cursor.
+    this.armAt = null;
     if (this.arm && this.mouse.in) this.armPreview();
     // Where a frigate would lie alongside her (the layout's `moorings`), when near enough to read.
     this.moorings();
@@ -488,16 +618,20 @@ export class SpaceMap {
     G.missions?.mapDraw(this, planeY);
     // Ours.
     const cs = F.carrierState();
-    this.blip(cs.p, planeY, { kind: 'carrier', id: 'carrier', col: COL.carrier, size: 9, shape: 'carrier', label: F.carrier.name.toUpperCase(), sub: `${Math.round(cs.v.length())} m/s`, nose: cs.nose });
+    this.blip(cs.p, planeY, { kind: 'carrier', id: 'carrier', col: COL.carrier, size: 9, shape: 'carrier', label: F.carrier.name.toUpperCase(), sub: `${Math.round(cs.v.length())} m/s`, nose: cs.nose, r: 190 });
     for (const u of F.groups) {
       const out = u.crafts.filter((c) => c.out || c.state === 'launch' || c.state === 'landing');
       if (!out.length) continue;
       const lead = u.lead ?? out[0];
-      const p = lead.pos(_p).clone();
-      for (const c of out) if (c !== lead) this.dot(c.pos(_f), u.colour, 2.2);
+      const p = lead.mid(_p).clone();
+      const r = u.kind === 'frigate' ? 40 : u.kind === 'cutter' ? 22 : 9;
+      for (const c of out) {
+        if (c !== lead && this.px(c.pos(_f), r) < MODEL_PX) this.dot(c.pos(_f), u.colour, 2.2);
+        this.glow(c, u.colour, r);
+      }
       const hull = out.reduce((a, c) => a + c.hull / c.hullMax, 0) / out.length;
       const rel = _v.copy(lead.real ? G.fighter.body.vel : lead.s?.v ?? cs.v).sub(cs.v);
-      this.blip(p, planeY, { kind: u.kind, id: u.id, col: u.colour, size: u.kind === 'cutter' ? 6 : 5, shape: u.kind === 'cutter' ? 'diamond' : 'tri', label: `${u.short}${u.kind === 'flight' ? ` ×${out.length}` : ''}`, sub: `${km(p.distanceTo(cs.p))} · ${Math.round(rel.length())} m/s${hull < 0.98 ? ` · hull ${Math.round(hull * 100)}%` : ''}`, vel: rel, nose: lead.s?.nose });
+      this.blip(p, planeY, { kind: u.kind, id: u.id, col: u.colour, size: u.kind === 'frigate' ? 8 : u.kind === 'cutter' ? 6 : 5, shape: u.kind === 'flight' ? 'tri' : 'diamond', label: `${u.short}${u.kind === 'flight' && !u.rider ? ` ×${out.length}` : ''}`, sub: `${km(p.distanceTo(cs.p))} · ${Math.round(rel.length())} m/s${hull < 0.98 ? ` · hull ${Math.round(hull * 100)}%` : ''}`, vel: rel, nose: lead.s?.nose, r });
     }
     // Theirs.
     for (const f of foes) {
@@ -508,11 +642,92 @@ export class SpaceMap {
       const rel = _v.copy(f.v).sub(cs.v);
       const closing = -rel.dot(_f.copy(f.p).sub(cs.p).normalize());
       const known = f.kind === 'bandit' || this.contacts.track?.known !== false;
-      this.blip(f.p, planeY, { kind: 'foe', id: f.id, col: known ? COL.foe : COL.unk, size: f.kind === 'raider' ? 7 : 4, shape: 'foe', label: known ? f.name.toUpperCase() : 'UNK DRIVE', sub: `${km(f.p.distanceTo(cs.p))} · ${closing >= 0 ? 'closing' : 'opening'} ${Math.round(Math.abs(closing))} m/s`, vel: rel });
+      this.blip(f.p, planeY, { kind: 'foe', id: f.id, col: known ? COL.foe : COL.unk, size: f.kind === 'raider' ? 7 : 4, shape: 'foe', label: known ? f.name.toUpperCase() : 'UNK DRIVE', sub: `${km(f.p.distanceTo(cs.p))} · ${closing >= 0 ? 'closing' : 'opening'} ${Math.round(Math.abs(closing))} m/s`, vel: rel, r: RADIUS[f.kind] ?? 10 });
     }
+    this.drawPings(planeY);
+    this.hover = this.mouse.in && !this.drag ? this.pick(this.mouse.x, this.mouse.y) : null;
     this.selection();
+    this.scale();
     this.drawBar();
-    if ((this.cardT -= real || 0.016) <= 0) (this.cardT = 0.25), this.drawCard();
+    if ((this.cardT -= real || 0.016) <= 0) (this.cardT = 0.25), this.drawCard(), this.drawOrders();
+  }
+
+  /** A point of each ship's trail now and then, while time runs: ours out and theirs. */
+  sampleTrails(real, running, foes) {
+    if (!running || (this.trailT -= real) > 0) return;
+    this.trailT = TRAIL.every;
+    const add = (id, p) => {
+      let t = this.trails.get(id);
+      if (!t) this.trails.set(id, (t = []));
+      if (!t.length || t[t.length - 1].distanceToSquared(p) > 1) t.push(p.clone());
+      if (t.length > TRAIL.n) t.shift();
+    };
+    const live = new Set();
+    for (const u of this.fleet.groups) {
+      const lead = u.lead;
+      if (!lead || !lead.out) continue;
+      add(u.id, lead.pos(_p));
+      live.add(u.id);
+    }
+    for (const f of foes) if (f.id && f.kind !== 'torpedo' && f.kind !== 'missile') add(f.id, f.p), live.add(f.id);
+    for (const id of this.trails.keys()) if (!live.has(id)) this.trails.delete(id);
+  }
+
+  /** Each trail, fading toward its tail. Against the carrier, as the ships move against her. */
+  drawTrails() {
+    const g = this.g;
+    g.lineWidth = 1.5;
+    for (const [id, t] of this.trails) {
+      if (t.length < 2) continue;
+      const u = this.fleet.unit(id), col = u?.colour ?? COL.foe;
+      g.strokeStyle = col;
+      let a = null;
+      t.forEach((p, i) => {
+        const s = this.scr(p, {});
+        if (a && a.ok && s.ok) {
+          g.globalAlpha = 0.5 * (i / t.length);
+          g.beginPath();
+          g.moveTo(a.x, a.y);
+          g.lineTo(s.x, s.y);
+          g.stroke();
+        }
+        a = { ...s };
+      });
+    }
+    g.globalAlpha = 1;
+    g.lineWidth = 1;
+  }
+
+  /** A cheap ship's drive alight (burning or braking): a glow at her tail, as Homeworld's engine trails. */
+  glow(c, col, r) {
+    const ph = c.s?.ph;
+    if (c.real || c.thr || !c.s || (ph !== 'burn' && ph !== 'brake')) return; // (a cutter's own drive burns in the 3D view)
+    const tail = _f.copy(c.pos(_p)).addScaledVector(c.s.nose, -r * 1.1), s = this.scr(tail, {});
+    if (!s.ok) return;
+    const g = this.g, R = Math.max(3, Math.min(40, this.px(tail, r) * 0.9));
+    const grad = g.createRadialGradient(s.x, s.y, 0, s.x, s.y, R);
+    grad.addColorStop(0, 'rgba(255, 245, 220, 0.95)');
+    grad.addColorStop(0.35, 'rgba(140, 200, 255, 0.55)');
+    grad.addColorStop(1, 'rgba(80, 140, 255, 0)');
+    g.globalCompositeOperation = 'lighter';
+    g.fillStyle = grad;
+    g.beginPath();
+    g.arc(s.x, s.y, R, 0, Math.PI * 2);
+    g.fill();
+    g.globalCompositeOperation = 'source-over';
+  }
+
+  /** The scale bar, bottom right: how far the view is out. */
+  scale() {
+    const g = this.g, m = nice(this.dist / 4), w = this.px(this.center, m);
+    if (!(w > 20 && w < this.W / 2)) return;
+    const x = this.W - 24 - w, y = this.H - 58; // above the fleet strip
+    g.strokeStyle = COL.gridText;
+    g.beginPath();
+    g.moveTo(x, y - 4), g.lineTo(x, y), g.lineTo(x + w, y), g.lineTo(x + w, y - 4);
+    g.stroke();
+    g.fillStyle = COL.gridText;
+    g.fillText(km(m), x + w / 2 - 12, y - 6);
   }
 
   /** The layout's `moorings` (design/COMMAND.md phase 5): each box a ship may lie in alongside her, dashed on her own
@@ -520,7 +735,7 @@ export class SpaceMap {
   moorings() {
     const { G } = this, g = this.g, M = G.L.moorings;
     if (!M?.length || this.dist > 4000) return;
-    const m = G.C.obj.matrixWorld;
+    const m = G.C.frame.matrixWorld; // the layout's frame (C.obj is her centre of mass)
     for (const mo of M) {
       const B = mo.box, pts = [[B.x[0], B.z[0]], [B.x[1], B.z[0]], [B.x[1], B.z[1]], [B.x[0], B.z[1]]].map(([x, z]) => this.scr(_p.set(x, 0, z).applyMatrix4(m), {}));
       if (pts.some((q) => !q.ok)) continue;
@@ -532,7 +747,8 @@ export class SpaceMap {
       g.stroke();
       g.setLineDash([]);
       g.fillStyle = 'rgba(159, 224, 176, 0.7)';
-      g.fillText(`${(mo.for ?? 'ship').toUpperCase()} BERTH`, (pts[0].x + pts[2].x) / 2 + 4, (pts[0].y + pts[2].y) / 2);
+      const who = mo.ship && G.moorings?.at(mo.id)?.P.L.name;
+      g.fillText(who ? `${who.toUpperCase()}'S MOORING` : `${(mo.for ?? 'ship').toUpperCase()} MOORING`, (pts[0].x + pts[2].x) / 2 + 4, (pts[0].y + pts[2].y) / 2);
     }
   }
 
@@ -568,16 +784,44 @@ export class SpaceMap {
       if (s0.ok && s1.ok) g.moveTo(s0.x, s0.y), g.lineTo(s1.x, s1.y);
     }
     g.stroke();
-    // Her weapons range (the CIC's: the longest reach either side has).
+    this.weaponsRing(C0, y);
+  }
+
+  /** Her weapons range (the CIC's: the longest reach either side has), dashed round her: shown while a raid is about,
+   *  or an order is being given. */
+  weaponsRing(C0, y) {
     const reach = this.G.guns.W.raider?.approach?.weapons;
-    if (reach) ring(reach, 'rgba(255, 106, 90, 0.5)', [6, 6], `weapons ${km(reach)}`);
+    if (!reach || (!this.arm && !this.contacts.track)) return;
+    const g = this.g;
+    g.beginPath();
+    g.setLineDash([6, 6]);
+    g.strokeStyle = 'rgba(255, 106, 90, 0.45)';
+    let first = true;
+    for (let i = 0; i <= 96; i++) {
+      const a = (i / 96) * Math.PI * 2, s = this.scr(_p.set(C0.x + Math.cos(a) * reach, y, C0.z + Math.sin(a) * reach));
+      if (!s.ok) {
+        first = true;
+        continue;
+      }
+      first ? g.moveTo(s.x, s.y) : g.lineTo(s.x, s.y);
+      first = false;
+    }
+    g.stroke();
+    g.setLineDash([]);
+    const s = this.scr(_p.set(C0.x + reach * 0.7071, y, C0.z + reach * 0.7071));
+    if (s.ok) (g.fillStyle = 'rgba(255, 106, 90, 0.7)'), g.fillText(`weapons ${km(reach)}`, s.x + 3, s.y - 3);
   }
 
   /** A stalk from the plane to `p`, a foot on the plane, and an icon; recorded for picking. */
   blip(p, y, o) {
     const g = this.g, s = this.scr(p, {}), foot = this.scr(_f.set(p.x, y, p.z), {});
     if (!s.ok) return;
-    if (foot.ok && Math.abs(p.y - y) > 1) {
+    // Near enough, she is her model in the 3D view and gets only her name (her icon would sit on her); further out,
+    // her icon and her name, as Homeworld's tactical overlay. Picked or under the mouse: her numbers too.
+    const big = this.px(p, o.r ?? 20), model = big > MODEL_PX;
+    const hot = this.sel?.id === o.id || this.hover?.id === o.id;
+    // The stalk to the plane: while an order is being given, or for the one picked (her height against the carrier).
+    if ((this.arm || this.sel?.id === o.id) && foot.ok && Math.abs(p.y - y) > 1) {
       g.strokeStyle = o.col;
       g.globalAlpha = 0.45;
       g.beginPath();
@@ -589,8 +833,8 @@ export class SpaceMap {
       g.stroke();
       g.globalAlpha = 1;
     }
-    // Her velocity against the carrier: where she will be in a minute.
-    if (o.vel && o.vel.lengthSq() > 4) {
+    // Her velocity against the carrier: where she will be in a minute (the one picked, and theirs).
+    if (o.vel && o.vel.lengthSq() > 4 && (hot || o.kind === 'foe')) {
       const e = this.scr(_w.copy(p).addScaledVector(o.vel, 60), {});
       if (e.ok) {
         g.strokeStyle = o.col;
@@ -608,6 +852,15 @@ export class SpaceMap {
     g.fillStyle = o.col;
     g.strokeStyle = o.col;
     g.beginPath();
+    if (model) {
+      // Her name under her model, faint unless picked or hovered.
+      g.globalAlpha = hot ? 1 : 0.7;
+      g.fillText(o.label, s.x - g.measureText(o.label).width / 2, s.y + Math.min(big, this.H / 3) + 14);
+      if (hot && o.sub) (g.fillStyle = COL.muted), g.fillText(o.sub, s.x - g.measureText(o.sub).width / 2, s.y + Math.min(big, this.H / 3) + 27);
+      g.globalAlpha = 1;
+      this.items.push({ x: s.x, y: s.y, kind: o.kind, id: o.id, r: big });
+      return;
+    }
     if (o.shape === 'carrier') {
       // A long hull along her nose, as she lies on the screen.
       let ang = 0;
@@ -644,10 +897,15 @@ export class SpaceMap {
       g.moveTo(s.x - z * 0.5, s.y), g.lineTo(s.x + z * 0.5, s.y), g.stroke();
       g.lineWidth = 1;
     }
+    this.items.push({ x: s.x, y: s.y, kind: o.kind, id: o.id, r: z + 6 });
+    // Her name, and her numbers when they matter; not on top of a name already there (hover her to read it).
+    const sub = o.sub && (hot || o.kind === 'foe' || o.kind === 'thing') ? o.sub : '';
+    const box = { x: s.x + z + 5, y: s.y - 12, w: Math.max(g.measureText(o.label).width, sub ? g.measureText(sub).width : 0), h: sub ? 26 : 14 };
+    if (!hot && this.said.some((b) => box.x < b.x + b.w && b.x < box.x + box.w && box.y < b.y + b.h && b.y < box.y + box.h)) return;
+    this.said.push(box);
     g.fillStyle = o.col;
-    g.fillText(o.label, s.x + z + 5, s.y - 2);
-    if (o.sub) (g.fillStyle = COL.muted), g.fillText(o.sub, s.x + z + 5, s.y + 10);
-    this.items.push({ x: s.x, y: s.y, kind: o.kind, id: o.id });
+    g.fillText(o.label, box.x, s.y - 2);
+    if (sub) (g.fillStyle = COL.muted), g.fillText(sub, box.x, s.y + 10);
   }
 
   dot(p, col, r) {
@@ -685,6 +943,7 @@ export class SpaceMap {
       const s = this.scr(m.p, {});
       if (!s.ok) continue;
       g.fillRect(s.x - 2, s.y - 2, 4, 4);
+      if (!words) continue;
       if (said.some((o) => Math.hypot(o.x - s.x, o.y - s.y) < o.r)) continue;
       g.fillText(`${MARK[m.ph] ?? ''} ${clockOf(m.t)}`, s.x + 5, s.y + 4);
       said.push({ x: s.x, y: s.y, r: 26 });
@@ -698,21 +957,73 @@ export class SpaceMap {
     }
   }
 
+  /** An order waiting for its target. A move: Homeworld's disc, flat round her at her own height, out to the cursor,
+   *  with the line to the point; hold Shift and move the mouse up or down to lift the point above it or sink it below
+   *  (the stalk shows how far), let go and it stays there. Its plan is drawn as she would fly it. */
   armPreview() {
     const a = this.arm, u = this.fleet.unit(a.id), g = this.g;
     if (!u) return;
     g.fillStyle = COL.arm;
-    if (a.verb === 'move') {
-      const at = this.planeAt(this.mouse.x, this.mouse.y);
-      if (!at) return;
-      const P = this.planOf(u, at);
-      if (P) {
-        this.path(P, COL.arm, u, false);
-        g.fillStyle = COL.arm;
-        g.fillText(`${P.eta != null ? `there in ${clockOf(P.eta)}` : 'over an hour'}  ·  ${legsOf(P)}`, this.mouse.x + 14, this.mouse.y + 18);
-        g.fillText(`${km(at.distanceTo(this.G.C.obj.position))} from the carrier · click: go · Shift: then`, this.mouse.x + 14, this.mouse.y + 32);
+    if (a.verb !== 'move') return void g.fillText(a.verb === 'attack' ? 'click a contact to attack' : 'click one of ours to escort', this.mouse.x + 14, this.mouse.y + 18);
+    const base = this.where(u.id, new THREE.Vector3());
+    if (!base) return;
+    const L = this.lift, level = base.y;
+    if (L.on && L.foot) {
+      // Shift held: the point goes up and down over its foot, a metre on screen a metre there.
+      const m = (2 * Math.tan(THREE.MathUtils.degToRad(this.cam.fov) / 2) * this.cam.position.distanceTo(L.foot)) / this.H;
+      L.h = L.h0 + (L.y0 - this.mouse.y) * m;
+    } else {
+      const f = this.planeAt(this.mouse.x, this.mouse.y, new THREE.Vector3(), level + L.h);
+      if (!f) return;
+      L.foot = f.setY(level);
+    }
+    const at = (this.armAt = L.foot.clone().setY(level + L.h));
+    // The disc: a ring at her level through the point, faint rings inside it, and the spoke out to the foot.
+    const R = Math.hypot(L.foot.x - base.x, L.foot.z - base.z);
+    const ring = (r, alpha, dash = []) => {
+      g.beginPath();
+      g.setLineDash(dash);
+      g.strokeStyle = `rgba(255, 211, 106, ${alpha})`;
+      let first = true;
+      for (let i = 0; i <= 72; i++) {
+        const t = (i / 72) * Math.PI * 2, q = this.scr(_p.set(base.x + Math.cos(t) * r, level, base.z + Math.sin(t) * r), {});
+        if (!q.ok) {
+          first = true;
+          continue;
+        }
+        first ? g.moveTo(q.x, q.y) : g.lineTo(q.x, q.y);
+        first = false;
       }
-    } else g.fillText(a.verb === 'attack' ? 'click a contact to attack' : 'click one of ours to escort', this.mouse.x + 14, this.mouse.y + 18);
+      g.stroke();
+      g.setLineDash([]);
+    };
+    ring(R, 0.75);
+    const step = nice(Math.max(R, 1) / 3);
+    for (let r = step; r < R * 0.98; r += step) ring(r, 0.18, [3, 5]);
+    const b = this.scr(base, {}), f = this.scr(L.foot, {}), t = this.scr(at, {});
+    g.strokeStyle = 'rgba(255, 211, 106, 0.8)';
+    if (b.ok && f.ok) (g.beginPath(), g.moveTo(b.x, b.y), g.lineTo(f.x, f.y), g.stroke());
+    if (f.ok && t.ok && Math.abs(L.h) > 0.5) {
+      g.lineWidth = 2;
+      g.beginPath(), g.moveTo(f.x, f.y), g.lineTo(t.x, t.y), g.stroke();
+      g.lineWidth = 1;
+      g.beginPath(), g.ellipse(f.x, f.y, 6, 3, 0, 0, Math.PI * 2), g.stroke();
+    }
+    if (!t.ok) return;
+    g.beginPath();
+    g.arc(t.x, t.y, 6, 0, Math.PI * 2);
+    g.stroke();
+    const P = this.planOf(u, at);
+    if (P) this.path(P, COL.arm, u, false);
+    const hText = Math.abs(L.h) > 0.5 ? ` · ${L.h > 0 ? 'above' : 'below'} her ${km(Math.abs(L.h))}` : '';
+    const l1 = `${km(at.distanceTo(base))} out${hText} · ${P?.eta != null ? `there in ${clockOf(P.eta)}` : 'over an hour'}`;
+    const l2 = `click: go · Shift + mouse: height · Ctrl: after the rest${P ? `  ·  ${legsOf(P)}` : ''}`;
+    // Beside the point, on whichever side has room.
+    const wide = Math.max(g.measureText(l1).width, g.measureText(l2).width), x = t.x + 14 + wide > this.W - 8 ? t.x - 14 - wide : t.x + 14;
+    g.fillStyle = COL.arm;
+    g.fillText(l1, x, t.y - 4);
+    g.fillStyle = COL.muted;
+    g.fillText(l2, x, t.y + 10);
   }
 
   raid(foes, y) {
@@ -746,27 +1057,54 @@ export class SpaceMap {
   }
 
   selection() {
-    if (!this.sel) return;
-    const p = this.where(this.sel.id, _p);
+    // Homeworld's brackets: white round the one picked, faint round the one under the mouse; her size on screen.
+    if (this.hover && this.hover.id !== this.sel?.id) this.brackets(this.hover.id, 'rgba(255, 255, 255, 0.4)');
+    if (this.sel) this.brackets(this.sel.id, '#ffffff');
+  }
+
+  brackets(id, col) {
+    const p = this.where(id, _p);
     if (!p) return;
     const s = this.scr(p, {});
     if (!s.ok) return;
     const g = this.g;
-    g.strokeStyle = '#ffffff';
+    g.strokeStyle = col;
     g.lineWidth = 1.2;
-    const r = 14;
+    const r = Math.max(14, Math.min(this.H / 3, this.px(p, this.radiusOf(id)) * 1.15));
     for (const [dx, dy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
       g.beginPath();
-      g.moveTo(s.x + dx * r, s.y + dy * (r - 5));
+      const k = Math.max(5, r * 0.25);
+      g.moveTo(s.x + dx * r, s.y + dy * (r - k));
       g.lineTo(s.x + dx * r, s.y + dy * r);
-      g.lineTo(s.x + dx * (r - 5), s.y + dy * r);
+      g.lineTo(s.x + dx * (r - k), s.y + dy * r);
       g.stroke();
     }
     g.lineWidth = 1;
   }
 
+  /** A ring where each order was given, opening and fading over a second and a half of wall clock (paused too). */
+  drawPings() {
+    const g = this.g, now = performance.now();
+    this.pings = this.pings.filter((k) => now - k.t0 < 1500);
+    for (const k of this.pings) {
+      const s = this.scr(k.p, {});
+      if (!s.ok) continue;
+      const f = (now - k.t0) / 1500;
+      g.globalAlpha = 1 - f;
+      g.strokeStyle = k.col;
+      g.lineWidth = 2;
+      for (const r of [8 + 30 * f, 4 + 14 * f]) {
+        g.beginPath();
+        g.arc(s.x, s.y, r, 0, Math.PI * 2);
+        g.stroke();
+      }
+    }
+    g.globalAlpha = 1;
+    g.lineWidth = 1;
+  }
+
   drawBar() {
-    const html = `<b>SPACE</b> · the patch round the carrier${this.G.missions?.barText() ?? ''} · ${this.paceText()}${this.arm ? ` · <b class="arm">${esc(this.arm.verb.toUpperCase())}: ${this.arm.verb === 'move' ? 'click the plane' : this.arm.verb === 'attack' ? 'click a contact' : 'click one of ours'}</b> <kbd>Esc</kbd>` : ''}`;
+    const html = `<b>SPACE</b> · the patch round the carrier${this.G.missions?.barText() ?? ''} · ${this.paceText()}${this.arm ? ` · <b class="arm">${esc(this.arm.verb.toUpperCase())}: ${this.arm.verb === 'move' ? 'click to place · Shift: height' : this.arm.verb === 'attack' ? 'click a contact' : 'click one of ours'}</b> <kbd>Esc</kbd>` : ''}`;
     if (this.bar.innerHTML !== html) this.bar.innerHTML = html;
   }
 
@@ -777,6 +1115,43 @@ export class SpaceMap {
     if (html === this.cardHtml) return;
     this.cardHtml = html;
     this.card.innerHTML = html;
+    // The card is drawn afresh whenever a number on it changes: a folded list you opened stays open (by its summary).
+    this.folds ??= new Set();
+    for (const d of this.card.querySelectorAll('details')) {
+      const k = d.querySelector('summary')?.textContent;
+      if (this.folds.has(k)) d.open = true;
+      d.addEventListener('toggle', () => (d.open ? this.folds.add(k) : this.folds.delete(k)));
+    }
+    this.card.classList.toggle('strip', html.startsWith('<div class="f-chip'));
+  }
+
+  /** The orders pane: one line a ship, her state now (launching, out, aboard) and the order she is on, so an order
+   *  shows as taken the moment it is given, even while she is still on the cradle or time is stopped. */
+  drawOrders() {
+    const F = this.fleet, paused = this.pace <= 0, picked = this.sel?.kind === 'unit' ? this.sel.id : null;
+    const idle = [];
+    const rows = F.units().map((u) => {
+      const now = u.kind === 'carrier' ? (this.G.pilot?.busy ? `helm: ${this.G.pilot.phase || 'flying'}` : '') : this.stateOf(u);
+      if (!u.plan.length && u.kind !== 'carrier' && now === 'aboard') return idle.push(u), '';
+      // A launch is the way to the order, not the order: "launch, then salvage the pod".
+      const [a, b] = u.plan, step = a?.move === 'launch' && b ? b : a, rest = u.plan.length - 1 - (step === b ? 1 : 0);
+      const words = step ? `${step === b ? 'launch, then ' : ''}${F.label(step, u)}` : '';
+      const order = step ? `${esc(words)}${rest > 0 ? ` <i>+${rest} more</i>` : ''}${paused ? ' <em>QUEUED</em>' : ''}` : '<span class="o-none">no orders</span>';
+      return `<div class="o-row${picked === u.id ? ' sel' : ''}" style="--c:${u.colour ?? COL.carrier}" data-do="pick" data-kind="unit" data-id="${esc(u.id)}"><b>${esc(u.short ?? u.name)}</b>${now ? `<span class="o-now">${esc(now)}</span>` : ''}<div class="o-order">${order}</div></div>`;
+    }).join('');
+    const rest = idle.length ? `<div class="o-idle">Aboard, no orders: ${idle.map((u) => `<span data-do="pick" data-kind="unit" data-id="${esc(u.id)}">${esc(u.short ?? u.name)}</span>`).join(', ')}</div>` : '';
+    const html = `<div class="o-head">Orders</div>${rows}${rest}`;
+    if (html !== this.ordersHtml) (this.ordersHtml = html), (this.orders.innerHTML = html);
+  }
+
+  /** A flight or cutter's state in a word or two: what she is doing with her order. */
+  stateOf(u) {
+    const by = (st) => u.crafts.filter((c) => c.state === st).length, all = u.crafts.length;
+    if (by('lost') === all) return 'lost';
+    if (by('launch')) return 'launching';
+    if (by('landing')) return 'coming aboard';
+    if (by('out')) return by('out') === all - by('lost') ? 'out' : `${by('out')} out`;
+    return u.plan.length ? 'getting ready' : 'aboard';
   }
 
   cardFor() {
@@ -811,7 +1186,8 @@ export class SpaceMap {
     const eta = P?.eta != null ? ` · there in ${clockOf(P.eta)}` : '';
     const legs = P ? `<div class="m-legs">${esc(legsOf(P))}</div>` : '';
     if (!u.plan.length) return `<div class="m-plan"><div class="m-lbl">Plan</div><div class="m-step">${esc(F.label(null, u))}</div></div>`;
-    return `<div class="m-plan"><div class="m-lbl">Plan${eta}</div>${u.plan.map((st, i) => `<div class="m-step${i === 0 ? ' on' : ''}"><span>${i + 1}. ${esc(F.label(st, u))}</span><button class="small" data-do="drop" data-i="${i}" title="Drop this step${i === 0 ? ' (Delete)' : ''}">✕</button></div>`).join('')}${legs}</div>`;
+    const queued = this.pace <= 0 ? '<span class="m-queued">QUEUED</span>' : '';
+    return `<div class="m-plan"><div class="m-lbl">Plan${eta}${queued}</div>${u.plan.map((st, i) => `<div class="m-step${i === 0 ? ' on' : ''}"><span>${i + 1}. ${esc(F.label(st, u))}</span><button class="small" data-do="drop" data-i="${i}" title="Drop this step${i === 0 ? ' (Delete)' : ''}">✕</button></div>`).join('')}${legs}</div>`;
   }
 
   carrierCard(u) {
@@ -822,8 +1198,7 @@ export class SpaceMap {
       <div class="m-row"><button class="primary" data-do="arm" data-verb="move">Move <kbd>M</kbd></button><button data-do="now" data-move="hold">Hold here <kbd>H</kbd></button></div>
       ${this.weaponsRow(u, ['auto', 'hold', 'tight', 'free'])}
       ${this.planRows(u)}
-      <div class="m-note">She moves only by a plan her helm flies: the helmsman turns her, burns, turns her over and brakes. Speeds are against where she started.</div>
-      ${helm ? `<div class="m-crew"><div class="m-lbl">Her helm</div><div class="m-person"><span>${esc(helm.name ?? helm.job)}</span>${helm.key === you ? '<i>you</i>' : `<button class="small" data-do="into" data-key="${esc(helm.key)}">Go into them</button>`}</div></div>` : ''}`;
+      ${helm ? `<details class="m-crew"><summary>Her helm</summary><div class="m-person"><span>${esc(helm.name ?? helm.job)}</span>${helm.key === you ? '<i>you</i>' : `<button class="small" data-do="into" data-key="${esc(helm.key)}">Take control</button>`}</div></details>` : ''}`;
   }
 
   groupCard(u) {
@@ -831,28 +1206,38 @@ export class SpaceMap {
     const canLaunch = u.crafts.some((c) => c.state === 'parked' && !c.real);
     const anyOut = u.crafts.some((c) => c.out);
     const rows = u.crafts.map((c) => {
-      const stat = `${esc(F.whereOf(c))} · hull ${Math.round((c.hull / c.hullMax) * 100)}% · ${c.kind === 'fighter' ? `${c.ammo} rounds` : `${c.ammo} shells`} · fuel ${Math.round(c.prop * 100)}%`;
+      const stat = `${esc(F.whereOf(c))} · hull ${Math.round((c.hull / c.hullMax) * 100)}% · ${c.kind === 'fighter' ? `${c.ammo} rounds` : `${c.ammo} shells`}${c.bay ? ` · ${c.missiles} missiles` : ''} · fuel ${Math.round(c.prop * 100)}%`;
+      if (u.rider) {
+        const key = `pilot:${c.id}`, M = esc(u.mother?.name ?? 'frigate');
+        const btn = key === you ? '<i>you</i>' : c.state === 'lost' ? '' : `<button class="small" data-do="into" data-key="${esc(key)}">Fly her</button>`;
+        return `<div class="m-person"><span>${stat}</span>${btn}</div><div class="m-note">Her pilot is the ${M}'s fighter pilot, on repairs aboard her until she flies. Fly her: into her cockpit in the bay (W drops her clear) or where she flies; E under the ${M}, matched with her, hands her to the bay crew. Aboard the ${M}, the hatch over her canopy takes you down into her. In the bay the frigate refuels her and reloads her guns; missiles and repairs wait for the carrier's deck crew at the mooring.</div>`;
+      }
       if (u.kind === 'flight') {
         const key = `pilot:${c.id}`;
-        return `<div class="m-person"><span><b>${esc(c.name)}</b> ${stat}</span>${key === you ? '<i>you</i>' : c.state === 'lost' ? '' : `<button class="small" data-do="into" data-key="${esc(key)}">Go into her pilot</button>`}</div>`;
+        return `<div class="m-person"><span><b>${esc(c.name)}</b> ${stat}</span>${key === you ? '<i>you</i>' : c.state === 'lost' ? '' : `<button class="small" data-do="into" data-key="${esc(key)}">Fly her</button>`}</div>`;
       }
-      return `<div class="m-person"><span>${stat}</span></div>`;
+      const F2 = c.kind === 'frigate' ? c.berth?.P?.fittings : null; // the Heron's pods (fittings.mjs)
+      const pods = F2?.collars.length ? ` · pods ${F2.podsOut() ? 'out, turning' : F2.podsIn() ? 'stowed' : F2.goal.pods ? 'going out' : 'coming in'}` : '';
+      return `<div class="m-person"><span>${stat}${pods}</span></div>`;
     }).join('');
-    const crew = u.kind === 'cutter' ? F.crewOf(u).map((e) => `<div class="m-person"><span><b>${esc(e.name)}</b> ${esc(e.job)}</span><button class="small" data-do="cross" data-id="${esc(u.id)}" data-key="${esc(e.key)}" title="Her page loads: the airlock card">Go into them</button></div>`).join('') : '';
+    const crew = u.kind === 'cutter' || u.kind === 'frigate' ? F.crewOf(u).map((e) => `<div class="m-person"><span><b>${esc(e.name)}</b> ${esc(e.job)}</span><button class="small" data-do="cross" data-id="${esc(u.id)}" data-key="${esc(e.key)}" title="Her page loads: the airlock card">Take control</button></div>`).join('') : '';
+    // A frigate's fighter (rider.mjs): launched from here, then a unit of her own on the frigate's key with a dot.
+    const R = u.carries, rc = R?.crafts[0];
+    const rider = rc ? `<div class="m-row"><span class="m-lbl">Her fighter</span>${rc.state === 'parked' && !u.crafts.every((c) => c.state === 'lost') ? (rc.ready ? `<button class="small" data-do="rider" data-id="${esc(R.id)}">Launch fighter</button>` : `<span>${esc(F.whereOf(rc))}</span>`) : `<span>${esc(F.whereOf(rc))}</span>`}${rc.state !== 'parked' || R.plan.length ? `<button class="small" data-do="pick" data-kind="unit" data-id="${esc(R.id)}">Her card</button>` : ''}</div>` : '';
     return `${this.head(u.name, esc(F.status(u)), u.colour)}
       <div class="m-row">
-        ${canLaunch ? '<button data-do="now" data-move="launch">Launch <kbd>L</kbd></button>' : ''}
+        ${canLaunch ? `<button data-do="now" data-move="launch">${u.kind === 'frigate' ? 'Cast off' : u.rider ? 'Drop' : 'Launch'} <kbd>L</kbd></button>` : ''}
         <button class="primary" data-do="arm" data-verb="move">Move <kbd>M</kbd></button>
         <button data-do="arm" data-verb="attack">Attack <kbd>K</kbd></button>
         <button data-do="arm" data-verb="escort">Escort <kbd>J</kbd></button>
-        ${anyOut ? '<button data-do="now" data-move="recover">Recover <kbd>R</kbd></button>' : ''}
+        ${anyOut ? `<button data-do="now" data-move="recover">${u.kind === 'frigate' ? 'Moor' : u.rider ? 'Back to her bay' : 'Recover'} <kbd>R</kbd></button>` : ''}
         <button data-do="now" data-move="hold">Hold <kbd>H</kbd></button>
       </div>
       ${this.weaponsRow(u, ['hold', 'tight', 'free'])}
       ${this.planRows(u)}
-      <div class="m-crew"><div class="m-lbl">${u.kind === 'flight' ? 'Her fighters' : 'Her state'}</div>${rows}</div>
-      ${crew ? `<div class="m-crew"><div class="m-lbl">Her crew${u.crafts[0].state === 'out' ? ' (her page starts her out here)' : ''}</div>${crew}</div>` : ''}
-      <div class="m-note">Right click: move there, attack a contact, escort one of ours, or work a mission’s thing (salvage, survey, escort) · Shift: after the rest of her plan.</div>`;
+      ${rider}
+      <details class="m-crew"${u.rider ? ' open' : ''}><summary>${u.kind === 'flight' && !u.rider ? 'Her fighters and pilots' : 'Her state'}</summary>${rows}</details>
+      ${crew ? `<details class="m-crew"><summary>Her crew</summary>${crew}</details>` : ''}`;
   }
 
   foeCard(f) {
@@ -866,15 +1251,20 @@ export class SpaceMap {
       <div class="m-row"><span class="m-lbl">Attack with</span>${groups.map((g) => `<button class="small" data-do="attackWith" data-id="${esc(g.id)}">${esc(g.short)}</button>`).join('')}</div>`;
   }
 
-  listCard() {
-    const F = this.fleet, rows = F.units().map((u, i) => `<div class="m-person" data-do="pick" data-kind="unit" data-id="${esc(u.id)}"><span><kbd>${i + 1}</kbd> <b>${esc(u.name)}</b> ${esc(F.status(u))}</span></div>`).join('');
-    const foes = F.foes().filter((f) => f.id).map((f) => `<div class="m-person" data-do="pick" data-kind="foe" data-id="${esc(f.id)}"><span><b class="bad">${esc(f.kind === 'raider' && this.contacts.track && !this.contacts.track.known ? 'UNK DRIVE' : f.name)}</b> ${km(f.p.distanceTo(this.G.C.obj.position))}</span></div>`).join('');
-    return `<div class="m-head" style="--c:${COL.carrier}"><div><b>Command</b><div class="m-sub">Pick a ship: click her, or 1 to ${F.units().length}</div></div></div>
-      <div class="m-crew"><div class="m-lbl">Ours</div>${rows}</div>
-      ${foes ? `<div class="m-crew"><div class="m-lbl">Contacts</div>${foes}</div>` : ''}
-      ${this.G.missions?.listHtml() ?? ''}
-      <div class="m-note">Drag: turn the view · right-drag or W A S D: pan · wheel: zoom · C: the carrier in the middle. The map opens paused: P runs it.</div>`;
+  /** The key that picks unit `u`: its place in the list, or a frigate's fighter's frigate's key with a dot. */
+  keyLabel(u) {
+    const i = this.fleet.units().indexOf(u.mother ?? u);
+    return `${UNIT_KEY_LABEL[i] ?? ''}${u.mother ? '·' : ''}`;
   }
+
+  /** Nothing picked: the fleet and the contacts as one strip of chips along the bottom (1 to 9 pick them too). */
+  listCard() {
+    const F = this.fleet, known = !(this.contacts.track && !this.contacts.track.known);
+    const ours = F.units().map((u) => `<div class="f-chip" style="--c:${u.colour ?? COL.carrier}" data-do="pick" data-kind="unit" data-id="${esc(u.id)}" title="${esc(F.status(u))}"><kbd>${this.keyLabel(u)}</kbd><b>${esc(u.short ?? u.name)}</b></div>`).join('');
+    const foes = F.foes().filter((f) => f.id).map((f) => `<div class="f-chip foe" style="--c:${COL.foe}" data-do="pick" data-kind="foe" data-id="${esc(f.id)}"><b>${esc(f.kind === 'raider' && !known ? 'UNK DRIVE' : f.name)}</b><span>${km(f.p.distanceTo(this.G.C.obj.position))}</span></div>`).join('');
+    return ours + foes;
+  }
+
 }
 
 export { WARP };

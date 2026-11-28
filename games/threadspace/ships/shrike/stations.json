@@ -1,0 +1,161 @@
+{
+ "stations": [
+  {
+   "room": "bridge",
+   "at": [
+    0,
+    -17
+   ],
+   "yaw": 0,
+   "pose": "sitChair",
+   "dept": "command",
+   "post": "Captain",
+   "watch": "on"
+  },
+  {
+   "room": "bridge",
+   "at": [
+    4,
+    -21.5
+   ],
+   "yaw": 0,
+   "pose": "sitChair",
+   "dept": "crew",
+   "post": "Gunner",
+   "watch": "on"
+  },
+  {
+   "room": "bridge",
+   "at": [
+    -4,
+    -21.5
+   ],
+   "yaw": 0,
+   "pose": "sitChair",
+   "dept": "command",
+   "post": "First officer",
+   "watch": "on"
+  },
+  {
+   "room": "eng-control",
+   "at": [
+    0,
+    24.6
+   ],
+   "yaw": 3.14159,
+   "pose": "workTable",
+   "dept": "engineering",
+   "post": "Engineer",
+   "watch": "on"
+  },
+  {
+   "room": "workshop",
+   "at": [
+    -3.2,
+    8
+   ],
+   "yaw": 1.5708,
+   "pose": "workTable",
+   "dept": "engineering",
+   "post": "Bosun",
+   "watch": "on"
+  },
+  {
+   "room": "sickbay",
+   "at": [
+    -3.2,
+    -4
+   ],
+   "yaw": 1.5708,
+   "pose": "workTable",
+   "dept": "crew",
+   "post": "Surgeon",
+   "watch": "on"
+  },
+  {
+   "room": "galley",
+   "at": [
+    -3.2,
+    4.7
+   ],
+   "yaw": 1.5708,
+   "pose": "workTable",
+   "dept": "crew",
+   "post": "Cook",
+   "watch": "on"
+  },
+  {
+   "room": "mess",
+   "at": [
+    3.2,
+    7.5
+   ],
+   "yaw": -1.5708,
+   "pose": "workTable",
+   "dept": "flight",
+   "post": "Fighter pilot",
+   "watch": "on"
+  },
+  {
+   "room": "ready-room",
+   "at": [
+    0,
+    -19
+   ],
+   "yaw": 3.14159,
+   "pose": "sitChair",
+   "dept": "crew",
+   "post": "Marine sergeant",
+   "watch": "on"
+  },
+  {
+   "room": "ready-room",
+   "at": [
+    -3,
+    -21
+   ],
+   "yaw": 0,
+   "pose": "sitChair",
+   "dept": "crew",
+   "post": "Marine",
+   "watch": "on"
+  },
+  {
+   "room": "ready-room",
+   "at": [
+    3,
+    -21
+   ],
+   "yaw": 0,
+   "pose": "sitChair",
+   "dept": "crew",
+   "post": "Marine",
+   "watch": "on"
+  }
+ ],
+ "routes": {
+  "about": "Wayfinding (src/carrier/wayfinding.mjs): each route is a coloured line painted along the floor of every passage, with arrows, that turns off through the door on the way to `to`. The overhead signs and the deck plans use the same colours.",
+  "lines": [
+   {
+    "name": "Bridge",
+    "to": "bridge",
+    "color": "#58b0ff"
+   },
+   {
+    "name": "Engineering",
+    "to": "eng-control",
+    "color": "#ff9a30"
+   },
+   {
+    "name": "Airlock",
+    "to": "airlock",
+    "color": "#e8d84a"
+   },
+   {
+    "name": "Ready room",
+    "to": "ready-room",
+    "color": "#ff6a50"
+   }
+  ]
+ }
+}

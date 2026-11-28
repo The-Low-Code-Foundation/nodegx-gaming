@@ -127,7 +127,7 @@ function drumOutside(D, h) {
   const S = D.sides, step = (2 * Math.PI) / S, k0 = -Math.PI / 2 + step / 2; // polygon corners between the segments
   const corner = (r) => r / Math.cos(step / 2); // a flat at r, as the polygon's corner radius
   const zc = (h.z[0] + h.z[1]) / 2, len = h.z[1] - h.z[0], zCorr = (h.corridor[0] + h.corridor[1]) / 2;
-  const parts = { hull: [], armour: [], dark: [], lamp: [] };
+  const parts = { hull: [], armour: [], dark: [], lamp: [], stripe: [] };
   const put = (key, geo, m) => parts[key].push(m ? geo.applyMatrix4(m) : geo);
   const M4 = () => new THREE.Matrix4();
   const tube = (r, l, n = S, open = true) => new THREE.CylinderGeometry(r, r, l, n, 1, open, k0 + Math.PI / 2).rotateX(Math.PI / 2); // corners as the ring's
@@ -135,6 +135,19 @@ function drumOutside(D, h) {
   for (const z of [h.z[0], h.z[1]]) put('hull', new THREE.RingGeometry(corner(D.innerR), corner(D.belt.to), S, 1, k0), M4().makeTranslation(0, 0, z));
   put('hull', tube(corner(D.innerR), len), M4().makeTranslation(0, 0, zc));
   put('dark', tube(corner(D.belt.to), len - 0.1), M4().makeTranslation(0, 0, zc));
+  // The belt's outside, marked so you see her turn from outside the open sleeve (design/PLAYABLE.md step 5): a pale
+  // panel every fifth segment, an amber band over each spoke, and two rows of lamps round her.
+  const onBelt = (k, r) => {
+    const a = -Math.PI / 2 + k * step;
+    return (x) => x.applyMatrix4(M4().makeRotationZ(a + Math.PI / 2).premultiply(M4().makeTranslation(Math.cos(a) * r, Math.sin(a) * r, 0)));
+  };
+  const flat = 2 * D.belt.to * Math.tan(step / 2); // a segment's flat, across
+  for (let k = 0; k < S; k++) {
+    const at = onBelt(k, D.belt.to + 0.08);
+    if (D.spokes.segments.includes(k)) put('stripe', at(new THREE.BoxGeometry(flat * 0.92, 0.16, 6).translate(0, 0, zCorr)));
+    else if (k % 5 === 0) put('hull', at(new THREE.BoxGeometry(flat * 0.8, 0.12, len - 3).translate(0, 0, zc)));
+    for (const z of [h.z[0] + 2.2, h.z[1] - 2.2]) put('lamp', at(new THREE.BoxGeometry(flat * 0.35, 0.1, 0.5).translate(0, 0.06, z)));
+  }
   // A lamp on each end wall in every segment, near the rim, and two at each spoke's foot.
   for (const z of [h.z[0] - 0.05, h.z[1] + 0.05]) for (let k = 0; k < S; k++) {
     const r = D.belt.to - 0.9, a = -Math.PI / 2 + k * step;
@@ -165,8 +178,11 @@ function drumOutside(D, h) {
     hull: new THREE.MeshStandardMaterial({ color: '#8a939d', roughness: 0.6, metalness: 0.2, side: THREE.DoubleSide }),
     armour: new THREE.MeshStandardMaterial({ color: '#6e7782', roughness: 0.55, metalness: 0.2, side: THREE.DoubleSide }),
     dark: new THREE.MeshStandardMaterial({ color: '#2f353d', roughness: 0.7, metalness: 0.2, side: THREE.DoubleSide }),
-    lamp: glow('#ffd9a0')
+    lamp: glow('#ffd9a0').clone(), // its own: it is marked uncut below, and glow() shares by colour
+    stripe: new THREE.MeshStandardMaterial({ color: '#d99a2b', roughness: 0.5, metalness: 0.1, side: THREE.DoubleSide })
   };
+  // Whole through the ship view's cuts (cutaway.mjs): at every level you see the wheels turning, not half of them.
+  for (const m of Object.values(look)) m.userData.uncut = true;
   for (const [key, list] of Object.entries(parts)) {
     if (!list.length) continue;
     const geo = mergeGeometries(list.map((x) => (x.index ? x.toNonIndexed() : x)).map((x) => (x.deleteAttribute('uv'), x)));

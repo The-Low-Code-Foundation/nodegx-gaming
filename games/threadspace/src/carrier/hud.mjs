@@ -15,9 +15,9 @@ export const KEYS = {
   pad: '<b>launch</b> hold W (once the bay is open) · <b>climb out</b> E · <b>view</b> V · <b>ship view</b> Tab',
   fighter: '<b>burn</b> hold W (Shift: hard burn) · <b>retro jet</b> S · <b>slide</b> A D · <b>rise / sink</b> R F · <b>aim</b> mouse (M: stick) or arrows · <b>roll</b> Z C · <b>guns</b> hold click · <b>next contact</b> X · <b>missile</b> Q · <b>flares</b> G · <b>hold</b> Space · <b>stop</b> flip onto ⊗ and burn · <b>view</b> V · <b>land</b> fly down the lane, or E near the bay · <b>ship view</b> Tab',
   gun: '<b>lay the guns</b> mouse or arrows · <b>fire</b> hold click · <b>through the sight</b> Z or wheel · <b>leave</b> E · <b>ship view</b> Tab',
-  cutaway: '<b>crew</b> click one · <b>follow</b> F · <b>let go</b> L · <b>orbit</b> drag · <b>pan</b> right-drag · <b>zoom</b> wheel · <b>levels</b> 1 – 4 · <b>section</b> M · <b>space map</b> Tab · <b>last person</b> Backspace',
+  cutaway: '<b>crew</b> click one · <b>follow</b> F · <b>hand back</b> L · <b>move</b> W A S D (Q E down, up) · <b>orbit</b> drag · <b>pan</b> right-drag · <b>zoom</b> wheel, toward the mouse · <b>look at</b> double-click anything · <b>levels</b> 1 – 4 · <b>section</b> M · <b>space map</b> Tab · <b>last one you controlled</b> Backspace',
   eva: '<b>puff</b> W S A D R F (Shift harder) · <b>brake</b> X · <b>look</b> mouse · <b>roll</b> Z C · <b>hold / let go</b> Space (none near: haul in) · <b>on a rail</b> A D, W push off · <b>use</b> E · <b>drop</b> G · <b>line</b> [ ] · <b>view</b> V · <b>ship view</b> Tab',
-  space: '<b>pick</b> click · <b>order</b> right click (Shift: then) · <b>ships</b> 1 – 9 · <b>move</b> M · <b>attack</b> K · <b>escort</b> J · <b>launch</b> L · <b>recover</b> R · <b>hold</b> H · <b>run / pause</b> P · <b>time</b> , . · <b>turn</b> drag · <b>pan</b> right-drag, W A S D · <b>zoom</b> wheel · <b>carrier</b> C · <b>back to them</b> Tab'
+  space: '<b>pick</b> click · <b>order</b> right click (Ctrl: after the rest) · <b>follow</b> double-click, F · <b>ships</b> 1 – 9 · <b>move</b> M (Shift + mouse: height) · <b>attack</b> K · <b>escort</b> J · <b>launch</b> L · <b>recover</b> R · <b>hold</b> H · <b>run / pause</b> Space · <b>time</b> , . · <b>turn</b> drag · <b>pan</b> right-drag, W A S D · <b>zoom</b> wheel · <b>carrier</b> C · <b>back to them</b> Tab'
 };
 
 export class CarrierHud {

@@ -1034,7 +1034,7 @@ export class SpaceWalk {
     const w = this.w, B = w?.brain;
     if (this.cycling?.w?.c === c) return this.cycling.dir === 'out' ? 'in the lock, suiting up' : 'in the lock, coming in';
     if (!this.isOut(c)) return null;
-    if (!w.ai) return 'outside: you are in them';
+    if (!w.ai) return 'outside: you have control';
     const l = B.l?.name?.replace(/^(A|The) /, '').toLowerCase();
     return B.state === 'go' ? `outside, going for the ${l}` : B.state === 'back' ? `outside, bringing the ${w.carry?.name.replace(/^(A|The) /, '').toLowerCase() ?? 'load'} to the lock` : B.state === 'home' ? 'outside, coming back to the lock' : 'outside on the lanyard';
   }

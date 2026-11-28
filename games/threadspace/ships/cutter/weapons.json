@@ -10,10 +10,10 @@
     "from": {
      "deck": 1,
      "at": [
-      -0.5,
+      0.5,
       -4.45
      ],
-     "yaw": 1.5708,
+     "yaw": -1.5708,
      "label": "Up into the dorsal turret"
     }
    }

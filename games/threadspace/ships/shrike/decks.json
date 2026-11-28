@@ -1,0 +1,808 @@
+{
+ "decks": [
+  {
+   "id": 1,
+   "name": "Upper deck",
+   "floor": 1.3
+  },
+  {
+   "id": 2,
+   "name": "Lower deck",
+   "floor": -4.3
+  }
+ ],
+ "compartments": [
+  {
+   "id": "bridge",
+   "name": "Bridge",
+   "deck": 1,
+   "access": "walk",
+   "system": "bridge",
+   "x": [
+    -4.8,
+    4.8
+   ],
+   "z": [
+    -27,
+    -15
+   ],
+   "float": true,
+   "windows": [
+    {
+     "side": "n",
+     "from": -3.4,
+     "to": 3.4,
+     "sill": 1,
+     "head": 2.4
+    }
+   ]
+  },
+  {
+   "id": "passage-up",
+   "name": "Upper passage",
+   "deck": 1,
+   "access": "walk",
+   "system": "corridor",
+   "x": [
+    -1,
+    1
+   ],
+   "z": [
+    -15,
+    22.4
+   ],
+   "float": true
+  },
+  {
+   "id": "crew-quarters",
+   "name": "Crew quarters",
+   "deck": 1,
+   "access": "walk",
+   "system": "quarters",
+   "x": [
+    -5.4,
+    -1
+   ],
+   "z": [
+    -15,
+    -5
+   ],
+   "float": true,
+   "fit": "cabins"
+  },
+  {
+   "id": "prize-berths",
+   "name": "Prize crew berths",
+   "deck": 1,
+   "access": "walk",
+   "system": "quarters",
+   "x": [
+    -5.4,
+    -1
+   ],
+   "z": [
+    -5,
+    3
+   ],
+   "float": true,
+   "fit": "cabins"
+  },
+  {
+   "id": "workshop",
+   "name": "Workshop and salvage hold",
+   "deck": 1,
+   "access": "walk",
+   "system": "repair",
+   "x": [
+    -5.4,
+    -1
+   ],
+   "z": [
+    3,
+    13
+   ],
+   "float": true,
+   "fit": "workshop"
+  },
+  {
+   "id": "winch-room",
+   "name": "Tow winch room",
+   "deck": 1,
+   "access": "walk",
+   "system": "aux",
+   "x": [
+    -5.4,
+    -1
+   ],
+   "z": [
+    13,
+    22.4
+   ],
+   "float": true,
+   "fit": "machines"
+  },
+  {
+   "id": "captain",
+   "name": "Captain's cabin",
+   "deck": 1,
+   "access": "walk",
+   "system": "quarters",
+   "x": [
+    1,
+    5.4
+   ],
+   "z": [
+    -15,
+    -9.4
+   ],
+   "float": true,
+   "fit": "office"
+  },
+  {
+   "id": "ops-locker",
+   "name": "Damage control locker",
+   "deck": 1,
+   "access": "walk",
+   "system": "damage",
+   "x": [
+    1,
+    5.4
+   ],
+   "z": [
+    -9.4,
+    -4
+   ],
+   "float": true,
+   "fit": "lockers"
+  },
+  {
+   "id": "life-support",
+   "name": "Life support",
+   "access": "sealed",
+   "system": "life-support",
+   "x": [
+    1,
+    5.4
+   ],
+   "y": [
+    1.3,
+    4.3
+   ],
+   "z": [
+    -4,
+    3
+   ]
+  },
+  {
+   "id": "stores",
+   "name": "Stores",
+   "deck": 1,
+   "access": "walk",
+   "system": "stores",
+   "x": [
+    1,
+    5.4
+   ],
+   "z": [
+    3,
+    13
+   ],
+   "float": true,
+   "fit": "shelves"
+  },
+  {
+   "id": "switchgear",
+   "name": "Switchgear",
+   "access": "sealed",
+   "system": "power",
+   "x": [
+    1,
+    5.4
+   ],
+   "y": [
+    1.3,
+    4.3
+   ],
+   "z": [
+    13,
+    22.4
+   ]
+  },
+  {
+   "id": "eng-control",
+   "name": "Engineering control",
+   "deck": 1,
+   "access": "walk",
+   "system": "engineering",
+   "x": [
+    -5,
+    5
+   ],
+   "z": [
+    22.4,
+    27
+   ],
+   "float": true,
+   "windows": [
+    {
+     "side": "s",
+     "from": -3,
+     "to": 3,
+     "sill": 1,
+     "head": 2.3
+    }
+   ]
+  },
+  {
+   "id": "pdc-mag",
+   "name": "Point defence magazine",
+   "access": "sealed",
+   "system": "pdc",
+   "x": [
+    -1.4,
+    1.4
+   ],
+   "y": [
+    4.35,
+    5
+   ],
+   "z": [
+    -13,
+    -9
+   ]
+  },
+  {
+   "id": "barbette",
+   "name": "Turret barbette",
+   "access": "sealed",
+   "system": "turret",
+   "x": [
+    -1.4,
+    1.4
+   ],
+   "y": [
+    4.35,
+    5.3
+   ],
+   "z": [
+    2,
+    6
+   ]
+  },
+  {
+   "id": "magazine",
+   "name": "Turret magazine",
+   "access": "sealed",
+   "system": "magazine",
+   "x": [
+    -1.4,
+    1.4
+   ],
+   "y": [
+    4.35,
+    5.3
+   ],
+   "z": [
+    6.2,
+    9.2
+   ]
+  },
+  {
+   "id": "drone-rack",
+   "name": "Repair drone rack",
+   "access": "sealed",
+   "system": "repair",
+   "x": [
+    -1.4,
+    1.4
+   ],
+   "y": [
+    4.35,
+    5.3
+   ],
+   "z": [
+    9.6,
+    12
+   ]
+  },
+  {
+   "id": "heatsink",
+   "name": "Heat sinks",
+   "access": "sealed",
+   "system": "heat",
+   "x": [
+    -2.4,
+    2.4
+   ],
+   "y": [
+    4.35,
+    5.3
+   ],
+   "z": [
+    13,
+    22
+   ]
+  },
+  {
+   "id": "collar",
+   "name": "Breaching collar",
+   "deck": 2,
+   "access": "walk",
+   "system": "armoury",
+   "x": [
+    -2,
+    2
+   ],
+   "z": [
+    -32.6,
+    -29.4
+   ],
+   "float": true,
+   "fit": "machines"
+  },
+  {
+   "id": "assault-lock",
+   "name": "Assault airlock",
+   "deck": 2,
+   "access": "walk",
+   "system": "armoury",
+   "x": [
+    -4,
+    4
+   ],
+   "z": [
+    -29.4,
+    -25
+   ],
+   "float": true,
+   "airlock": true
+  },
+  {
+   "id": "ready-room",
+   "name": "Marine ready room",
+   "deck": 2,
+   "access": "walk",
+   "system": "armoury",
+   "x": [
+    -5,
+    5
+   ],
+   "z": [
+    -25,
+    -15
+   ],
+   "float": true,
+   "fit": "briefing"
+  },
+  {
+   "id": "passage-low",
+   "name": "Lower passage",
+   "deck": 2,
+   "access": "walk",
+   "system": "corridor",
+   "x": [
+    -1,
+    1
+   ],
+   "z": [
+    -15,
+    9.4
+   ],
+   "float": true
+  },
+  {
+   "id": "armoury",
+   "name": "Armoury and suit lockers",
+   "deck": 2,
+   "access": "walk",
+   "system": "armoury",
+   "x": [
+    -5.4,
+    -1
+   ],
+   "z": [
+    -15,
+    -8
+   ],
+   "float": true,
+   "fit": "lockers"
+  },
+  {
+   "id": "sickbay",
+   "name": "Sickbay",
+   "deck": 2,
+   "access": "walk",
+   "system": "medical",
+   "x": [
+    -5.4,
+    -1
+   ],
+   "z": [
+    -8,
+    0
+   ],
+   "float": true,
+   "fit": "cabins"
+  },
+  {
+   "id": "galley",
+   "name": "Galley",
+   "deck": 2,
+   "access": "walk",
+   "system": "mess",
+   "x": [
+    -5.4,
+    -1
+   ],
+   "z": [
+    0,
+    9.4
+   ],
+   "float": true,
+   "fit": "shelves"
+  },
+  {
+   "id": "brig",
+   "name": "Brig",
+   "deck": 2,
+   "access": "walk",
+   "system": "armoury",
+   "x": [
+    1,
+    5.4
+   ],
+   "z": [
+    -15,
+    -9
+   ],
+   "float": true,
+   "fit": "cells"
+  },
+  {
+   "id": "airlock",
+   "name": "Airlock",
+   "deck": 2,
+   "access": "walk",
+   "system": "corridor",
+   "x": [
+    1,
+    5.4
+   ],
+   "z": [
+    -9,
+    -5
+   ],
+   "float": true,
+   "airlock": true
+  },
+  {
+   "id": "mess",
+   "name": "Mess",
+   "deck": 2,
+   "access": "walk",
+   "system": "mess",
+   "x": [
+    1,
+    5.4
+   ],
+   "z": [
+    -5,
+    9.4
+   ],
+   "float": true,
+   "fit": "tables"
+  },
+  {
+   "id": "tank-port",
+   "name": "Reaction mass tank, port",
+   "access": "sealed",
+   "system": "tanks",
+   "x": [
+    -5.4,
+    -0.2
+   ],
+   "y": [
+    -4.3,
+    -1.2999999999999998
+   ],
+   "z": [
+    9.6,
+    22.2
+   ]
+  },
+  {
+   "id": "tank-stbd",
+   "name": "Reaction mass tank, starboard",
+   "access": "sealed",
+   "system": "tanks",
+   "x": [
+    0.2,
+    5.4
+   ],
+   "y": [
+    -4.3,
+    -1.2999999999999998
+   ],
+   "z": [
+    9.6,
+    22.2
+   ]
+  },
+  {
+   "id": "tank-aft",
+   "name": "Reaction mass tank, aft",
+   "access": "sealed",
+   "system": "tanks",
+   "x": [
+    -5,
+    5
+   ],
+   "y": [
+    -4.3,
+    -1.2999999999999998
+   ],
+   "z": [
+    22.4,
+    27
+   ]
+  },
+  {
+   "id": "tubes",
+   "name": "Torpedo tubes",
+   "access": "sealed",
+   "system": "magazine",
+   "x": [
+    -2.6,
+    2.6
+   ],
+   "y": [
+    -1.2,
+    1.2
+   ],
+   "z": [
+    -32,
+    -27.6
+   ]
+  },
+  {
+   "id": "tank-keel",
+   "name": "Keel tank",
+   "access": "sealed",
+   "system": "tanks",
+   "x": [
+    -3,
+    3
+   ],
+   "y": [
+    -5.2,
+    -4.35
+   ],
+   "z": [
+    -14,
+    9
+   ]
+  },
+  {
+   "id": "reactor",
+   "name": "Fusion reactor",
+   "access": "sealed",
+   "system": "reactor",
+   "x": [
+    -4.4,
+    4.4
+   ],
+   "y": [
+    -4,
+    4
+   ],
+   "z": [
+    27.4,
+    31.4
+   ]
+  },
+  {
+   "id": "drive",
+   "name": "Main drive machinery",
+   "access": "sealed",
+   "system": "drive",
+   "x": [
+    -3.2,
+    3.2
+   ],
+   "y": [
+    -3,
+    3
+   ],
+   "z": [
+    31.6,
+    34.2
+   ]
+  }
+ ],
+ "doors": [
+  {
+   "between": [
+    "passage-up",
+    "bridge"
+   ],
+   "at": 0,
+   "w": 1.2
+  },
+  {
+   "between": [
+    "passage-up",
+    "crew-quarters"
+   ],
+   "at": -10,
+   "w": 1.2
+  },
+  {
+   "between": [
+    "passage-up",
+    "prize-berths"
+   ],
+   "at": -1,
+   "w": 1.2
+  },
+  {
+   "between": [
+    "passage-up",
+    "workshop"
+   ],
+   "at": 8,
+   "w": 1.2
+  },
+  {
+   "between": [
+    "passage-up",
+    "winch-room"
+   ],
+   "at": 17.7,
+   "w": 1.2
+  },
+  {
+   "between": [
+    "passage-up",
+    "captain"
+   ],
+   "at": -12.2,
+   "w": 1.2
+  },
+  {
+   "between": [
+    "passage-up",
+    "ops-locker"
+   ],
+   "at": -6.7,
+   "w": 1.2
+  },
+  {
+   "between": [
+    "passage-up",
+    "stores"
+   ],
+   "at": 8,
+   "w": 1.2
+  },
+  {
+   "between": [
+    "passage-up",
+    "eng-control"
+   ],
+   "at": 0,
+   "w": 1.2
+  },
+  {
+   "between": [
+    "passage-low",
+    "ready-room"
+   ],
+   "at": 0,
+   "w": 1.2
+  },
+  {
+   "between": [
+    "passage-low",
+    "armoury"
+   ],
+   "at": -11.5,
+   "w": 1.2
+  },
+  {
+   "between": [
+    "passage-low",
+    "sickbay"
+   ],
+   "at": -4,
+   "w": 1.2
+  },
+  {
+   "between": [
+    "passage-low",
+    "galley"
+   ],
+   "at": 4.7,
+   "w": 1.2
+  },
+  {
+   "between": [
+    "passage-low",
+    "brig"
+   ],
+   "at": -12,
+   "w": 1.2
+  },
+  {
+   "between": [
+    "passage-low",
+    "airlock"
+   ],
+   "at": -7,
+   "w": 1.2
+  },
+  {
+   "between": [
+    "passage-low",
+    "mess"
+   ],
+   "at": 2.2,
+   "w": 1.2
+  },
+  {
+   "between": [
+    "collar",
+    "assault-lock"
+   ],
+   "at": 0,
+   "w": 1.4
+  },
+  {
+   "between": [
+    "assault-lock",
+    "ready-room"
+   ],
+   "at": 0,
+   "w": 1.6
+  }
+ ],
+ "ladders": [
+  {
+   "id": "ladder-fwd",
+   "a": {
+    "deck": 2,
+    "at": [
+     0,
+     -13.4
+    ],
+    "yaw": 0
+   },
+   "b": {
+    "deck": 1,
+    "at": [
+     0,
+     -13.4
+    ],
+    "yaw": 0
+   }
+  },
+  {
+   "id": "ladder-aft",
+   "a": {
+    "deck": 2,
+    "at": [
+     0,
+     8.2
+    ],
+    "yaw": 0
+   },
+   "b": {
+    "deck": 1,
+    "at": [
+     0,
+     8.2
+    ],
+    "yaw": 0
+   }
+  }
+ ]
+}

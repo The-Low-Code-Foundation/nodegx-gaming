@@ -353,11 +353,12 @@
    ]
   }
  ],
- "mooringsAbout": "Where another ship lies alongside her (tools/carrier-v2.mjs; design/COMMAND.md phase 5). Each: `for` (the kind of ship), `side` ('w' port, 'e' starboard) and `out` (-1, +1), `box` the space she may fill (x, y, z ranges, the carrier's frame), `at` and `yaw` where her middle lies, and `tow` the tow points on the carrier's skin her lines make fast to. Nothing flies to it yet: the frigate is not built.",
+ "mooringsAbout": "Where another ship lies alongside her (tools/carrier-v2.mjs; design/COMMAND.md phase 5). Each: `for` (the kind of ship), `side` ('w' port, 'e' starboard) and `out` (-1, +1), `box` the space she may fill (x, y, z ranges, the carrier's frame), `at` and `yaw` where her middle lies, and `tow` the tow points on the carrier's skin her lines make fast to, and `ship` the frigate who lies there at the start (her folder under ships/; fleet.mjs flies her, moorings.mjs draws her there).",
  "moorings": [
   {
    "id": "frigate-stbd",
    "for": "frigate",
+   "ship": "heron",
    "side": "e",
    "out": 1,
    "box": {
@@ -388,6 +389,45 @@
     ],
     [
      25,
+     0,
+     -68.5
+    ]
+   ]
+  },
+  {
+   "id": "frigate-port",
+   "for": "frigate",
+   "ship": "shrike",
+   "side": "w",
+   "out": -1,
+   "box": {
+    "x": [
+     -99,
+     -83
+    ],
+    "y": [
+     -7,
+     7
+    ],
+    "z": [
+     -153.5,
+     -73.5
+    ]
+   },
+   "at": [
+    -91,
+    0,
+    -113.5
+   ],
+   "yaw": 0,
+   "tow": [
+    [
+     -24.217,
+     0,
+     -120.5
+    ],
+    [
+     -25,
      0,
      -68.5
     ]

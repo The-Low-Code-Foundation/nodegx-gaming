@@ -428,7 +428,7 @@ export class Missions {
     else if (a.do === 'lost') this.note(`${this.m.thing(a.thing)?.name} is lost with ${G.fleet?.craft(a.by)?.name ?? a.by}.`, 6);
     else if (a.do === 'survivors') this.note(`${a.n} survivors aboard. They will want work: they come to the jobs board on the long burn.`, 6);
     else if (a.do === 'sunk') this.note(`The ${this.m.thing(a.thing)?.name ?? 'ship'} is gone.`, 6);
-    else if (a.do === 'docked') this.note(`${G.fleet?.craft(a.by)?.name ?? 'The cutter'} is docked with ${this.theOf(a.thing)}: her crew are going across. (Her card: go into the fight.)`, 6);
+    else if (a.do === 'docked') this.note(`${G.fleet?.craft(a.by)?.name ?? 'The cutter'} is docked with ${this.theOf(a.thing)}: her crew are going across. (Her card: join the fight.)`, 6);
     else if (a.do === 'boarded') this.note(`${this.capOf(a.thing)} is taken. Claim her or scuttle her: her card on the map.`, 7);
     else if (a.do === 'repelled') this.note(`The boarders are thrown back off ${this.theOf(a.thing)}. The cutter docks again and her crew go back in.`, 6);
     else if (a.do === 'claimed') this.note(`${this.capOf(a.thing)} is claimed: her prize crew are aboard.`, 6);
@@ -472,7 +472,7 @@ export class Missions {
       if (!this.m.here(T.id) && !(T.path && this.m.s.things[T.id]?.shown)) continue;
       const p = this.posOfThing(T.id), kind = this.markOf(T.id);
       const sub = [km(p.distanceTo(C0)), this.wantText(T.id)].filter(Boolean).join(' · ');
-      map.blip(p, planeY, { kind: 'thing', id: `m:${T.id}`, col: MARK[kind], size: T.kind === 'rocks' ? 7 : 5, shape: 'ring', label: T.name, sub, vel: T.path ? this.velOfThing(T.id).sub(this.G.body.vel) : null });
+      map.blip(p, planeY, { kind: 'thing', id: `m:${T.id}`, col: MARK[kind], size: T.kind === 'rocks' ? 7 : 5, shape: 'ring', label: T.name, sub, vel: T.path ? this.velOfThing(T.id).sub(this.G.body.vel) : null, r: T.radius ?? 20 });
     }
   }
 
@@ -566,7 +566,7 @@ export class Missions {
   }
 
   howTo(T) {
-    if (T.kind === 'prize') return `A ship adrift with her crew aboard. Pick a cutter and right-click her: the cutter docks with her port and her crew (three) go across to take her. Go into the fight from here, or let it be fought. Taken, claim her (a prize crew from the departments) or scuttle her (${T.value ?? 0} resources).`;
+    if (T.kind === 'prize') return `A ship adrift with her crew aboard. Pick a cutter and right-click her: the cutter docks with her port and her crew (three) go across to take her. Join the fight from here, or let it be fought. Taken, claim her (a prize crew from the departments) or scuttle her (${T.value ?? 0} resources).`;
     if (KINDS[T.kind]?.take && T.take === 'eva') return `Too small and loose for any craft's doors: send a cutter. She holds 30 m off it for ${T.secs ?? 90} s while a hand goes out on the lanyard and brings it to her lock, then comes home with it. Or go across to her (her crew's card) and walk out for it yourself. It counts once she is back aboard.`;
     if (KINDS[T.kind]?.take && T.take) return `To take it: send ${T.take === 'cutter' ? 'a cutter' : T.take === 'fighter' ? 'a fighter' : 'a flight or a cutter'}; she holds alongside for ${T.secs ?? 15} s, then comes home with it. It counts once she is back aboard.`;
     if (T.path) return 'A ship under way: escort her and keep the raiders off.';
@@ -607,7 +607,7 @@ export class Missions {
       const f = new CheapBoarding({ state: b.fight });
       rows.push(`<div class="m-row"><span class="m-lbl">Boarding</span>her crew ${f.foesUp} of ${f.s.down.length} up · boarders ${f.partyUp} of ${f.s.hits.length} up</div>`);
     }
-    if (b && (b.phase === 'fight' || b.phase === 'taken')) rows.push(`<div class="m-row"><button class="small" data-do="boardGo" title="Her page, through the cutter docked to her: the airlock card">${b.phase === 'fight' ? 'Go into the fight' : 'Go aboard her'}</button></div>`);
+    if (b && (b.phase === 'fight' || b.phase === 'taken')) rows.push(`<div class="m-row"><button class="small" data-do="boardGo" title="Her page, through the cutter docked to her: the airlock card">${b.phase === 'fight' ? 'Join the fight' : 'Go aboard her'}</button></div>`);
     if (b?.phase === 'taken' && !m.s.things[id]?.prize) {
       const crew = need ? Object.entries(need.need).map(([d, n]) => `${n} ${d}`).join(', ') : '';
       rows.push(`<div class="m-row"><button class="small primary" data-do="prize" data-how="claim" title="A prize crew from the departments: ${esc(crew)}">Claim her (${need?.n ?? '?'} crew)</button><button class="small" data-do="prize" data-how="scuttle">Scuttle her (+${T.value ?? 0})</button></div>`);
@@ -684,14 +684,16 @@ export class Missions {
     const cutters = F?.groups.filter((g) => g.kind === 'cutter') ?? [];
     const free = cutters.filter((g) => g.crafts.every((c) => c.state === 'lost')).map((g) => g.berth.spec.id);
     const envelopes = Object.fromEntries(cutters.map((g) => [g.berth.spec.ship, g.berth.P?.L?.envelope?.size]).filter(([, e]) => e));
-    const taken = v.prizes.filter((x) => x.place?.kind === 'mooring').map((x) => x.place.id);
+    // A mooring is taken by a prize already there, or by the frigate that lies at it (moorings.mjs) unless she is lost.
+    const frigates = F?.groups.filter((g) => g.kind === 'frigate' && g.crafts.some((c) => c.state !== 'lost')).map((g) => g.mooring) ?? [];
+    const taken = [...v.prizes.filter((x) => x.place?.kind === 'mooring').map((x) => x.place.id), ...frigates];
     const place = Lp ? placeFor(Lp, this.G.L, { free, envelopes, taken }) : { kind: 'alongside', id: null };
     const rec = { id: `${this.M.id}/${id}`, ship: T.ship, name: T.name, place };
     v.prizes.push(rec);
     if (v.prize?.id === id) v.prize = null;
     saveVoyage(v);
     this.addClaimed(rec);
-    const where = place.kind === 'mooring' ? 'the frigate mooring, to starboard' : place.kind === 'berth' ? `the ${place.id.replace('berth-', '').replace('-', ' ')} berth` : 'alongside';
+    const where = place.kind === 'mooring' ? `the frigate mooring, to ${this.G.L.moorings?.find((m) => m.id === place.id)?.out < 0 ? 'port' : 'starboard'}` : place.kind === 'berth' ? `the ${place.id.replace('berth-', '').replace('-', ' ')} berth` : 'alongside';
     this.note(`${this.capOf(id)}'s prize crew bring her in to ${where}.`, 6);
   }
 
@@ -796,7 +798,7 @@ export class Missions {
   /** The tracker, four times a second (main.mjs `frame`, from the draw). */
   draw(real) {
     if (!this.campaign || !this.el) return;
-    // Time stopped (the map opens paused): the views you open still count, at no time gone by.
+    // Time stopped (the map paused with Space): the views you open still count, at no time gone by.
     if (!this.ticked && this.started && this.st.phase === 'on') {
       this.looked();
       for (const a of this.m.step(0, this.rulesWorld())) this.act(a);

@@ -80,7 +80,7 @@ export class View {
   light({ mode, dark, inside, look }) {
     const O = this.OUTSIDE, k = Math.max(0, Math.min(1, this.deep)), sag = 1 - 0.6 * Math.max(0, Math.min(1, this.sag));
     const out = mode !== 'cutaway' && !inside;
-    this.hemi.intensity = mode === 'cutaway' ? 1.8 : dark ? 0.12 : inside ? (look?.fill ?? this.ABOARD.fill) * sag : O.fill + (O.fillDeep - O.fill) * k;
+    this.hemi.intensity = mode === 'cutaway' ? 1.8 : mode === 'space' ? 1.1 : dark ? 0.12 : inside ? (look?.fill ?? this.ABOARD.fill) * sag : O.fill + (O.fillDeep - O.fill) * k;
     this.sun.intensity = dark ? 0.15 : inside ? (look?.sun ?? this.ABOARD.sun) * sag : O.sun;
     this.scene.environmentIntensity = out ? O.env + (O.envDeep - O.env) * k : 0.9;
   }
@@ -90,11 +90,13 @@ export class View {
    *  instead of clipping to the walls' flat colour. */
   draw({ mode, inside }) {
     const { renderer, ABOARD, bloom } = this;
-    if (mode === 'fighter' || (inside && ABOARD.post)) {
+    // The space map (space-map.mjs) gets the fighter's look too: drives, lamps and the sun glow, as in Homeworld.
+    const out = mode === 'fighter' || mode === 'space';
+    if (out || (inside && ABOARD.post)) {
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = mode === 'fighter' ? 1.05 : ABOARD.exposure;
-      bloom.strength = mode === 'fighter' ? 0.85 : ABOARD.bloom;
-      bloom.threshold = mode === 'fighter' ? 0.72 : ABOARD.threshold;
+      renderer.toneMappingExposure = out ? 1.05 : ABOARD.exposure;
+      bloom.strength = out ? 0.85 : ABOARD.bloom;
+      bloom.threshold = out ? 0.72 : ABOARD.threshold;
       this.composer.render();
     } else {
       renderer.toneMapping = THREE.NoToneMapping;

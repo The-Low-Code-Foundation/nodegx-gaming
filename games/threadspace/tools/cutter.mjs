@@ -181,7 +181,7 @@ for (const k of ['broadside', 'railgun', 'flak', 'bandit', 'fighter', 'missile',
 weapons.about = 'The cutter\'s guns, from the carrier\'s `weapons` (ships/carrier/weapons.json, whose `about` says what each number is) scaled by tools/cutter.mjs: one dorsal turret (`turrets`, `gun`), two close-in point defence guns (`pdc`), four forward torpedo tubes (`tubes`, `torpedo`), flares (`flares.ship`), the raider that comes for her (`raider`), the gunnery target (`target`) and brace for impact (`brace`). No broadside, railgun, flak, bandits or fighters.';
 weapons.turrets = [
   // Manned from a hatch in the passage's deckhead, under the barbette.
-  { mount: 'turret-dorsal', name: 'Dorsal turret', barbette: 'barbette', magazine: 'magazine', from: { deck: 1, at: [-0.5, -4.45], yaw: 1.5708, label: 'Up into the dorsal turret' } },
+  { mount: 'turret-dorsal', name: 'Dorsal turret', barbette: 'barbette', magazine: 'magazine', from: { deck: 1, at: [0.5, -4.45], yaw: -1.5708, label: 'Up into the dorsal turret' } },
 ];
 // The gun: a twin where the carrier's turrets are triples; a 5 kg round where hers is a tonne (so a shot kicks her
 // 1.7 cm/s, about what the carrier's kick her); a smaller ready rack and magazine. Its rates, speeds and damage stay.

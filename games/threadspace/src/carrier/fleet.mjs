@@ -18,6 +18,16 @@
 //   along a path to her pad, where she is refuelled and rearmed.
 // - **Cutters** (`kind: 'cutter'`): the carried ships in the hangar's berths (berths.mjs), a flight of one each.
 //   Launch is the cradle's push out of the door; recover is to the gate off her door, then in onto the cradle.
+// - **Frigates** (`kind: 'frigate'`): the Heron and the Shrike at her moorings (moorings.mjs), a flight of one each.
+//   Launch is casting off: her lines let go and she slides out along the mooring's `out` on her jets to `clear`, then
+//   the Heron puts her pods out and spins them up (fittings.mjs). Recover is to the point off her mooring, the pods
+//   stowed first (spun down, levelled and run in: she waits for it), then in alongside, where her lines take her.
+// - **A frigate's fighter** (`kind: 'flight'`, `rider: true`, a flight of one; rider.mjs): one of the carrier's
+//   fighters in a bay under each frigate's belly (design/PLAYABLE.md, "The frigates' fighters"). Launch opens the clamps
+//   and drops her `drop` metres on her jets, then she is out with her frigate's velocity; recover flies her to the
+//   point under the bay and up into it. In the bay her frigate refuels her and reloads her guns; her missiles and her
+//   hull are made good only while the frigate lies at her mooring (the carrier's deck crew). Her pilot is a frigate's
+//   post: there is no going into her from the map yet.
 // - **Foes** (`kind: 'foe'`): the raider and its bandits (weapons/), and torpedoes and missiles in flight. Read, never
 //   flown: their velocity is measured from frame to frame.
 //
@@ -37,9 +47,10 @@ import * as THREE from 'three';
 import { Mover, PHASE_NAME, clockOf } from './flightplan.mjs';
 import { foldWings } from '../ships.mjs';
 import { setGear } from './fighter-model.mjs';
-import { thrustersFromLayout } from './newton.mjs';
+import { thrustersFromLayout, updatePlumes } from './newton.mjs';
 import { goAboard, setEva, setPrize } from '../core/voyage.mjs';
 import { fetchJson } from '../core/ship.mjs';
+import { keepOut, route } from './pilot.mjs';
 
 export const WEAPONS = { hold: 'HOLD', tight: 'TIGHT', free: 'FREE', auto: 'AUTO' };
 export const WEAPONS_WHY = {
@@ -65,13 +76,19 @@ const SLOTS = [[0, 0, 0], [-90, 10, 70], [90, -10, 70], [-180, 20, 140], [180, -
 const GUNS = {
   fighter: { range: 1800, rate: 4.5, dmg: 3, every: 0.5, base: 0.65 },
   cutter: { range: 4200, rate: 1.2, dmg: 30, every: 1, base: 0.45 }, // her turret's reach and shell (cutter weapons.json `gun`)
+  frigate: { range: 5000, rate: 1.2, dmg: 45, every: 1, base: 0.45 }, // a turret's (heron/shrike weapons.json `gun`); × her turrets
   bandit: { range: 1800, rate: 4, dmg: 3, every: 1, base: 0.3 },
   raider: { range: 4000, rate: 2, dmg: 8, every: 1, base: 0.3 }
 };
 const LIFT_T = 1.6; // seconds off the pad (fighter.mjs)
 const REARM = 25; // seconds on the pad to refuel and rearm a cheap fighter
 const PUSH = 2.2; // m/s the cradle's arms reach (berth.mjs)
+const SLIP = 3; // m/s a frigate slides out off her mooring, and in to it
+const NEAR = { range: 900, speed: 20, ramp: 0.2 }; // a cutter near the carrier: 20 m/s inside 900 m, +0.2 m/s a metre past it
 const STAGGER = 2.5; // seconds between launches in a flight
+/** A frigate's fighter (rider.mjs): seconds for the clamps to open, seconds of the drop, m/s ahead she leaves with,
+ *  metres under the drop's end she comes home to. */
+const BAY = { open: 0.8, drop: 5, away: 3, gate: 30 };
 const smooth = (k) => k * k * (3 - 2 * k);
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _q = new THREE.Quaternion(), _m = new THREE.Matrix4();
 const ZERO = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
@@ -110,6 +127,12 @@ class Craft {
     if (this.state === 'out' && this.s && !this.real) return out.copy(this.s.p);
     return this.mesh.getWorldPosition(out);
   }
+
+  /** Where she is to the eye: a cutter's middle (her centre of mass, `berth.P.obj`), not her layout's origin, which
+   *  is what she is flown by; the space map draws her name and brackets here. */
+  mid(out = new THREE.Vector3()) {
+    return this.berth?.P?.obj ? this.berth.P.obj.getWorldPosition(out) : this.pos(out);
+  }
 }
 
 /** A flight of fighters, or a cutter (a flight of one): what takes the orders. */
@@ -144,6 +167,8 @@ export class Fleet {
     this.carrier = { id: 'carrier', kind: 'carrier', name: G.L.name ?? 'Carrier', plan: [], weapons: 'auto' };
     this.makeFlights();
     this.makeCutters();
+    this.makeFrigates();
+    for (const g of this.riders ?? []) this.add(g); // after every frigate, so the map's keys stay theirs
   }
 
   // --- what there is -------------------------------------------------------------------------------------------------
@@ -179,16 +204,90 @@ export class Fleet {
       const SL = b.P.L;
       const mains = thrustersFromLayout(SL).filter((t) => t.kind === 'main');
       const aMain = mains.reduce((a, t) => a + t.force, 0) / (SL.mass || 4e5) || 10;
-      const spec = { aMain, thr: 0.75, alpha: 0.15, slack: 2, aJets: 1.5, vMax: 220, vJets: 12, hop: 380, tol: 8, short: 40, tauP: 3 };
+      // `hop` 200: past that she uses her drive (the map showed her sliding on the jets for 380 m); `face`: on the
+      // jets she turns to face the way she goes.
+      const spec = { aMain, thr: 0.75, alpha: 0.15, slack: 2, aJets: 1.5, vMax: 220, vJets: 12, hop: 200, tol: 8, short: 40, tauP: 3, face: true };
       const name = `${SL.name ?? 'Cutter'} ${k + 1}`;
       const g = new Group({ id: `cutter-${b.spec.id}`, kind: 'cutter', name, short: name, side: b.spec.side, colour: '#9fe0b0', mover: new Mover(spec), spec, crafts: [], berth: b });
       g.crafts.push(new Craft({
         id: g.id, kind: 'cutter', name, group: g, berth: b, spec: b.spec, mesh: b.group, slot: 0,
         home: { parent: b.group.parent, pos: b.group.position.clone(), quat: b.group.quaternion.clone() },
-        outward: b.spec.out ?? (b.spec.side === 'port' ? -1 : 1), hullMax: 400, ammoMax: (SL.weapons?.gun?.stock ?? 160) * (SL.weapons?.turrets?.length ?? 1), missiles: SL.weapons?.tubes?.length ?? 4
+        thr: b.thr ?? null, outward: b.spec.out ?? (b.spec.side === 'port' ? -1 : 1), hullMax: 400, ammoMax: (SL.weapons?.gun?.stock ?? 160) * (SL.weapons?.turrets?.length ?? 1), missiles: SL.weapons?.tubes?.length ?? 4
       }));
       this.add(g);
     });
+  }
+
+  /** The frigates at her moorings (moorings.mjs): a flight of one each. */
+  makeFrigates() {
+    const M = this.G.moorings;
+    if (!M?.ships?.length) return;
+    for (const m of M.ships) {
+      const SL = m.P.L, spec = m.spec;
+      const mains = thrustersFromLayout(SL).filter((t) => t.kind === 'main');
+      const aMain = mains.reduce((a, t) => a + t.force, 0) / (SL.mass || 3e6) || 4;
+      // Heavier than a cutter: slower to turn and on the jets, the same cruise.
+      const flight = { aMain, thr: 0.75, alpha: 0.05, slack: 3, aJets: 0.5, vMax: 200, vJets: 10, hop: 300, tol: 10, short: 60, tauP: 4, face: true };
+      const name = SL.name ?? 'Frigate';
+      const out = spec.out ?? (spec.side === 'w' ? -1 : 1);
+      const at = new THREE.Vector3(...spec.at);
+      // Where the fleet's launch and gate sums want her: `clear` (how far out from the centreline she is free of the
+      // mooring), `side` for the map, `out`.
+      const fs = { ...spec, out, clear: out * (Math.abs(at.x) + (SL.envelope?.size?.[0] ?? 16) / 2 + 30), side: out < 0 ? 'port' : 'starboard', mooring: true };
+      const g = new Group({ id: `frigate-${spec.ship}`, kind: 'frigate', name, short: name, side: fs.side, colour: '#c9a6ff', mover: new Mover(flight), spec: flight, crafts: [], berth: m, mooring: spec.id });
+      const W = SL.weapons ?? {};
+      g.crafts.push(new Craft({
+        id: g.id, kind: 'frigate', name, group: g, berth: m, spec: fs, mesh: m.group, slot: 0,
+        home: { parent: m.group.parent, pos: m.group.position.clone(), quat: m.group.quaternion.clone() },
+        thr: m.thr ?? null, outward: out, hullMax: 900, turrets: W.turrets?.length ?? 1,
+        ammoMax: (W.gun?.stock ?? 300) * (W.turrets?.length ?? 1), missiles: W.tubes?.length ?? 0
+      }));
+      this.add(g);
+      if (m.rider) this.makeRider(g, m);
+    }
+  }
+
+  /** A frigate's fighter (rider.mjs): a flight of one, `rider`, whose `mother` is the frigate's group (her `carries`). */
+  makeRider(fg, m) {
+    const L = this.G.L, F = L.fighter;
+    const aMain = F ? F.thrusters.main[0].force / F.mass : 40;
+    const spec = { aMain, thr: 1, alpha: 1.2, slack: 0.5, aJets: 6, vMax: 450, vJets: 30, hop: 200, tol: 25, short: 60, tauP: 2 };
+    const R = m.rider, w = R.obj, name = `${fg.name}'s fighter`;
+    const g = new Group({ id: `rider-${m.spec.ship}`, kind: 'flight', rider: true, mother: fg, name, short: `${fg.short}'s fighter`, side: fg.side, colour: '#e6d2ff', mover: new Mover(spec), spec, crafts: [] });
+    g.crafts.push(new Craft({
+      id: g.id, kind: 'fighter', bay: R, name, group: g, slot: 0, mesh: w,
+      home: { parent: w.parent, pos: w.position.clone(), quat: w.quaternion.clone() },
+      outward: fg.crafts[0]?.outward ?? 1, hullMax: L.weapons?.fighter?.hull ?? 100, ammoMax: L.weapons?.fighter?.rounds ?? 600,
+      missiles: L.weapons?.missile?.rail ?? 2
+    }));
+    g.crafts[0].missilesMax = g.crafts[0].missiles;
+    fg.carries = g;
+    (this.riders ??= []).push(g);
+  }
+
+  /** A rider's frigate (her craft), and whether it can take her or let her go now: lying at her mooring, or out and
+   *  not casting off or coming alongside. */
+  motherOf(c) {
+    return c.group.mother?.crafts[0] ?? null;
+  }
+
+  motherSteady(c) {
+    const m = this.motherOf(c);
+    return !!m && (m.state === 'parked' || m.state === 'out');
+  }
+
+  /** The velocity of the frame a rider's bay moves with: her frigate's, out; the carrier's, moored. */
+  motherVel(c) {
+    const m = this.motherOf(c);
+    return m?.state === 'out' && m.s ? m.s.v : this.G.body.vel;
+  }
+
+  /** A frigate's pods (fittings.mjs): out while she is out and not coming home, in to moor. */
+  pods(c) {
+    const F = c.berth?.P?.fittings;
+    if (!F) return true;
+    F.goal.pods = c.state === 'out' && c.group.step?.move !== 'recover';
+    return F.podsIn();
   }
 
   add(g) {
@@ -336,7 +435,7 @@ export class Fleet {
   /** Where an escort keeps station: on the side of the one escorted that she is on now, `d` metres off. */
   escortOffset(u, ofId) {
     const of = this.posOfUnit(ofId), from = this.posOfUnit(u.id);
-    const d = u.kind === 'cutter' ? 2500 : 1500;
+    const d = u.kind === 'flight' ? 1500 : 2500;
     if (!of) return new THREE.Vector3(d, 0, 0);
     const off = from && from.distanceTo(of) > 50 ? from.clone().sub(of) : new THREE.Vector3(u.crafts[0]?.outward ?? -1, 0.15, 0).applyQuaternion(this.G.C.obj.quaternion);
     return off.setLength(d);
@@ -366,7 +465,8 @@ export class Fleet {
     if (s.move === 'attack') return `attack the ${this.foe(s.foe)?.name.toLowerCase() ?? 'contact'}`;
     if (s.move === 'escort') return `escort the ${s.of?.startsWith('m:') ? this.G.missions?.thingName(s.of.slice(2)) ?? 'ship' : this.unit(s.of)?.name.toLowerCase() ?? 'carrier'}`;
     if (s.move === 'salvage') return `${s.why === 'scan' ? 'survey' : s.why === 'board' ? 'board' : 'salvage'} the ${this.G.missions?.thingName(s.thing) ?? 'thing'}`;
-    return { launch: 'launch', recover: 'recover aboard', hold: 'hold station' }[s.move] ?? s.move;
+    if (u?.rider) return { launch: 'drop from her bay', recover: `back to her bay under the ${u.mother?.name ?? 'frigate'}`, hold: 'hold station' }[s.move] ?? s.move;
+    return { launch: u?.kind === 'frigate' ? 'cast off' : 'launch', recover: u?.kind === 'frigate' ? 'back to her mooring' : 'recover aboard', hold: 'hold station' }[s.move] ?? s.move;
   }
 
   /** What unit `u` is doing now, in words. */
@@ -446,7 +546,17 @@ export class Fleet {
           continue;
         }
         if (this.time - (g.lastLaunch ?? -99) < STAGGER * (k++ ? 1 : 0)) continue;
-        if (!G.doors.openOn(c.spec?.side ?? g.side)) {
+        if (c.bay) {
+          const m = this.motherOf(c);
+          if (!m || m.state === 'lost') {
+            g.note = 'her frigate is lost';
+            break;
+          }
+          if (!this.motherSteady(c)) {
+            g.note = m.state === 'launch' ? 'her frigate is casting off' : 'her frigate is coming alongside';
+            break;
+          }
+        } else if (c.kind !== 'frigate' && !G.doors.openOn(c.spec?.side ?? g.side)) {
           this.openBay();
           g.note = this.jammed(c.spec?.side ?? g.side) ? 'her bay door is jammed: damage control are on it' : 'bay door opening';
           break;
@@ -460,7 +570,15 @@ export class Fleet {
     for (const c of g.crafts) {
       if (c.state === 'launch' && !c.real) this.launchFrame(c, dt);
       else if (c.state === 'landing' && !c.real) this.landFrame(c, dt);
-      else if (c.state === 'parked' && !c.ready && (c.rearmT -= dt) <= 0) (c.ready = true), (c.ammo = c.ammoMax), (c.prop = 1);
+      else if (c.state === 'parked' && !c.ready && (c.rearmT -= dt) <= 0) {
+        c.ready = true;
+        c.ammo = c.ammoMax;
+        c.prop = 1;
+        // In her frigate's bay: fuel and rounds from the frigate; missiles and repairs only from the carrier's deck crew,
+        // so only while the frigate lies at her mooring.
+        if (c.bay && this.motherOf(c)?.state === 'parked') (c.missiles = c.missilesMax), (c.hull = c.hullMax);
+      } else if (c.bay && c.state === 'parked' && c.ready && this.motherOf(c)?.state === 'parked' && (c.missiles < c.missilesMax || c.hull < c.hullMax)) (c.ready = false), (c.rearmT = REARM * (this.rearmK ?? 1));
+      if (c.kind === 'frigate') this.pods(c);
     }
     // Out: the lead flies the plan, the wingmen keep their slots (or, coming home, each flies to the gate in turn).
     const lead = g.lead;
@@ -479,7 +597,7 @@ export class Fleet {
     else if (s.move === 'attack') {
       const F = this.foe(s.foe);
       if (!F) return this.next(g);
-      const stand = g.kind === 'cutter' ? 3000 : 900;
+      const stand = g.kind === 'flight' ? 900 : 3000;
       T.copy(lead.pos(_c)).sub(F.p);
       if (T.lengthSq() < 1) T.set(1, 0, 0);
       T.setLength(stand).add(F.p);
@@ -505,10 +623,17 @@ export class Fleet {
       M.velOfThing(s.thing, vT);
     }
     if (!lead.real) {
-      const d = g.mover.step(lead.s, T, vT, dt, { hold: hold && (!s || s.move !== 'escort') });
+      // A cutter keeps to flight control's speed near the carrier, as her crew pilot does when she is flown for real
+      // (berth.mjs `RECOVER`: 20 m/s inside 900 m), and opens up to her cruise over the next kilometre.
+      const near = g.kind !== 'flight' ? NEAR.speed + Math.max(0, lead.s.p.distanceTo(G.C.obj.position) - NEAR.range) * NEAR.ramp : Infinity;
+      // Round her, not through her (the 3D map shows it): a waypoint over, under or round the carrier first.
+      const W = this.roundHer(g, lead.s.p, T, g.kind === 'flight' ? 15 : g.kind === 'frigate' ? 45 : 30, dt, lead.s);
+      const d0 = g.mover.step(lead.s, W ?? T, W ? G.body.vel : vT, dt, { hold: hold && !W && (!s || s.move !== 'escort'), vMax: near });
+      const d = W ? lead.s.p.distanceTo(T) : d0;
+      if (W && lead.s.ph === 'there') lead.s.ph = 'jets'; // a waypoint is not the end: on to the next
       if ((s?.move === 'escort' || s?.move === 'salvage') && lead.s.ph === 'there') lead.s.ph = 'jets'; // keep station on her: never "done"
       g.note = lead.s.ph === 'jets' && d < 200 ? (s ? '' : 'holding') : `${PHASE_NAME[lead.s.ph] ?? lead.s.ph} · ${km(d)} to go`;
-      if (s?.move === 'move' && lead.s.ph === 'there') this.next(g);
+      if (s?.move === 'move' && lead.s.ph === 'there' && !W) this.next(g);
       this.place(lead);
       lead.prop = Math.max(0, lead.prop - (lead.s.ph === 'burn' || lead.s.ph === 'brake' ? dt / 600 : lead.s.ph === 'jets' ? dt / 6000 : 0));
     } else g.note = 'flown by you';
@@ -555,7 +680,7 @@ export class Fleet {
   /** Shuts the bay doors the fleet opened, once nothing of its is going out or coming in. */
   bay() {
     if (!this.bayMine) return;
-    const busy = this.groups.some((g) => g.crafts.some((c) => (c.state === 'launch' || c.state === 'landing') && !c.real) || g.plan.some((s) => s.move === 'launch' || s.move === 'recover'));
+    const busy = this.groups.some((g) => g.kind !== 'frigate' && !g.rider && (g.crafts.some((c) => (c.state === 'launch' || c.state === 'landing') && !c.real) || g.plan.some((s) => s.move === 'launch' || s.move === 'recover')));
     if (busy || this.G.fighter?.inHangar) return;
     this.G.doors.setBay(0);
     this.bayMine = false;
@@ -565,7 +690,7 @@ export class Fleet {
     c.state = 'launch';
     c.t = 0;
     c.s = null;
-    if (c.kind === 'fighter') this.G.C.bus?.emit('launch', { pad: c.pad, cheap: true });
+    if (c.kind === 'fighter' && !c.bay) this.G.C.bus?.emit('launch', { pad: c.pad, cheap: true });
   }
 
   /** Off the pad and down the lane (a fighter), or out on the cradle's arms (a cutter); then hers in the world. */
@@ -574,7 +699,14 @@ export class Fleet {
     const w = c.mesh, h = c.home;
     const ahead = _a.set(0, 0, -1).applyQuaternion(h.quat);
     let vLocal = 0, done = false;
-    if (c.kind === 'fighter') {
+    if (c.bay) {
+      // The clamps let go, she falls clear on her jets, and her drive lights below the hull.
+      const R = c.bay, open = Math.min(1, c.t / BAY.open), u = Math.max(0, Math.min(1, (c.t - BAY.open) / BAY.drop));
+      R.set?.(1 - open);
+      w.position.copy(h.pos).add(_b.set(0, -(R.drop ?? 16) * smooth(u), 0));
+      vLocal = BAY.away;
+      done = u >= 1;
+    } else if (c.kind === 'fighter') {
       const L = this.G.L.fighter.launch;
       if (c.t < LIFT_T) w.position.set(h.pos.x, h.pos.y + L.lift * smooth(c.t / LIFT_T), h.pos.z);
       else {
@@ -588,10 +720,11 @@ export class Fleet {
     } else {
       // The cradle's arms: out sideways, gently, to `clear` off the centreline.
       const spec = c.spec, run = Math.abs(spec.clear) - Math.abs(h.pos.x);
-      const s = Math.min(run, Math.max(0, PUSH * (c.t - 1)));
+      const push = c.kind === 'frigate' ? SLIP : PUSH; // a frigate's lines let go and her jets slide her out
+      const s = Math.min(run, Math.max(0, push * (c.t - 1)));
       w.position.copy(h.pos).add(_b.set(spec.out * s, 0, 0));
       ahead.set(spec.out, 0, 0);
-      vLocal = PUSH;
+      vLocal = push;
       done = s >= run;
     }
     if (!done) return;
@@ -599,7 +732,7 @@ export class Fleet {
     const { C, body } = this.G;
     C.obj.updateMatrixWorld(true);
     const dir = ahead.clone().transformDirection(h.parent.matrixWorld);
-    const vel = body.vel.clone().addScaledVector(dir, vLocal);
+    const vel = (c.bay ? this.motherVel(c) : body.vel).clone().addScaledVector(dir, vLocal);
     this.G.scene.attach(w);
     c.state = 'out';
     c.s = Mover.state(w.position, vel, c.kind === 'fighter' ? dir : _c.set(0, 0, -1).applyQuaternion(w.quaternion));
@@ -611,6 +744,7 @@ export class Fleet {
   /** The point off her door that a craft comes home through, in the world. */
   gateOf(c, out = new THREE.Vector3()) {
     const { C, L } = this.G;
+    if (c.bay) return c.home.parent.localToWorld(out.set(c.home.pos.x, c.home.pos.y - (c.bay.drop ?? 16) - BAY.gate, c.home.pos.z));
     if (c.kind === 'fighter') {
       const [gx, gy] = L.fighter.landing.gate;
       const z = c.home.parent.localToWorld(_c.copy(c.home.pos));
@@ -630,15 +764,28 @@ export class Fleet {
       if (!g.crafts.some((c) => c.state === 'landing' || (c.out && c.real))) this.next(g);
       return;
     }
-    const vT = this.G.body.vel;
     out.forEach((c, k) => {
+      const vT = c.bay ? this.motherVel(c) : this.G.body.vel;
+      if (c.bay && (!this.motherOf(c) || this.motherOf(c).state === 'lost')) return (g.note = `${c.name}: her frigate is lost, nowhere to land`);
       const gate = this.gateOf(c, new THREE.Vector3());
       if (k) gate.add(_c.set(c.outward * 120 * k, 40 * k, 0).applyQuaternion(this.G.C.obj.quaternion)); // waiting, off the gate
       c.s ??= Mover.state(c.pos(), c.v, _a.set(0, 0, -1).applyQuaternion(c.mesh.quaternion));
-      const d = g.mover.step(c.s, gate, vT, dt, { hold: k > 0 && c.s.ph === 'jets' });
+      const W = this.roundHer(c, c.s.p, gate, c.kind === 'fighter' ? 15 : c.kind === 'frigate' ? 45 : 30, dt, c.s);
+      if (W && c.s.ph === 'there') c.s.ph = 'jets';
+      const d = W ? c.s.p.distanceTo(gate) + 999 : g.mover.step(c.s, gate, vT, dt, { hold: k > 0 && c.s.ph === 'jets' });
+      if (W) g.mover.step(c.s, W, vT, dt);
       this.place(c);
       if (!k) g.note = `${c.name}: ${PHASE_NAME[c.s.ph] ?? c.s.ph} · ${km(d)} to the gate`;
       if (!k && d < 60 && _a.copy(c.s.v).sub(vT).length() < 8) {
+        if (c.bay) {
+          if (!this.motherSteady(c)) return (g.note = `${c.name}: under her frigate, waiting for her to be still`);
+          return this.startLanding(c);
+        }
+        if (c.kind === 'frigate') {
+          // Her pods in before she goes alongside (fittings.mjs: spun down, levelled, run in).
+          if (!this.pods(c)) return (g.note = `${c.name}: off her mooring, stowing her pods`);
+          return this.startLanding(c);
+        }
         if (!this.G.doors.openOn(c.spec?.side ?? g.side)) {
           if (this.jammed(c.spec?.side ?? g.side)) g.note = `${c.name}: waiting off the gate, her bay door is jammed`;
           return this.openBay();
@@ -648,19 +795,82 @@ export class Fleet {
     });
   }
 
+  /** Each step (main.mjs, after the ship's own plumes): a cheap cutter's drive and jets lit as the map's model flies
+   *  her, as when she is flown for real: the main drive by how hard she speeds up along her nose, the jets by what is
+   *  left over (her slides) and by her turn speeding up or slowing. `fx` the exhaust (gas.mjs), `puffs` the jets'. */
+  drives(dt, time, fx, puffs) {
+    if (dt <= 0) return;
+    for (const g of this.groups) for (const c of g.crafts) {
+      if (!c.thr) continue;
+      const on = c.out && !c.real && c.s;
+      if (!on) {
+        if (c.lit) for (const t of c.thr) t.throttle = 0;
+        if (c.lit) updatePlumes(c.thr, time, null, dt, null), (c.lit = false);
+        c.vWas = null;
+        continue;
+      }
+      const S = g.mover.S;
+      if (!c.vWas) (c.vWas = c.s.v.clone()), (c.wWas = c.s.w), (c.noseWas = c.s.nose.clone());
+      const qi = _q.copy(c.mesh.quaternion).invert();
+      const a = _a.copy(c.s.v).sub(c.vWas).divideScalar(dt).applyQuaternion(qi); // her push, in her own frame
+      const axis = _b.copy(c.noseWas).cross(c.s.nose).applyQuaternion(qi);
+      const spin = axis.lengthSq() > 1e-12 ? axis.normalize().multiplyScalar(Math.sign(c.s.w - c.wWas) || 1) : null;
+      const kSpin = Math.min(1, Math.abs(c.s.w - c.wWas) / dt / Math.max(S.alpha, 1e-6));
+      const main = Math.max(0, Math.min(1, -a.z / S.aMain));
+      a.z += main * S.aMain; // what the drive did not do: the jets'
+      for (const t of c.thr) {
+        if (t.kind === 'main') {
+          t.throttle = main;
+          continue;
+        }
+        // A jet pushes her against its mouth (`dir`): it fires for the slide that way, and for the turn its push makes.
+        const slide = Math.max(0, -t.dir.dot(a) / S.aJets);
+        const turn = spin && kSpin > 0.05 ? Math.max(0, _c.copy(t.pos).cross(t.dir).negate().normalize().dot(spin)) * kSpin : 0;
+        t.throttle = Math.min(1, slide > 0.15 ? slide : 0) + Math.min(1, turn > 0.5 ? turn : 0);
+      }
+      updatePlumes(c.thr, time, fx, dt, puffs);
+      c.lit = true;
+      c.vWas.copy(c.s.v);
+      c.wWas = c.s.w;
+      c.noseWas.copy(c.s.nose);
+    }
+  }
+
+  /** The way round the carrier from `p` to `T` (world), for a cheap ship: the next waypoint (world) while the straight
+   *  line would go through her hull, else null. The real pilot's sums (pilot.mjs `route`, round her hull's boxes
+   *  `m` metres clear), worked out once a second of game time and kept on `o` (a flight, or a craft coming home). */
+  roundHer(o, p, T, m, dt, st = null) {
+    const C = this.G.C;
+    this.keep ??= keepOut(this.G.L);
+    if ((o.wpT = (o.wpT ?? 0) - dt) <= 0 || (o.wp && C.frame.localToWorld(o.wp.clone()).distanceTo(p) < m + 10)) {
+      o.wpT = 1;
+      const a = C.frame.worldToLocal(p.clone()), b = C.frame.worldToLocal(T.clone());
+      const r = route(this.keep, a, b, m) ?? route(this.keep, a, b, m / 3);
+      // The first of its waypoints (not the end) further off than "reached": the push out of her keep-out comes first.
+      const was = o.wp;
+      o.wp = r?.slice(0, -1).find((q) => q.distanceTo(a) > m + 10) ?? null;
+      // A new point to fly to (or none: on to the real one): her mover plans afresh, not mid-flip for the old one.
+      if (st && (was ? !o.wp || was.distanceTo(o.wp) > 1 : !!o.wp)) st.ph = 'plan';
+    }
+    return o.wp ? C.frame.localToWorld(o.wp.clone()) : null;
+  }
+
   startLanding(c) {
     const w = c.mesh, h = c.home;
     this.G.C.obj.updateMatrixWorld(true);
     h.parent.attach(w);
     const p0 = w.position.clone();
     let pts;
-    if (c.kind === 'fighter') {
+    if (c.bay) {
+      const below = h.pos.clone().add(_b.set(0, -(c.bay.drop ?? 16), 0));
+      pts = [p0, p0.clone().lerp(below, 0.5), below, h.pos.clone()];
+    } else if (c.kind === 'fighter') {
       const hover = h.pos.y + this.G.L.fighter.launch.lift, o = c.outward, G = Math.abs(this.G.L.fighter.landing.gate[0]);
       pts = [p0, new THREE.Vector3(o * G, (p0.y + hover) / 2, h.pos.z), new THREE.Vector3(h.pos.x + o * 8, hover, h.pos.z), new THREE.Vector3(h.pos.x, hover, h.pos.z), h.pos.clone()];
       foldWings(w, 1);
     } else pts = [p0, new THREE.Vector3(c.spec.out * Math.abs(c.spec.clear), h.pos.y, h.pos.z), h.pos.clone()];
     c.path = new THREE.CatmullRomCurve3(pts, false, 'centripetal');
-    c.pathT = Math.max(6, Math.min(40, c.path.getLength() / (c.kind === 'fighter' ? 18 : 2.5)));
+    c.pathT = c.bay ? Math.max(8, Math.min(30, c.path.getLength() / 6)) : Math.max(6, Math.min(c.kind === 'frigate' ? 60 : 40, c.path.getLength() / (c.kind === 'fighter' ? 18 : c.kind === 'frigate' ? SLIP : 2.5)));
     c.q0 = w.quaternion.clone();
     c.state = 'landing';
     c.t = 0;
@@ -672,15 +882,17 @@ export class Fleet {
     const k = Math.min(1, c.t / c.pathT), w = c.mesh;
     w.position.copy(c.path.getPointAt(smooth(k)));
     w.quaternion.slerpQuaternions(c.q0, c.home.quat, smooth(Math.min(1, k * 1.4)));
-    if (c.kind === 'fighter') setGear(w, k > 0.5 ? 1 : 0);
+    if (c.kind === 'fighter' && !c.bay) setGear(w, k > 0.5 ? 1 : 0);
+    if (c.bay) c.bay.set?.(Math.max(0, (k - 0.85) / 0.15)); // the arms come down onto her back as she rises in
     if (k < 1) return;
     w.position.copy(c.home.pos);
     w.quaternion.copy(c.home.quat);
     c.state = 'parked';
     c.ready = false;
     c.rearmT = REARM * (this.rearmK ?? 1); // the flight department's training (crew-life.mjs, phase 7)
-    c.hull = Math.max(c.hull, c.hullMax * 0.5); // the deck crew patch her up enough to fly
-    if (c.kind === 'fighter') this.G.C.bus?.emit('landed', { pad: c.pad, cheap: true });
+    // The deck crew patch her up enough to fly; in a frigate's bay there is nobody to (the carrier's crew, at her mooring).
+    if (!c.bay) c.hull = Math.max(c.hull, c.hullMax * 0.5);
+    if (c.kind === 'fighter' && !c.bay) this.G.C.bus?.emit('landed', { pad: c.pad, cheap: true });
   }
 
   // --- fighting, cheaply ---------------------------------------------------------------------------------------------
@@ -705,7 +917,7 @@ export class Fleet {
             if (d < gun.range && d < fd) (F = f), (fd = d);
           }
           if (F) {
-            const rounds = Math.min(c.ammo, Math.max(1, Math.round(gun.rate * gun.every)));
+            const rounds = Math.min(c.ammo, Math.max(1, Math.round(gun.rate * gun.every * (c.turrets ?? 1))));
             c.ammo -= rounds;
             // The pilot's (or the cutter's gunner's) training: `pilotK` (crew-life.mjs, phase 7), ×1 by default.
             const chance = Math.min(0.9, (gun.base * (1 - fd / gun.range) + 0.08) * (F.kind === 'raider' ? 1.6 : 1) * (this.pilotK?.(c) ?? 1));
@@ -735,7 +947,7 @@ export class Fleet {
         if (d < K.range && d < cd) (c = o), (cd = d);
       }
       if (!c || c.state === 'lost') continue;
-      const k = K.base * (1 - cd / K.range) * (c.kind === 'cutter' ? 1.5 : f.kind === 'raider' ? 0.35 : 1);
+      const k = K.base * (1 - cd / K.range) * (c.kind !== 'fighter' ? 1.5 : f.kind === 'raider' ? 0.35 : 1);
       let hits = 0;
       for (let i = 0; i < Math.round(K.rate); i++) if (this.rand() < k) hits++;
       if (!hits) continue;
@@ -749,11 +961,13 @@ export class Fleet {
     c.state = 'lost';
     c.hull = 0;
     c.mesh.visible = false;
-    g.flash?.(p, c.kind === 'cutter' ? 40 : 18, '#ffb050', 1);
+    g.flash?.(p, c.kind === 'frigate' ? 70 : c.kind === 'cutter' ? 40 : 18, '#ffb050', 1);
     g.flash?.(p, 8, '#ffffff', 0.25);
     g.sfx?.play?.('boom', g.ear ? Math.min(900, g.ear.distanceTo(p) * 0.5) : 700, 25);
     this.G.say?.(`${c.name} is down.`);
     this.log.push({ t: Math.round(this.time), lost: c.id });
+    // A frigate going down takes her fighter with her if she is in her bay.
+    for (const r of c.group.carries?.crafts ?? []) if (r.state === 'parked' || r.state === 'launch' || r.state === 'landing') (r.state = 'lost'), (r.hull = 0);
   }
 
   /** A lost craft replaced (missions.mjs, the long burn): a new one on her pad or cradle, whole and full. */
@@ -764,16 +978,53 @@ export class Fleet {
     c.mesh.position.copy(h.pos);
     c.mesh.quaternion.copy(h.quat);
     c.mesh.visible = true;
-    if (c.kind === 'fighter') foldWings(c.mesh, 1), setGear(c.mesh, 1);
+    if (c.bay) foldWings(c.mesh, 0), setGear(c.mesh, 0), c.bay.set?.(1);
+    else if (c.kind === 'fighter') foldWings(c.mesh, 1), setGear(c.mesh, 1);
+    if (c.bay) c.missiles = c.missilesMax;
+    c.berth?.P?.fittings?.snap(true);
     Object.assign(c, { state: 'parked', s: null, t: 0, ready: true, rearmT: 0, hull: c.hullMax, ammo: c.ammoMax, prop: 1 });
     c.v.set(0, 0, 0);
   }
 
   // --- the one you fly -----------------------------------------------------------------------------------------------
 
+  /** Why a frigate's fighter can't drop or be taken up now (her frigate casting off, coming alongside or lost), or null. */
+  riderWhy(c) {
+    const m = this.motherOf(c), name = c.group.mother?.name ?? 'frigate';
+    if (!m || m.state === 'lost') return `the ${name} is lost`;
+    if (m.state === 'launch') return `the ${name} is casting off`;
+    if (m.state === 'landing') return `the ${name} is coming alongside`;
+    return null;
+  }
+
+  /** A frigate's fighter as the real fighter flies her (fighter.mjs `board(i, rider)`): her bay, and her frigate. */
+  riderOf(c) {
+    return {
+      craft: c, obj: c.mesh, bay: c.bay, home: c.home, outward: c.outward, name: c.group.mother?.name ?? 'frigate',
+      vel: () => this.motherVel(c), ok: () => !this.riderWhy(c), why: () => this.riderWhy(c)
+    };
+  }
+
+  /** Out of a frigate's fighter in her bay, up through the hatch over her canopy: across to the frigate's page, into her
+   *  fighter pilot (her `Fighter pilot` post, roster.mjs `post:<station index>`). */
+  climbUp(c) {
+    const fg = c.group.mother, SL = fg?.berth?.P?.L;
+    const k = (SL?.stations ?? []).findIndex((s) => s.post === 'Fighter pilot');
+    if (!fg) return this.G.say?.('Her frigate is not there.');
+    this.crossToFrigate(fg, k >= 0 ? `post:${k}` : null, `Canopy up, through the hatch and up into the ${fg.name}.`);
+  }
+
   /** Why you can't go into fighter `c`'s pilot now, or null if you can. */
   canBoard(c) {
     const F = this.G.fighter;
+    if (c?.bay) {
+      if (c.state === 'lost') return `${c.name} is lost.`;
+      if (c.state === 'launch' || c.state === 'landing') return `${c.name} is ${c.state === 'launch' ? 'dropping from her bay' : 'rising into her bay'}: a moment.`;
+      const why = c.state === 'parked' ? this.riderWhy(c) : null;
+      if (why) return `Not while ${why}: a moment.`;
+      if (F?.obj && F.obj !== c.mesh && !F.flying && F.phase !== 'seated') return 'The other fighter is launching or landing: a moment.';
+      return F ? null : 'She is not a fighter of this ship.';
+    }
     if (!c || c.kind !== 'fighter' || !F) return 'She is not a fighter of this ship.';
     if (c.state === 'lost') return `${c.name} is lost.`;
     if (c.state === 'launch' || c.state === 'landing') return `${c.name} is ${c.state === 'launch' ? 'launching' : 'landing'}: a moment.`;
@@ -793,8 +1044,9 @@ export class Fleet {
       else G.seats.fighter.leave();
     }
     if (c.real) return G.setMode('fighter'), null;
+    const rider = c.bay ? this.riderOf(c) : null;
     if (c.state === 'parked') {
-      G.seats.fighter.board(c.pad);
+      G.seats.fighter.board(c.pad, rider);
       c.real = true;
       return null;
     }
@@ -805,9 +1057,9 @@ export class Fleet {
     c.home.parent.add(w);
     w.position.copy(c.home.pos);
     w.quaternion.copy(c.home.quat);
-    F.board(c.pad);
+    F.board(c.pad, rider);
     G.guns.fdmg?.attach(F.obj);
-    G.approach?.setPad(F.home.pos.z, F.out);
+    if (!rider) G.approach?.setPad(F.home.pos.z, F.out);
     G.cockpit?.attach(F.obj);
     F.scene.add(w);
     w.position.copy(wp);
@@ -847,6 +1099,7 @@ export class Fleet {
     F.phase = 'parked';
     F.index = -1;
     F.obj = null;
+    F.rider = null;
     c.group.holdAt = null;
     this.yours = c;
     return c;
@@ -860,7 +1113,9 @@ export class Fleet {
     for (const g of this.groups) {
       if (g.kind !== 'flight') continue;
       for (const c of g.crafts) {
-        out.push({ key: `pilot:${c.id}`, m: null, name: c.name, dept: 'flight', job: `Fighter pilot, ${g.name}`, room: null, seg: null, person: null, seat: 'fighter', craft: c.id, watch: 'On the flying list', where: this.whereOf(c), doing: this.doingOf(c) });
+        // A frigate's fighter's pilot is one of the frigate's posts too (aboard her, on repairs until she flies); from
+        // here you go into her cockpit, in the bay or out where she flies.
+        out.push({ key: `pilot:${c.id}`, m: null, name: c.name, dept: 'flight', job: g.rider ? `Fighter pilot, the ${g.mother?.name ?? 'frigate'}` : `Fighter pilot, ${g.name}`, room: null, seg: null, person: null, seat: 'fighter', craft: c.id, watch: 'On the flying list', where: this.whereOf(c), doing: this.doingOf(c) });
       }
     }
     return out;
@@ -875,18 +1130,24 @@ export class Fleet {
   }
 
   crewOf(g) {
-    const SL = g.berth?.P.L;
-    return (SL?.stations ?? []).filter((s) => s.person).map((s) => {
+    const SL = g.berth?.P.L, ship = g.berth?.spec?.ship ?? SL?.id ?? 'cutter';
+    // A cutter's crew are named people; a frigate's are her posts (a hand at each, roster.mjs `post:<station index>`).
+    return (SL?.stations ?? []).map((s, k) => {
+      if (s.hostile || (!s.person && g.kind !== 'frigate')) return null;
+      if (!s.person) return { key: `post:${k}`, name: s.post ?? 'Hand', job: s.room ? (SL.compartments?.find((c) => c.id === s.room)?.name ?? '') : '', dept: s.dept ?? 'crew', ship, craft: g.crafts[0].id };
       const p = this.people.get(s.person) ?? this.far(s.person);
-      return { key: `officer:${s.person}`, name: p?.name ?? s.person, job: s.post ?? p?.job ?? 'Crew', dept: p?.dept ?? 'crew', ship: SL.id ?? 'cutter', craft: g.crafts[0].id };
-    });
+      return { key: `officer:${s.person}`, name: p?.name ?? s.person, job: s.post ?? p?.job ?? 'Crew', dept: p?.dept ?? 'crew', ship, craft: g.crafts[0].id };
+    }).filter(Boolean);
   }
 
   whereOf(c) {
-    if (c.state === 'parked') return c.ready ? 'On her pad' : 'On her pad, refuelling';
+    const fr = c.kind === 'frigate', home = c.bay ? `In her bay under the ${c.group.mother?.name ?? 'frigate'}` : fr ? 'At her mooring' : c.kind === 'cutter' ? 'On her cradle' : 'On her pad';
+    if (c.bay && c.state === 'launch') return 'Dropping from her bay';
+    if (c.bay && c.state === 'landing') return 'Rising into her bay';
+    if (c.state === 'parked') return c.ready ? home : `${home}, refuelling`;
     if (c.state === 'lost') return 'Lost';
-    if (c.state === 'launch') return 'Launching';
-    if (c.state === 'landing') return 'Landing';
+    if (c.state === 'launch') return fr ? 'Casting off' : 'Launching';
+    if (c.state === 'landing') return fr ? 'Coming alongside' : 'Landing';
     return `Out, ${km(c.pos(_a).distanceTo(this.G.C.obj.position))} from the carrier`;
   }
 
@@ -899,6 +1160,7 @@ export class Fleet {
   /** Across to a cutter's page to go into one of her crew (`key`). Out in space, her page starts her out there
    *  (`?out=`, main.mjs), at her place, velocity and attitude against the carrier. */
   crossTo(g, key) {
+    if (g.kind === 'frigate') return this.crossToFrigate(g, key);
     const c = g.crafts[0], spec = g.berth.spec;
     if (c.state === 'lost') return this.G.say?.(`${c.name} is lost.`);
     if (c.state === 'launch' || c.state === 'landing') return this.G.say?.(`${c.name} is ${c.state === 'launch' ? 'launching' : 'coming aboard'}: a moment.`);
@@ -912,6 +1174,10 @@ export class Fleet {
       const q = qi.clone().multiply(c.mesh.quaternion);
       params.out = [...p.toArray(), ...v.toArray(), ...q.toArray()].map((x) => Math.round(x * 1000) / 1000).join(',');
       // What only a space walk brings in, adrift near her (missions.mjs `evaThings`): handed to her page (eva.mjs).
+      // Her orders go with her (design/PLAYABLE.md): the hand at her helm flies what the map told her, so going into
+      // her gunner is riding along, not taking her off her mission. `order`: home, hold, fight, or goto with `at` (a
+      // point in the carrier's frame: a move's point, or alongside a mission's thing).
+      Object.assign(params, this.orderFor(g));
       const things = this.G.missions?.evaThings?.(g.berth.P.obj.getWorldPosition(new THREE.Vector3()), 400);
       if (things) setEva(`${this.G.ship_id}/${spec.id}`, { things });
       // Sent to board a prize (design/COMMAND.md phase 9): her page has the prize, and the cutter docked to her
@@ -925,6 +1191,44 @@ export class Fleet {
       }
     }
     goAboard(spec.ship, params, { line: `Across to the ${c.name.toLowerCase()}.` });
+  }
+
+  /** Across to a frigate's page (`?ship=<id>&host=<this ship>&mooring=<id>`, main.mjs): at her mooring, or out in space
+   *  where the map has her (`out`: her centre of mass, velocity and attitude in this ship's frame, as a cutter's), with
+   *  her orders for the hand at her helm. */
+  crossToFrigate(g, key, line = null) {
+    const c = g.crafts[0], spec = g.berth.spec;
+    if (c.state === 'lost') return this.G.say?.(`The ${c.name} is lost.`);
+    if (c.state === 'launch' || c.state === 'landing') return this.G.say?.(`The ${c.name} is ${c.state === 'launch' ? 'casting off' : 'coming alongside'}: a moment.`);
+    const params = { host: this.G.ship_id, mooring: spec.id, ...(key ? { possess: key } : {}) };
+    if (c.state === 'out') {
+      const { C, body } = this.G;
+      C.obj.updateMatrixWorld(true);
+      const p = C.frame.worldToLocal(g.berth.P.obj.getWorldPosition(new THREE.Vector3()));
+      const qi = C.frame.getWorldQuaternion(new THREE.Quaternion()).invert();
+      const v = c.s.v.clone().sub(body.vel).applyQuaternion(qi);
+      const q = qi.clone().multiply(c.mesh.quaternion);
+      params.out = [...p.toArray(), ...v.toArray(), ...q.toArray()].map((x) => Math.round(x * 1000) / 1000).join(',');
+      Object.assign(params, this.orderFor(g));
+    }
+    goAboard(spec.ship, params, { line: line ?? `Across to the ${c.name}.` });
+  }
+
+  /** The map's order for cutter group `g` in her own page's words (crew-orders.mjs `fromMap`): `{ order, at?, what? }`. */
+  orderFor(g) {
+    const s = g.step, C = this.G.C;
+    const local = (p) => C.frame.worldToLocal(p.clone()).toArray().map((x) => Math.round(x)).join(',');
+    if (!s || s.move === 'hold' || s.move === 'launch' || s.move === 'escort') return { order: 'hold' };
+    if (s.move === 'recover') return { order: 'home' };
+    if (s.move === 'attack') return { order: 'fight' };
+    if (s.move === 'move') return { order: 'goto', at: local(s.at) };
+    if (s.move === 'salvage') {
+      const p = this.G.missions?.posOfThing(s.thing, new THREE.Vector3());
+      if (!p) return { order: 'hold' };
+      if (s.off) p.add(s.off);
+      return { order: 'goto', at: local(p), what: this.label(s, g) };
+    }
+    return { order: 'hold' };
   }
 
   info() {

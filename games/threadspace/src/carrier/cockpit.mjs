@@ -807,6 +807,17 @@ export class Cockpit {
     screen(x, 'APP');
     x.font = '14px ui-monospace, Menlo, monospace';
     x.textAlign = 'left';
+    if (s.rider) {
+      // A frigate's fighter: no lane, just her bay crew, the gate under the bay and how matched she is with the frigate.
+      x.fillStyle = GREEN;
+      x.fillText(`${s.rider.name.toUpperCase()} BAY CREW`, 10, 60);
+      x.fillText(`GATE ${range(s.bayDist ?? 0)}`, 10, 84);
+      x.fillStyle = s.rider.why ? AMBER : GREEN;
+      x.fillText(s.rider.why ? 'BAY BUSY: STAND OFF' : 'COME UNDER HER, MATCH HER', 10, 130);
+      x.fillText(s.rider.why ? '' : 'UNDER 15 M/S: HAND OVER', 10, 152);
+      S.tex.needsUpdate = true;
+      return;
+    }
     if (!l?.inLane) {
       x.fillStyle = GREEN;
       x.fillText('FLIGHT CONTROL', 10, 60);

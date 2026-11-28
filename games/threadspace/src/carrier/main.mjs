@@ -61,10 +61,13 @@ import { Drive } from './drive.mjs';
 import { Doors } from './doors.mjs';
 import { Berth, standIn } from './berth.mjs';
 import { Recovery } from './recovery.mjs';
-import { Pilot } from './pilot.mjs';
+import { Pilot, hostFrame, keepOut } from './pilot.mjs';
 import { Mend } from './mend.mjs';
 import { CrewOrders } from './crew-orders.mjs';
 import { Berths, berthKey } from './berths.mjs';
+import { Moorings } from './moorings.mjs';
+import { buildRider } from './rider.mjs';
+import { Pods } from './pods.mjs';
 import { Upkeep } from './upkeep.mjs';
 import { setShip, goAboard, arrived, loadVoyage, setPrize } from '../core/voyage.mjs';
 import { Docking } from './docking.mjs';
@@ -109,6 +112,7 @@ import { loadKinds } from '../core/crew/bought.mjs';
 import { Fleet } from './fleet.mjs';
 import { SpaceMap } from './space-map.mjs';
 import { Missions } from './missions.mjs';
+import { Screen } from './screen.mjs';
 import { loadMissions } from '../core/missions.mjs';
 import { glass as GLASS } from '../interiors.mjs';
 
@@ -188,6 +192,9 @@ if (q.has('ship')) {
   document.getElementById('c-name').textContent = L.name.toUpperCase();
   document.title = `ThreadSpace ${L.name}`;
 }
+// A frigate (tools/heron.mjs, tools/shrike.mjs): her own words on the start screen, from her layout's `blurb`.
+const blurbEl = document.querySelector('#c-start [data-lacks="fighters"]');
+if (blurbEl && L.blurb) blurbEl.textContent = L.blurb;
 
 const canvas = document.getElementById('view');
 const fadeEl = document.getElementById('fade');
@@ -553,7 +560,7 @@ input.onAction = (code) => {
     if (mode === 'cutaway' && G.space) return setMode('space');
     if (possession.cur) return possession.resume();
     if (possession.last && G.command) return possession.back();
-    if (G.command) return setMode('cutaway'), routine.note('Pick someone to go into: click them, or choose them from the list.', 4);
+    if (G.command) return setMode('cutaway'), routine.note('Pick someone to take control of: click them, or choose them from the crew list (N).', 4);
     return backTo(modeBefore);
   }
   if (code === 'Backspace') return possession.back(); // back to the last person you were in
@@ -639,7 +646,9 @@ function frame() {
   const real = Math.min(0.1, (now - last) / 1000), steps = G.space ? G.space.steps(real) : contacts.steps(real);
   for (let i = 0; i < steps.length; i++) tick(steps[i], i === steps.length - 1, real);
   G.space?.draw(real);
+  if (mode === 'space' && G.space?.on) drawSpace(real); // paused or not, the world from the map's camera
   G.missions?.draw(real); // the mission's card (missions.mjs)
+  G.screen?.frame(); // what is on screen, and the drawers (screen.mjs)
   last = now;
   requestAnimationFrame(frame);
 }
@@ -687,13 +696,15 @@ function tick(dt, draw = true, real = dt) {
   drive.standBy(dt, helm, mode === 'helm');
   if (fighter) {
     const padSide = L.fighters[fighter.index]?.side; // she goes out and comes in on her pad's side: that door
-    fighter.frame(mode === 'fighter' ? f : IDLE, dt, mode === 'fighter', { carrier: body, bayOpen: doors.openOn(padSide) });
+    // A frigate's fighter (fighter.mjs `rider`) drops from her bay under the frigate: no door, no lane.
+    fighter.frame(mode === 'fighter' ? f : IDLE, dt, mode === 'fighter', { carrier: body, bayOpen: fighter.rider ? true : doors.openOn(padSide) });
     rescue.frame(dt); // a tanker or a tug out to her: after she has moved, so the tow bar holds her where it is
     // The approach lane: lit while you are out in her, and flight control catches you at its end.
-    const lane = approach.frame(dt, fighter, body, mode !== 'walk' && (fighter.flying || fighter.phase === 'landing'));
-    if (mode === 'fighter' && fighter.flying && lane.call === 'catch' && doors.openOn(padSide)) fighter.capture(lane);
+    const lane = approach.frame(dt, fighter, body, mode !== 'walk' && !fighter.rider && (fighter.flying || fighter.phase === 'landing'));
+    if (mode === 'fighter' && fighter.flying && !fighter.rider && lane.call === 'catch' && doors.openOn(padSide)) fighter.capture(lane);
   }
   updatePlumes(thrusterList, time, carrierGas, dt, puffs);
+  G.fleet?.drives(dt, time, carrierGas, puffs); // the map's cutters: their drive and jets lit as they fly (fleet.mjs)
   carrierGas.stepTick();
   gas.frame(dt, time);
   carrierGas.frame(dt, time);
@@ -743,14 +754,21 @@ function tick(dt, draw = true, real = dt) {
   const { drumNow, hubNow, swing, ride } = walk;
   C.exterior.visible = out;
   world.visible = out;
-  C.machinery.visible = mode !== 'eva' && (mode !== 'helm' || helmSeat.outlook === 'bridge') && !(mode === 'walk' && (drumNow || hubNow || swing || ride));
+  C.machinery.visible = mode !== 'eva' && (mode !== 'helm' || helmSeat.outlook === 'bridge') && !(mode === 'walk' && (drumNow || hubNow || swing || ride || walk.podNow));
   // The drums: their blocks through the cutaway, their outside through the sleeve's open ends when you can see out,
   // and the segments round you while you walk in one.
   if (C.drums) {
     C.drums.group.visible = mode === 'cutaway' || out || (mode === 'walk' && !!(drumNow || hubNow || swing)); // `out`: through the sleeve's open ends
-    for (const h of C.drums.halves) (h.blocks.visible = mode === 'cutaway'), (h.segs.visible = mode === 'walk' && !!drumNow), (h.outside.visible = out && mode !== 'cutaway');
+    // In the ship view the whole ship shows the drums as they are (the wheels turning, their spokes and lifts: the sleeve
+    // is an open frame, design/PLAYABLE.md step 5); a deck or the section cut shows the rooms as blocks.
+    // The ship view shows the wheels as they are, turning, at every level (Richard, 27 November 2026: the room blocks at
+    // a cut level read as solid shapes again); their rooms will have their own de-spun view (PLAYABLE.md step 4).
+    for (const h of C.drums.halves) (h.blocks.visible = false), (h.segs.visible = mode === 'walk' && !!drumNow), (h.outside.visible = out || mode === 'cutaway');
   }
   drumsFrame(C, dt);
+  C.fittings?.frame(dt); // a frigate's pods, collar and booms (fittings.mjs)
+  G.pods?.frame(mode === 'walk'); // the pods' rooms follow them; the one you are in is drawn (pods.mjs)
+  G.moorings?.frame(dt); // the frigates moored beside her, or flying (moorings.mjs)
   if (host) {
     // The cutaway's planes are on materials both ships share (util.mjs `mat`), and would cut her too: not drawn there.
     host.obj.visible = mode !== 'cutaway';
@@ -842,16 +860,16 @@ function tick(dt, draw = true, real = dt) {
   helmSight.frame(dt, fading ? null : mode, camera);
   // A little wider from the cockpit, so the panel's screens are in view.
   const fov = mode === 'gun' ? guns.fov() : mode === 'fighter' && fighter.view === 'cockpit' ? 76 : 70;
-  if (camera.fov !== fov) {
+  if (mode !== 'space' && camera.fov !== fov) {
     camera.fov = fov;
     camera.updateProjectionMatrix();
   }
 
   if (!draw) return; // a step of time compression: the frame's last step draws
-  if (mode === 'space') return; // the space map covers the view (space-map.mjs): nothing of the 3D view to draw
+  if (mode === 'space') return; // the space map draws the view itself, from its own camera, paused or not (`drawSpace`)
   // The lighting for where you are (render.mjs), the lamps round you, night in the passages, and the render.
   const inside = mode === 'walk' || mode === 'gun' || bridgeView;
-  view.light({ mode, dark: mode === 'walk' && !ship.power, inside, look: mode === 'walk' && roomNow ? lookOf(C.rooms.get(roomNow)) : null });
+  view.light({ mode, dark: mode === 'walk' && !ship.power, inside, look: mode === 'walk' && roomNow ? lookOf(C.rooms.get(roomNow) ?? walk.podNow?.c ?? { system: 'corridor' }) : null });
  // Out in it: the cutter off her cradle, or a fighter flying. Her lamps are lit off the cradle.
   const outNow = berth ? !['berthed', 'opening', 'launch', 'closing', 'capture'].includes(berth.phase) : mode === 'fighter' && !!fighter?.flying;
   deep.frame(dt, { camera, out: outNow, quiet: !ship.stations && !fading, mode });
@@ -874,6 +892,27 @@ function tick(dt, draw = true, real = dt) {
   arms.wear(possession.look() ?? { you, dept: tradeOf(you)?.dept ?? 'crew', outfit: ship.suit === false ? 'uniform' : 'duty', helmet: !!ship.helmet });
   arms.frame(dt, camera);
   view.draw({ mode, inside });
+}
+
+/** The space map's view (space-map.mjs, design/PLAYABLE.md step 3, Homeworld's one camera): the world as it is, the
+ *  carrier, her flights and cutters, the raid and the mission's things, from the map's camera, every animation frame
+ *  whether or not time runs (paused, `tick` does not run). The map's own overlay (icons, names, paths) is over it. */
+function drawSpace(dt) {
+  G.space.place(camera);
+  view.light({ mode: 'space', dark: false, inside: false, look: null });
+  deep.sky.position.copy(camera.position); // the deep's own far things ride with the camera (deep.mjs `frame`)
+  space.dustLevel = 0; // no motes streaking past a camera kilometres out (deep.mjs sets it again off the map)
+  if (beacons) beacons.frame(time, camera, renderer);
+  hostBeacons?.frame(time, camera, renderer);
+  space.frame(camera, dt);
+  lightPool.update(camera.position, []);
+  aboard.lamps();
+  gas.setView(camera, renderer.domElement.height);
+  carrierGas.setView(camera, renderer.domElement.height);
+  blazes.setView(camera, renderer.domElement.height);
+  puffs.flush();
+  arms.group.visible = false;
+  view.draw({ mode: 'space', inside: false });
 }
 
 hud.mode(mode);
@@ -963,7 +1002,9 @@ const whoCard = TRADES && TH ? new WhoYouAre({ T: TRADES, TH, roomName: (id) => 
 boardBtn.addEventListener('click', () => go('carry-on'));
 againBtn.addEventListener('click', () => go('fresh'));
 document.getElementById('c-free').addEventListener('click', () => go('free'));
-if (q.has('at') || q.has('view') || q.has('berth')) startEl.hidden = true; // `berth`: you came through her docking port
+// `berth`: you came through her docking port. Back from a frigate at her mooring (`at=mooring:<id>`), the start
+// screen stays: Take command opens the ship view.
+if ((q.has('at') && !q.get('at').startsWith('mooring:')) || q.has('view') || q.has('berth')) startEl.hidden = true;
 // Started without the start screen (?at=, ?view=): sound starts with the first click or key.
 const wake = () => {
   sfx.start();
@@ -1018,6 +1059,9 @@ window.__carrier = {
 
 // Her running lights (beacons.mjs), on her hull: made before the outside is gathered, so they are part of it.
 beacons = window.__carrier.beacons = new Beacons(C, { sun: view.sun });
+// A frigate's fighter in her bay under the belly (rider.mjs): after the lights (placed by rays on her hull), before the
+// outside is gathered, so she is part of it. On this page she stays clamped: the carrier's space map flies her.
+G.rider = window.__carrier.rider = L.rider ? await buildRider(C) : null;
 
 // The ship's outside: everything on her frame but the decks, the drums, the machinery (seen through windows) and the
 // cutaway's overlay. Gathered once all of it is built; things added to the frame later (a ladder's trunk) stay out.
@@ -1029,6 +1073,9 @@ C.frame.add(C.exterior);
 if (fighter) collide = new Collisions(C, { fighter, guns, ship, doors, spec: L.fighter.collide });
 window.__carrier.collide = collide;
 window.__carrier.guide = guide;
+// Inside a frigate's crew pods (pods.mjs, the Heron's): a room in each, turning with it, reached by the lifts where
+// her collars meet the spine passage. Built after the outside is gathered: the rooms are drawn while the hull is not.
+const pods = (G.pods = window.__carrier.pods = L.pods && C.fittings?.collars.length ? new Pods(G) : null);
 
 // The ships she carries, on their cradles in her hangar (berths.mjs): E at one's docking port takes you aboard her.
 // `?at=berth:<id>` is how you arrive from one: by her port, on the platform at the end of her spur, suited.
@@ -1036,6 +1083,14 @@ const berths = (G.berths = L.berths?.length ? await new Berths(G, SHIP_ID, { cod
 window.__carrier.berths = berths;
 // A berthed ship is solid to the fighter you fly, as her cradle is.
 if (collide) for (const s of berths?.ships ?? []) collide.shape.addShip(s.P, s.P.L.name?.toLowerCase() ?? 'berthed ship');
+// The frigates at her moorings (moorings.mjs): the Heron to starboard and the Shrike to port, flown by the space
+// map's fleet (fleet.mjs, `kind: 'frigate'`). Solid to the fighter you fly, as the berthed ships are.
+const moorings = (G.moorings = L.moorings?.some((m) => m.ship) ? await new Moorings(G).build() : null);
+window.__carrier.moorings = moorings;
+if (collide) for (const s of moorings?.ships ?? []) collide.shape.addShip(s.P, s.P.L.name ?? 'frigate');
+// Their fighters under their bellies (rider.mjs), hung after they were made solid: she flies off, and the space map's
+// fleet flies her (fleet.mjs, a frigate's `rider`).
+for (const s of moorings?.ships ?? []) s.rider = await buildRider(s.P);
 if (q.get('at')?.startsWith('berth:')) {
   const a = berths?.arrival(q.get('at').slice(6));
   if (a) {
@@ -1059,6 +1114,7 @@ function carriedRads(phase, now = false) {
 // outside only: her hull and outside fittings, her drums as seen through the sleeve's ends (turning), her decks,
 // machinery and cutaway overlay hidden. Her point defence guns are not there: those are made by `Weapons`, not the build.
 const HOST_ID = idOf(q.get('host'));
+let moorSpec = null, moorOut = false; // a frigate's page at her host's mooring (below)
 const DOCKED = !!HOST_ID && q.get('docked') === '1' && !q.has('berth'); // a prize's page: the cutter docked to her
 if (HOST_ID) {
   const HL = await loadLayout(`ships/${HOST_ID}`, fetchJson);
@@ -1076,6 +1132,28 @@ if (HOST_ID) {
     const pose = dockPose(HL, L), qy = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), pose.yaw);
     H.obj.position.copy(C.frame.localToWorld(new THREE.Vector3(...HL.com).applyQuaternion(qy).add(new THREE.Vector3(...pose.p))));
     H.obj.quaternion.copy(C.obj.quaternion).multiply(qy);
+  }
+  // `?mooring=<id>` on a frigate's page (design/COMMAND.md, the frigates): she lies at that mooring of the host's
+  // (moorings.mjs), or, with `&out=` (fleet.mjs `crossToFrigate`: her centre of mass, velocity and attitude in the
+  // host's frame), out where the space map had her. The host stands still; she moves.
+  moorSpec = !DOCKED && !q.has('berth') && q.get('mooring') ? HL.moorings?.find((m) => m.id === q.get('mooring')) ?? null : null;
+  if (moorSpec) {
+    const out = (q.get('out') ?? '').split(',').map(Number);
+    moorOut = out.length === 10 && out.every(Number.isFinite);
+    C.obj.updateMatrixWorld(true);
+    const Hcom = new THREE.Vector3(...HL.com);
+    if (moorOut) {
+      const qh = new THREE.Quaternion(...out.slice(6, 10)).normalize().invert();
+      H.obj.quaternion.copy(C.obj.quaternion).multiply(qh);
+      H.obj.position.copy(C.obj.position).sub(new THREE.Vector3(...out.slice(0, 3)).sub(Hcom).applyQuaternion(H.obj.quaternion));
+      body.vel.copy(new THREE.Vector3(...out.slice(3, 6)).applyQuaternion(H.obj.quaternion));
+    } else {
+      const qy = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -(moorSpec.yaw ?? 0));
+      H.obj.quaternion.copy(C.obj.quaternion).multiply(qy);
+      const origin = C.frame.localToWorld(new THREE.Vector3());
+      H.obj.position.copy(origin).sub(new THREE.Vector3(...moorSpec.at).sub(Hcom).applyQuaternion(H.obj.quaternion));
+    }
+    C.fittings?.snap(!moorOut); // moored: pods stowed, collar and booms in; out: the pods out and turning
   }
   world.add(H.obj);
   window.__carrier.host = H;
@@ -1155,6 +1233,48 @@ if (HOST_ID) {
       setTimeout(() => goAboard(HOST_ID, { at: 'sickbay', wreck: spec?.id ?? '1', speed: Math.round(hit.speed) }, { line: 'The crash and rescue team has you. Stand by.', secs: 1.2, title: 'CRASH AND RESCUE' }), 900);
     }
   });
+  // At her mooring: E at her boarding port crosses to the host while she lies there (within 150 m of it, under 2 m/s).
+  const dk = L.dock, lock = moorSpec && dk && C.rooms.get(dk.room);
+  if (lock) {
+    const near = () => {
+      H.obj.updateMatrixWorld(true);
+      const d = H.frame.worldToLocal(C.frame.localToWorld(new THREE.Vector3())).distanceTo(new THREE.Vector3(...moorSpec.at));
+      return d < 150 && body.vel.length() < 2 ? null : `${Math.round(d)} m off her mooring${body.vel.length() >= 2 ? `, ${body.vel.length().toFixed(1)} m/s` : ''}`;
+    };
+    const u = C.decks.get(lock.deck).use('mooring', '', dk.at[0] - (dk.out?.[0] ?? 0) * 0.6, dk.at[2], () => {
+      const why = near();
+      if (why) return dc.say(null, `The boarding port stays shut: she is ${why}. Bring her alongside first.`, 0, 4);
+      sfx.cue('hiss', { vol: 0.4 });
+      goAboard(HOST_ID, { at: `mooring:${moorSpec.id}` }, { line: `Across the boarding tube to ${hostName}.` });
+    }, { r: 1.8 });
+    Object.defineProperty(u, 'label', { get: () => (near() ? 'Boarding port: shut (she is off her mooring)' : `Cross to ${hostName}`) });
+    // The hatch over her fighter's canopy (the layout's `rider.hatch`, rider.mjs): down into her cockpit in the bay,
+    // across to the host's page (`?at=rider:<mooring>`, where the space map's fleet has her). Off her mooring the hatch
+    // stays shut, as the boarding port does: her fighter is the host's map's to fly, from her pilot there.
+    const RH = L.rider?.hatch, hd = RH && C.decks.get(RH.deck);
+    if (hd) {
+      const at3 = (m, x, y, z) => (m.position.set(x, y, z), m);
+      const hatch = new THREE.Group();
+      hatch.add(at3(new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.03, 1.0), new THREE.MeshStandardMaterial({ color: '#2a2f36', roughness: 0.8, metalness: 0.4 })), 0, 0.015, 0));
+      const rim = new THREE.MeshStandardMaterial({ color: '#c9a43a', roughness: 0.7 });
+      for (const [w, d, x, z] of [[1.16, 0.08, 0, 0.54], [1.16, 0.08, 0, -0.54], [0.08, 1.0, 0.54, 0], [0.08, 1.0, -0.54, 0]]) hatch.add(at3(new THREE.Mesh(new THREE.BoxGeometry(w, 0.035, d), rim), x, 0.018, z));
+      hatch.add(at3(new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.06, 0.06), rim), 0, 0.05, 0.3)); // the handle
+      hatch.position.set(RH.at[0], hd.floorY, RH.at[1]);
+      hd.group.add(hatch);
+      const hu = hd.use('rider-hatch', '', RH.at[0], RH.at[1], () => {
+        // As her boarding port: only while she lies at her mooring. Under way, the host's space map flies her fighter.
+        const why = near();
+        if (why) return dc.say(null, `The hatch stays shut: she is ${why}. Under way, her fighter is flown from ${hostName}'s space map.`, 0, 5);
+        sfx.cue('hiss', { vol: 0.3 });
+        goAboard(HOST_ID, { at: `rider:${moorSpec.id}` }, { line: 'Down through the hatch. Canopy shut over you.', secs: 1.2, title: 'INTO HER FIGHTER' });
+      }, { r: 1.2 });
+      Object.defineProperty(hu, 'label', { get: () => (near() ? 'Hatch to her fighter: shut (she is off her mooring)' : 'Down into her fighter') });
+    }
+    if (!q.has('at')) {
+      walk.goDeck(lock.deck, (lock.x[0] + lock.x[1]) / 2, (lock.z[0] + lock.z[1]) / 2, Math.PI / 2);
+      walker.floater?.reset?.();
+    }
+  }
   if (hostHangar) for (const s of await berthedOthers(H, HOST_ID, spec?.id, { code: q.get('hull') === 'code', known: { [SHIP_ID]: L } })) bump.shape.addShip(s.P, s.P.L.name?.toLowerCase() ?? 'berthed ship');
   window.__carrier.bump = bump;
 }
@@ -1165,6 +1285,18 @@ if (!HAS.fighters) {
   pilot ??= G.pilot = window.__carrier.pilot = new Pilot(G, { skill: q.get('skill') ?? undefined, seed: seed ?? 1 });
   if (L.integrity.mend) mend = G.mend = window.__carrier.mend = new Mend(G);
   orders = G.orders = window.__carrier.orders = new CrewOrders(G);
+  // Across from the space map with her orders (fleet.mjs `crossTo`): her helm flies them, whoever you went into.
+  if (q.has('order') && berth?.phase === 'out') orders.fromMap(q.get('order'), q.get('at')?.split(',').map(Number), q.get('what') ?? '');
+  // A frigate at her host's mooring flies in the host's frame, round the host's hull. The map's "home" is the point
+  // off her mooring (coming alongside is the map's, for now).
+  if (moorSpec && host) {
+    pilot.frame0 = hostFrame({ H: host, hostVel: new THREE.Vector3() });
+    pilot.keep = keepOut(host.L);
+    if (moorOut && q.has('order')) {
+      const o = q.get('order'), m = moorSpec, off = [m.at[0] + (m.out ?? 1) * 80, m.at[1], m.at[2]];
+      orders.fromMap(o === 'home' ? 'goto' : o, o === 'home' ? off : q.get('at')?.split(',').map(Number), o === 'home' ? 'back to her mooring' : q.get('what') ?? '');
+    }
+  }
   for (const k of Object.keys(KEYS)) if (k !== 'cutaway') KEYS[k] += ' · <b>crew orders</b> O';
   hud.keysEl.innerHTML = KEYS[mode] ?? hud.keysEl.innerHTML;
 }
@@ -1251,6 +1383,14 @@ window.__carrier.roster = roster;
 // (space-map.mjs), the third view in the Tab cycle. Nothing in either runs until an order is given.
 const fleet = (G.fleet = window.__carrier.fleet = new Fleet(G, { people: PEOPLE }));
 G.space = window.__carrier.space = new SpaceMap(G, { fleet, contacts, possession, roster, input });
+// ?at=rider:<mooring id>: down through the hatch over her canopy from a frigate at her mooring (main.mjs, the frigate's
+// page), into the cockpit of her fighter in her bay (fleet.mjs, the rider; possess.mjs, her pilot).
+if (q.get('at')?.startsWith('rider:')) {
+  const ship = L.moorings?.find((m) => m.id === q.get('at').slice(6))?.ship;
+  const e = ship && roster.find(`pilot:rider-${ship}`);
+  if (e) possession.into(e, { now: true });
+  else routine.note('Her fighter is not in her bay.', 5);
+}
 
 // Missions in patches of space (design/COMMAND.md phase 7, missions.mjs): what is out here, what is to be done, the
 // resources, and the long burn to the next. Off on a scripted check's page (`hold=1`), with `?mission=0`, with
@@ -1266,6 +1406,8 @@ if (MDATA) {
   await Promise.all([...ids].map(async (id) => (PRIZE_SHIPS[id] = await loadLayout(`ships/${id}`, fetchJson).catch(() => null))));
 }
 G.missions = window.__carrier.missions = new Missions(G, { data: MDATA, world, dock, mode: () => mode, start: MISSION_Q, campaign: !!MDATA, raids: autoRaids, ships: PRIZE_SHIPS });
+// The screen: what each view shows, and the drawers the rest lives in (design/PLAYABLE.md step 1).
+G.screen = window.__carrier.screen = new Screen(G);
 if (startEl.hidden) G.missions.begin(); // a page opened at a place (?at=, the crossing back from a cutter): no start screen
 
 // ?hold=1: no frames until a script steps them with `__carrier.tick()` (tools/carrier-check.mjs).

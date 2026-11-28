@@ -1485,10 +1485,11 @@ export class Integrity {
     }
   }
 
-  /** The cutaway's ship status board: the systems, the drones, the breaches, the rooms without air. */
+  /** The ship status board, in the ship view and on the map (a drawer there: screen.mjs, I): the systems, the drones,
+   *  the breaches, the rooms without air. */
   boardFrame(mode) {
     if (!this.board) return;
-    this.board.hidden = mode !== 'cutaway';
+    this.board.hidden = (mode !== 'cutaway' && mode !== 'space') || !document.body.classList.contains('d-status');
     if (this.board.hidden) return;
     const pc = (v) => `${Math.round(v * 100)}%`;
     const cls = (v) => (v >= 0.75 ? 'ok' : v >= 0.4 ? 'warn' : 'bad');

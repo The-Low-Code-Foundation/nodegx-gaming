@@ -18,11 +18,14 @@ export function engControl(C, I, c, open = { n: [], s: [], w: [], e: [] }) {
   place(I, desk(3.0, '#ffb347', ['status', 'reactor', 'status']), X(-4), Z(143.85), Math.PI);
   place(I, desk(3.0, '#ff6a2a', ['reactor', 'target', 'reactor']), X(4), Z(143.85), Math.PI);
   place(I, desk(2.2, '#ffd040', ['status', 'nav']), cx, Z(144.0), Math.PI);
-  // The engineer's dais behind, its couch facing the window, repeaters on arms.
-  place(I, box(3.2, 0.2, 2.4, P.dark), cx, Z(139.3), 0, { y: 0.1 });
-  I.group.add(at(box(3.2, 0.02, 0.05, glow('#ffb347', 0.7)), cx, y + 0.2, Z(140.5)));
-  place(I, desk(2.4, '#ffb347', ['status', 'reactor']), cx, Z(140.0), Math.PI, { y: 0.2 });
-  gimbal(C, place(I, couch(mat('#5a4a30')), cx, Z(139.0), Math.PI, { y: 0.2 }), bake); // swings to face the bow for a burn
+  // The engineer's dais behind, its couch facing the window, repeaters on arms: it needs 8 m of room from the window,
+  // so a frigate's shallow engineering control (4 m) has only the bank, and the engineer stands at it.
+  if (z2 - z1 >= 8) {
+    place(I, box(3.2, 0.2, 2.4, P.dark), cx, Z(139.3), 0, { y: 0.1 });
+    I.group.add(at(box(3.2, 0.02, 0.05, glow('#ffb347', 0.7)), cx, y + 0.2, Z(140.5)));
+    place(I, desk(2.4, '#ffb347', ['status', 'reactor']), cx, Z(140.0), Math.PI, { y: 0.2 });
+    gimbal(C, place(I, couch(mat('#5a4a30')), cx, Z(139.0), Math.PI, { y: 0.2 }), bake); // swings to face the bow for a burn
+  }
   // The mimic board down the port bulkhead: the plant as a diagram, lit.
   const mimic = C.atlas.plane(9, 1.7, (g, pw, ph) => {
     g.fillStyle = '#0c1014';

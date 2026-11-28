@@ -87,7 +87,10 @@ export class ShipView {
   follow(key) {
     this.followKey = key;
     const e = this.entry(key);
+    if (!e && this.cut.followBy !== 'ship') return this.drawCard(); // the camera is following something else: leave it
     this.cut.follow = e ? () => this.possession.worldOf(this.entry(this.followKey) ?? e, new THREE.Vector3()) : null;
+    this.cut.followBy = e ? 'ship' : null;
+    this.cut.glide = null;
     if (e) {
       this.cut.closeIn?.();
       // Their deck's level, so the deck above is cut away and you see them (a drum's people: the level as it is).
@@ -145,7 +148,7 @@ export class ShipView {
     if (!e || !this.on) return;
     const R = this.roster, you = this.possession.cur?.key === e.key;
     const mode = you ? this.possession.cur.mode : null;
-    const doing = you ? `You are in them: ${{ helm: 'at the helm', gun: 'in the turret', fighter: this.G.fighter?.flying ? 'flying her fighter' : 'in her fighter, on the pad', walk: this.G.walker.float ? 'floating, holding on' : 'on their feet' }[mode] ?? mode}` : R.doingOf(e, this.G.mode());
+    const doing = you ? `You have control: ${{ helm: 'at the helm', gun: 'in the turret', fighter: this.G.fighter?.flying ? 'flying her fighter' : 'in her fighter, on the pad', walk: this.G.walker.float ? 'floating, holding on' : 'on their feet' }[mode] ?? mode}` : R.doingOf(e, this.G.mode());
     const rows = [
       ['Department', DEPT_NAME[e.dept] ?? e.dept],
       ['Job', e.job],
@@ -156,7 +159,7 @@ export class ShipView {
     const html = `<div class="p-head" style="--c:${DEPTS[e.dept] ?? DEPTS.crew}"><b>${esc(e.name ?? e.job)}</b><button data-do="close" title="Close">×</button></div>
       <div class="p-grid">${rows.map(([k, v]) => `<span>${k}</span><i>${esc(v)}</i>`).join('')}</div>
       ${this.extra?.(e) ?? ''}
-      <div class="p-do">${you ? '<button data-do="letgo">Let go <kbd>L</kbd></button>' : e.bodiless ? '' : `<button class="primary" data-do="into">${e.ship ? `Go across to the ${esc(e.ship)}` : 'Go into them'}</button>`}${e.ship || e.bodiless ? '' : `<button data-do="follow">${this.followKey === e.key ? 'Stop following' : 'Follow'} <kbd>F</kbd></button>`}</div>`;
+      <div class="p-do">${you ? '<button data-do="letgo">Hand back <kbd>L</kbd></button>' : e.bodiless ? '' : `<button class="primary" data-do="into">${e.ship ? `Go across to the ${esc(e.ship)}` : 'Take control'}</button>`}${e.ship || e.bodiless ? '' : `<button data-do="follow">${this.followKey === e.key ? 'Stop following' : 'Follow'} <kbd>F</kbd></button>`}</div>`;
     if (this.cardEl.innerHTML !== html) this.cardEl.innerHTML = html;
   }
 
@@ -164,6 +167,8 @@ export class ShipView {
   frame(dt) {
     if (!this.on) return;
     if ((this.t -= dt) <= 0) (this.t = 0.5), this.refresh();
+    // The camera taken elsewhere (panned, or something double-clicked: cutaway.mjs): no longer following them.
+    if (this.followKey && this.cut.followBy !== 'ship') (this.followKey = null), this.drawCard();
     const { C } = this.G, cut = this.cut, lv = cut.levels[cut.level];
     const w = this.dotsEl.clientWidth, h = this.dotsEl.clientHeight;
     const you = this.possession.cur?.key;

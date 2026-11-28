@@ -125,19 +125,21 @@ print(f'bays: removed {len(back)} faces across the backs of the openings')
 
 ST = L['drum']['structure']
 hull_parts = [hull, K.loft('hull-bow', fore_secs, [M['hull'], M['hullB'], M['hullC']], panel=8, relief=0.5, seed=5, keep=keep_main)]
-# The sleeve: its plated outside, and its inside (the same loft `t` in, faces turned inward), open at both ends.
-hull_parts.append(K.loft('sleeve-out', sleeve_secs, [M['sleeve'], M['hullB'], M['hull']], panel=8, relief=0.5, seed=11, caps=False))
+# The sleeve: an open frame, not a plated tube (design/PLAYABLE.md step 5), so the two wheels show turning inside it,
+# their rims and, through their open ends, the spokes and lift cars. Heavy longerons along the octagon's eight corners
+# between the end rings, lighter ones along the middle of each flat, and a hoop round the middle of each wheel (the
+# end rings and the ring between the halves are below). Nothing plated: the drums' own belt is their armour now.
 t = ST['sleeve']['t']
-inner_secs = [dict(s, w=s['w'] - 2 * t, h=s['h'] - 2 * t) for s in sleeve_secs]
-sl_in = K.loft('sleeve-in', inner_secs, [M['trim']], panel=8, relief=0, caps=False)
-bm = bmesh.new()
-bm.from_mesh(sl_in.data)
-bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
-if sum(f.normal.dot(f.calc_center_median().normalized()) for f in bm.faces) > 0:  # outward: turn them in
-    bmesh.ops.reverse_faces(bm, faces=bm.faces[:])
-bm.to_mesh(sl_in.data)
-bm.free()
-hull_parts.append(sl_in)
+s0, s1 = sleeve_secs
+a_, b_ = s0['w'] / 2, s0['h'] / 2
+c_ = min(a_, b_) * s0.get('c', 0.32)
+y_ = s0.get('y', 0)
+corners = [(a_, b_ - c_), (a_ - c_, b_), (-(a_ - c_), b_), (-a_, b_ - c_), (-a_, -(b_ - c_)), (-(a_ - c_), -b_), (a_ - c_, -b_), (a_, -(b_ - c_))]
+for i, (x, y) in enumerate(corners):
+    hull_parts.append(K.cyl('sleeve-longeron', (x, y + y_, s0['z']), (x, y + y_, s1['z']), 1.3, 1.3, M['armour'], 8))
+    nx, ny = corners[(i + 1) % 8]
+    mx, my = (x + nx) / 2, (y + ny) / 2
+    hull_parts.append(K.cyl('sleeve-rib', (mx, my + y_, s0['z']), (mx, my + y_, s1['z']), 0.7, 0.7, M['belt'], 8))
 
 
 def oct_band(name, z0, z1, w_out, w_in, mat, c=0.586):
@@ -160,11 +162,9 @@ R0 = sleeve_secs[0]['w'] / 2
 rg = ST['sleeve']['ring']
 for z0, z1 in ((sleeve_secs[0]['z'] - rg['len'], sleeve_secs[0]['z']), (sleeve_secs[1]['z'], sleeve_secs[1]['z'] + rg['len'])):
     hull_parts.append(oct_band('sleeve-end', z0, z1, 2 * (R0 + 0.8), 2 * (R0 - rg['depth'] + 0.8), M['armour']))
-belt_r = L['drum']['belt']['to']
-for i in range(1, 8):
-    for h in L['drum']['halves']:
-        z = h['z'][0] + (h['z'][1] - h['z'][0]) * i / 8
-        hull_parts.append(oct_band('sleeve-frame', z - 0.3, z + 0.3, 2 * (R0 - t + 0.05), 2 * (belt_r + 0.9), M['belt']))
+for h in L['drum']['halves']:
+    z = (h['z'][0] + h['z'][1]) / 2
+    hull_parts.append(oct_band('sleeve-hoop', z - 0.6, z + 0.6, 2 * (R0 + 0.5), 2 * (R0 - 1.4), M['armour']))
 __import__('bpy').context.view_layer.update()  # the bay cutters were deleted: refresh the view layer's list first
 hull = K.join(hull_parts, 'hull')
 
@@ -300,15 +300,7 @@ for i in range(50):
     if not s or s['w'] > 100 or near_bay(side * s['w'] / 2, y, z, 8):
         continue
     parts.append(K.box('vent', (side * (s['w'] / 2 + 0.3), y, z), (0.8, rnd.uniform(1, 3), rnd.uniform(3, 8)), M['dark'], bevel=0.1))
-# The sleeve: access hatches and handrails round it, so its size reads.
-R = da['w'] / 2
-for i in range(16):
-    a = i / 16 * 2 * math.pi + math.pi / 16
-    for z in (da['z'][0] + 11, db['z'][0] + 11):
-        x, y = math.sin(a) * (R + 0.2), math.cos(a) * (R + 0.2)
-        if abs(y) > R * 0.9 and any(abs(z - t['at'][2]) < 9 for t in turrets):
-            continue
-        parts.append(K.box('sleeve-hatch', (x, y, z), (3.2 if abs(y) > abs(x) else 0.6, 0.6 if abs(y) > abs(x) else 3.2, 4), M['dark'], bevel=0.1))
+# (The plated sleeve's access hatches went with its plating: it is an open frame now.)
 
 # --- turrets: a gunhouse on a barbette, like a battleship's (as carrier_build.py) ------------------------------------
 turret_parts = []

@@ -66,6 +66,9 @@ export async function loadFighterModel(url = 'assets/carrier/fighter.glb') {
   return true;
 }
 
+/** Whether the model is loaded (a frigate's fighter, rider.mjs, loads it on a page with no hangar). */
+export const hasFighterModel = () => !!proto;
+
 /** A copy of the model, `n` its side number. */
 export function makeFighter(n) {
   const g = proto.clone(true);

@@ -1,0 +1,285 @@
+{
+ "about": "The Shrike as data, built by tools/shrike.mjs: a boarding frigate that lies at a carrier's frigate mooring. Metres, the ship's frame (x starboard, y up, -z the bow). Two weightless decks, no drums, hangar or fighters. `envelope` is her outside with the radiators folded and the collar run in (what has to fit the mooring), `dock` her boarding port, `collar` the breaching collar on her bow, `tow` her tow winches. The entries the carrier's layout also has mean what they mean there (CLAUDE.md, \"What the layout holds\").",
+ "name": "Shrike",
+ "class": "frigate",
+ "version": 1,
+ "length": 70.5,
+ "mass": 3400000,
+ "com": [
+  0,
+  0,
+  4
+ ],
+ "envelope": {
+  "about": "Her outside with the radiators folded, the guns trained fore and aft and anything that runs in run in (a frigate's spin pods, her collar), in the ship's frame: `min` and `max` corners, and `size` [beam, height, length]. It has to fit a frigate mooring (ships/carrier/mounts.json `moorings`).",
+  "min": [
+   -7.3,
+   -6.6,
+   -36
+  ],
+  "max": [
+   7.4,
+   7.2,
+   40.1
+  ],
+  "size": [
+   14.7,
+   13.8,
+   76.1
+  ]
+ },
+ "sections": [
+  {
+   "id": "bow",
+   "type": "bow",
+   "z": [
+    -36,
+    -15
+   ],
+   "w": 13,
+   "h": 11,
+   "mass": 900000
+  },
+  {
+   "id": "midships",
+   "type": "midships",
+   "z": [
+    -15,
+    22.4
+   ],
+   "w": 14,
+   "h": 11.5,
+   "mass": 1500000
+  },
+  {
+   "id": "stern",
+   "type": "stern",
+   "z": [
+    22.4,
+    34.5
+   ],
+   "w": 14,
+   "h": 11.5,
+   "mass": 1000000
+  }
+ ],
+ "hull": {
+  "main": [
+   {
+    "z": -36,
+    "w": 5,
+    "h": 5,
+    "y": 0
+   },
+   {
+    "z": -33,
+    "w": 11,
+    "h": 10,
+    "y": 0
+   },
+   {
+    "z": -24,
+    "w": 13,
+    "h": 11,
+    "y": 0
+   },
+   {
+    "z": 24,
+    "w": 14,
+    "h": 11.5,
+    "y": 0
+   },
+   {
+    "z": 32,
+    "w": 12,
+    "h": 10,
+    "y": 0
+   },
+   {
+    "z": 34.5,
+    "w": 9,
+    "h": 7.5,
+    "y": 0
+   }
+  ]
+ },
+ "helm": {
+  "room": "bridge",
+  "at": [
+   0,
+   -23.5
+  ],
+  "eye": [
+   0,
+   2.6,
+   -23.65
+  ]
+ },
+ "couches": {
+  "pilot": [
+   0,
+   -23.5
+  ],
+  "gunner": [
+   4,
+   -21.5
+  ],
+  "commander": [
+   -4,
+   -21.5
+  ]
+ },
+ "dock": {
+  "about": "Her docking and boarding port: the outer door of `room` (the airlock), in its `side` wall (e: starboard), centred at `at` [x, y, z] in the ship's frame (y is the middle of the door), `w` wide and `h` high, facing `out`. The skin there is at x = `skin`.",
+  "room": "airlock",
+  "side": "e",
+  "at": [
+   5.4,
+   -3.25,
+   -7
+  ],
+  "w": 1.2,
+  "h": 2.1,
+  "out": [
+   1,
+   0,
+   0
+  ],
+  "skin": 6.8
+ },
+ "spawn": {
+  "deck": 2,
+  "at": [
+   0,
+   -6
+  ],
+  "yaw": 0
+ },
+ "thrusters": {
+  "main": [
+   {
+    "at": [
+     0,
+     0,
+     34.5
+    ],
+    "r": 3.1,
+    "force": 17000000
+   }
+  ],
+  "rcsForce": 600000,
+  "rcsScale": 0.8,
+  "rcs": [
+   {
+    "at": [
+     -5.6,
+     4.3,
+     -22
+    ]
+   },
+   {
+    "at": [
+     -5.8,
+     4.3,
+     26
+    ]
+   },
+   {
+    "at": [
+     5.6,
+     4.3,
+     -22
+    ]
+   },
+   {
+    "at": [
+     5.8,
+     4.3,
+     26
+    ]
+   },
+   {
+    "at": [
+     -5.6,
+     -4.3,
+     -22
+    ]
+   },
+   {
+    "at": [
+     -5.8,
+     -4.3,
+     26
+    ]
+   },
+   {
+    "at": [
+     5.6,
+     -4.3,
+     -22
+    ]
+   },
+   {
+    "at": [
+     5.8,
+     -4.3,
+     26
+    ]
+   }
+  ]
+ },
+ "blurb": "A prototype: the Shrike, a boarding frigate of 70 m that lies at the carrier's port mooring. Two weightless decks: the bridge, quarters and workshops above, the marines' assault lock, armoury, brig and sick bay below, and a breaching collar in her bow to cut into a prize. Tow booms aft to bring one home. Take her helm, man her turret, and open the cutaway to see behind every wall.",
+ "collar": {
+  "about": "The breaching collar: a tube `r` in radius on her bow at `at` (its root, the ship's frame), pointing `dir`, `len` long run in and `ext` further run out; it opens into `room`.",
+  "room": "collar",
+  "at": [
+   0,
+   -3,
+   -33
+  ],
+  "dir": [
+   0,
+   0,
+   -1
+  ],
+  "r": 2.2,
+  "len": 3,
+  "ext": 6
+ },
+ "tow": {
+  "about": "The tow winches (`room`): two booms on her back, hinged at `at` (port one mirrored), `len` long, lying aft when stowed and raised `lift` radians to tow. She tows a prize of up to `mass` kg at up to `accel` m/s².",
+  "room": "winch-room",
+  "at": [
+   3.6,
+   5.75,
+   17
+  ],
+  "len": 12,
+  "lift": 0.55,
+  "mass": 600000,
+  "accel": 3
+ },
+ "rider": {
+  "kind": "fighter",
+  "number": 14,
+  "at": [
+   0,
+   -6,
+   8
+  ],
+  "yaw": 0,
+  "roof": -4.4,
+  "clamps": [
+   4.8,
+   10.6
+  ],
+  "drop": 16,
+  "hatch": {
+   "deck": 2,
+   "at": [
+    0,
+    6.6
+   ]
+  }
+ }
+}

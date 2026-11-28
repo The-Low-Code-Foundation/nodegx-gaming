@@ -11,7 +11,9 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { SYSTEMS } from './layout.mjs';
 
 const FAR = 1e6;
-const _p = new THREE.Vector3();
+const _p = new THREE.Vector3(), _f = new THREE.Vector3(), _r = new THREE.Vector3(), _ndc = new THREE.Vector2();
+/** The free camera (design/PLAYABLE.md: Homeworld's camera, not a turntable round her middle). */
+const CAM = { pan: 0.9, glide: 0.6, maxFar: 6000 };
 
 export class Cutaway {
   constructor(C, camera, canvas, labelsEl) {
@@ -22,14 +24,21 @@ export class Cutaway {
     this.controls.enableDamping = true;
     // The camera's distances are the carrier's (288 m long), scaled to the ship's length.
     this.k = C.L.length / 288;
-    this.controls.maxDistance = 1600 * this.k;
-    this.controls.minDistance = 20 * this.k;
+    this.controls.maxDistance = CAM.maxFar * this.k;
+    this.controls.minDistance = 8 * this.k;
+    this.controls.zoomToCursor = true; // the wheel goes in toward what is under the mouse
+    this.ray = new THREE.Raycaster();
+    this.glide = null; // { from, fromCam, dist, t }: easing onto something double-clicked
+    // Double-click anything (her hull, a station, a ship, a rock): the camera glides to it and keeps it in the middle.
+    canvas.addEventListener('dblclick', (e) => this.on && this.focusAt(e.clientX, e.clientY, canvas));
+    // Panning (right-drag, or Shift-drag) lets go of whatever it was keeping in the middle, so the camera is yours.
+    canvas.addEventListener('pointerdown', (e) => this.on && (e.button === 2 || e.shiftKey) && this.unfollow());
     this.levels = [
       { id: 'full', name: 'Whole ship' },
       ...C.L.decks.map((d) => ({ id: `deck-${d.id}`, name: d.name, cut: d.floor + 2.6, deck: d.id })),
       { id: 'section', name: 'Lengthwise section', section: true }
     ];
-    this.level = 1;
+    this.level = 0; // the whole ship, uncut: a deck is cut only when you pick it
     this.localH = new THREE.Plane(new THREE.Vector3(0, -1, 0), FAR);
     this.localS = new THREE.Plane(new THREE.Vector3(-1, 0, 0), FAR);
     this.planes = [new THREE.Plane(), new THREE.Plane()];
@@ -59,6 +68,7 @@ export class Cutaway {
     this.pin.visible = false;
     this.on = false;
     this.follow = null; // a function giving the world point the camera follows (ship-view.mjs), or null
+    this.followBy = null; // who set it: 'ship' (ship-view.mjs, a person) or 'cam' (a double-click here)
     this.closing = false;
   }
 
@@ -116,9 +126,69 @@ export class Cutaway {
     this.planes[1].copy(this.localS).applyMatrix4(f.matrixWorld);
   }
 
+  /** Stops keeping anything in the middle: the camera stays where it is, and is yours to move. */
+  unfollow() {
+    this.follow = null;
+    this.followBy = null;
+    this.glide = null;
+  }
+
+  /** Double-click at screen point (x, y): what is under it becomes the middle of the view, followed as it moves. On her,
+   *  the point clicked (it moves with her); on anything else, that thing. The camera glides there over `CAM.glide` s,
+   *  closing to a distance that suits its size. */
+  focusAt(x, y, canvas) {
+    const r = canvas.getBoundingClientRect();
+    _ndc.set(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1);
+    this.ray.setFromCamera(_ndc, this.camera);
+    let root = this.C.obj;
+    while (root.parent) root = root.parent;
+    const planes = this.planes.filter((pl) => Math.abs(pl.constant) < FAR / 2);
+    const hit = this.ray.intersectObject(root, true).find((h) => h.object.visible && !h.object.userData.noFocus && h.object.type !== 'Points' && h.object.type !== 'Sprite' && planes.every((pl) => pl.distanceToPoint(h.point) >= 0));
+    if (!hit) return false;
+    // Hers, or which thing of the world: the child of the scene (or of its world group) it belongs to.
+    let o = hit.object, mine = false;
+    for (let q = o; q; q = q.parent) if (q === this.C.obj) mine = true;
+    let size;
+    if (mine) {
+      const local = this.C.frame.worldToLocal(hit.point.clone());
+      this.follow = () => this.C.frame.localToWorld(_f.copy(local));
+      size = 40 * this.k;
+    } else {
+      while (o.parent && o.parent !== root && !o.parent.userData.world && o.parent.name !== 'world') o = o.parent;
+      const sphere = new THREE.Box3().setFromObject(o).getBoundingSphere(new THREE.Sphere());
+      const off = hit.point.clone().sub(o.getWorldPosition(_r));
+      const thing = o;
+      this.follow = () => thing.getWorldPosition(_f).add(off.length() < sphere.radius * 0.5 ? off : _r.set(0, 0, 0));
+      size = Math.max(15, Math.min(sphere.radius * 3, 2000));
+    }
+    this.followBy = 'cam';
+    this.glide = { from: this.controls.target.clone(), dist0: this.camera.position.distanceTo(this.controls.target), dist: Math.max(this.controls.minDistance * 1.5, size), t: 0 };
+    return true;
+  }
+
+  /** The keys held (`input.keys`): W A S D or the arrows move the middle of the view across the screen, faster the
+   *  further out you are; Q and E move it down and up. Moving it lets go of anything followed. */
+  move(dt, keys) {
+    if (!keys?.size) return;
+    const k = (a, b) => (keys.has(a) || keys.has(b) ? 1 : 0);
+    const fwd = k('KeyW', 'ArrowUp') - k('KeyS', 'ArrowDown'), side = k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft'), up = k('KeyE', 'PageUp') - k('KeyQ', 'PageDown');
+    if (!fwd && !side && !up) return;
+    this.unfollow();
+    const cam = this.camera, U = cam.up;
+    cam.getWorldDirection(_f);
+    _f.addScaledVector(U, -_f.dot(U));
+    if (_f.lengthSq() < 1e-6) _f.set(0, 0, -1).applyQuaternion(cam.quaternion).addScaledVector(U, -_f.dot(U));
+    _f.normalize();
+    _r.crossVectors(_f, U).normalize();
+    const v = cam.position.distanceTo(this.controls.target) * CAM.pan * Math.min(dt, 0.1);
+    _p.set(0, 0, 0).addScaledVector(_f, fwd * v).addScaledVector(_r, side * v).addScaledVector(U, up * v);
+    cam.position.add(_p);
+    this.controls.target.add(_p);
+  }
+
   /** Follows the ship (the camera and its target move with her, so she stays where you put her), re-cuts, re-labels.
-   *  `you` is where you stand, in the ship's frame. */
-  frame(dt, you) {
+   *  `you` is where you stand, in the ship's frame; `keys` the keys held (the free camera's W A S D). */
+  frame(dt, you, keys = null) {
     const C = this.C;
     C.obj.updateMatrixWorld(true);
     const at = C.obj.getWorldPosition(_p);
@@ -126,9 +196,19 @@ export class Cutaway {
     this.camera.position.add(d);
     this.controls.target.add(d);
     this.last.copy(at);
-    // Following someone (ship-view.mjs): the target on them, the camera kept where it was against them.
+    this.move(dt, keys);
+    // Following someone (ship-view.mjs) or something double-clicked: the target on them, the camera kept where it was
+    // against them; a double-click glides there first, closing to its distance.
     const f = this.follow?.();
-    if (f) {
+    if (f && this.glide) {
+      const g = this.glide;
+      g.t = Math.min(1, g.t + dt / CAM.glide);
+      const e = g.t * g.t * (3 - 2 * g.t);
+      const dir = _r.copy(this.camera.position).sub(this.controls.target).normalize();
+      this.controls.target.lerpVectors(g.from, f, e);
+      this.camera.position.copy(this.controls.target).addScaledVector(dir, g.dist0 + (g.dist - g.dist0) * e);
+      if (g.t >= 1) this.glide = null;
+    } else if (f) {
       if (this.closing) {
         // Coming in close the first time: the same bearing, 28 m off (scaled to the ship).
         const dir = this.camera.position.clone().sub(this.controls.target).normalize();

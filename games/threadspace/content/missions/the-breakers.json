@@ -17,7 +17,7 @@
   "objectives": [
     { "id": "survey", "kind": "scan", "thing": "meridian", "reach": 1500, "secs": 25, "reward": 250, "text": "Survey the Meridian: what broke her? Twenty-five seconds within 1.5 km." },
     { "id": "salvage", "kind": "salvage", "things": ["hulk", "stores", "spares"], "need": 2, "text": "Salvage two of the three: the hulk wants a cutter, the crates a fighter will do." },
-    { "id": "core", "kind": "salvage", "things": ["core"], "reward": 200, "text": "Bring in the Meridian's data core. It is adrift off her starboard side, too small and loose for a craft's doors: send a cutter alongside, then walk out for it on her lanyard (go into one of her crew), or leave it to her crew." },
+    { "id": "core", "kind": "salvage", "things": ["core"], "reward": 200, "text": "Bring in the Meridian's data core. It is adrift off her starboard side, too small and loose for a craft's doors: send a cutter alongside, then walk out for it on her lanyard (take control of one of her crew), or leave it to her crew." },
     { "id": "navigator", "kind": "salvage", "things": ["navigator"], "optional": true, "reward": 100, "text": "Bring her navigator home. The body is adrift by the core." },
     { "id": "raid", "kind": "raid", "event": "raid-1", "reward": 300, "text": "See off the raider when it comes." }
   ],

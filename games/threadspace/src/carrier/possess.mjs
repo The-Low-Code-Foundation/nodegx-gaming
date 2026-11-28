@@ -63,7 +63,7 @@ export class Possession {
       const why = G.fleet?.canBoard(G.fleet.craft(e.craft));
       if (why !== null) return this.say(why ?? 'No such craft.'), false;
     } else if (!e.m?.root.parent) return this.say(`${e.name ?? e.job} is not aboard yet.`), false;
-    if (G.fighter?.flying && this.cur?.mode === 'fighter' && !G.fleet) return this.say('She is flying: bring her in before you go into someone else.'), false;
+    if (G.fighter?.flying && this.cur?.mode === 'fighter' && !G.fleet) return this.say('She is flying: bring her in before you take control of someone else.'), false;
     const go = () => {
       if (this.cur) this.release();
       this.take(e);
@@ -90,7 +90,7 @@ export class Possession {
 
   /** Back to the last person you were in (Backspace). */
   back() {
-    if (!this.last) return this.say('Nobody to go back to yet: go into someone from the ship view (Tab).'), false;
+    if (!this.last) return this.say('Nobody to go back to yet: take control of someone from the ship view (Tab).'), false;
     if (this.cur?.key === this.last) return this.into(this.cur.e);
     const e = this.roster.find(this.last);
     if (!e) return this.say('They are not aboard now.'), false;
@@ -100,7 +100,7 @@ export class Possession {
   /** Lets go of whoever you are in: they carry on by themselves. Returns false if you can't let go here. */
   letGo() {
     if (!this.cur) return false;
-    if (this.G.fighter?.flying && this.cur.mode === 'fighter' && !this.G.fleet) return this.say('She is flying: bring her in (E near the bay) before you let go.'), false;
+    if (this.G.fighter?.flying && this.cur.mode === 'fighter' && !this.G.fleet) return this.say('She is flying: bring her in (E near the bay) before you hand her back.'), false;
     const name = this.cur.e.name ?? this.cur.e.job;
     this.release();
     this.say(`You let go of ${name}: they carry on by themselves.`);
@@ -176,8 +176,8 @@ export class Possession {
       G.fleet.swapOut(); // she flies on, her flight's orders (fleet.mjs)
     } else if (mode === 'fighter' && G.fighter?.obj && !G.fighter.flying) {
       G.cockpit?.detach();
-      const s = G.fighter.leave();
-      G.walk.goDeck(G.deckOf('hangar'), s.x, s.z, s.yaw);
+      const s = G.fighter.leave(); // null out of a frigate's fighter in her bay: her pilot has no body on this ship
+      if (s) G.walk.goDeck(G.deckOf('hangar'), s.x, s.z, s.yaw);
     }
     return mode;
   }

@@ -102,7 +102,7 @@
 #c-needs .n-head span { color: var(--muted); font-size: 11px; }
 
 /* The space map (space-map.mjs): a canvas over the view, a bar along the top and a card on the right. */
-#c-map { position: absolute; inset: 0; width: 100%; height: 100%; background: #04070b; cursor: crosshair; touch-action: none; z-index: 20; }
+#c-map { position: absolute; inset: 0; width: 100%; height: 100%; background: transparent; cursor: crosshair; touch-action: none; z-index: 20; }
 /* Over the map: its own bar and card, and what the ship says (subtitles, the CIC's card, the clock, the keys, a fade). */
 #c-mapbar, #c-mapcard { z-index: 21; }
 #c-sub, #c-contact, #c-clock, #c-keys, #fade { z-index: 22; }
@@ -405,3 +405,82 @@
 .mi-total { display: flex; justify-content: space-between; font-family: var(--mono); margin: 10px 0 4px; color: #ffc850; }
 .mi-total .bad { color: #ff7a5a; }
 .mi-card button { margin-top: 8px; }
+
+/* --- The screen belongs to the world (design/PLAYABLE.md step 1, src/carrier/screen.mjs) ---------------------------
+   In the ship view and on the map: the top bar top left, the mission's objective under it, the clock and the drawer
+   buttons top right, the card for what is picked bottom left, and nothing else until a drawer is opened. */
+#c-drawers { position: absolute; z-index: 24; right: 16px; top: 48px; display: flex; gap: 4px; }
+#c-drawers button { font-size: 11px; padding: 3px 8px; background: rgba(10, 12, 16, 0.72); border: 1px solid var(--line); color: var(--muted); border-radius: 5px; }
+#c-drawers button:hover { color: var(--text); }
+#c-drawers button.on { color: var(--text); border-color: #ffc850; }
+#c-drawers kbd { font-family: var(--mono); font-size: 10px; color: var(--accent); margin-left: 3px; }
+#c-clock { z-index: 24; }
+
+/* Drawers: closed unless opened. */
+body:not(.d-roster) #c-roster { display: none; }
+body:not(.d-status) #c-ship { display: none; }
+body:not(.d-help):not(.help-flash) #c-keys { display: none; }
+body.overview #c-keys { bottom: 64px; }
+body.v-space #c-keys { bottom: 56px; }
+
+/* The crew list, opened: down the right side. The crew's needs panel (C) opens over it. */
+#c-roster { left: auto; right: 16px; top: 84px; width: 250px; max-height: calc(100% - 330px); }
+#c-sims { top: 84px; }
+#c-ship { bottom: 16px; z-index: 22; }
+body.d-roster #c-ship { max-height: 200px; overflow-y: auto; }
+
+/* The mission: its current objective, under the top bar, in every view. */
+#c-mission, #c-mission.person { top: 52px; bottom: auto; width: 240px; opacity: 0.94; }
+#c-mission:not(.person) .mi-obj li.later { display: none; }
+
+/* The ship view's levels: one chip bottom left with the level picked; hover it for the rest. */
+#c-cut { top: auto; bottom: 12px; left: 16px; width: auto; padding: 4px; background: rgba(10, 12, 16, 0.72); }
+#c-cut .c-levels { margin: 0; gap: 2px; }
+#c-cut .c-levels button { display: none; font-size: 12px; padding: 3px 8px; }
+#c-cut .c-levels button.on { display: block; }
+#c-cut:hover .c-levels button { display: block; }
+#c-cut .c-legend { display: none; }
+#c-cut:hover .c-legend { display: grid; margin-top: 8px; padding: 4px; }
+#c-person { left: 16px; bottom: 56px; width: 290px; }
+
+/* The map: the card for the one picked bottom left; with nothing picked, the fleet as a strip along the bottom. */
+#c-mapbar { max-width: calc(100% - 420px); }
+#c-mapcard { right: auto; left: 16px; top: auto; bottom: 16px; width: 310px; max-height: 58%; }
+#c-mapcard.strip { left: 50%; transform: translateX(-50%); bottom: 12px; width: max-content; max-width: calc(100% - 32px); max-height: none; padding: 5px 6px; display: flex; flex-wrap: wrap; gap: 4px; justify-content: center; background: rgba(10, 12, 16, 0.72); }
+#c-mapcard .f-chip { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; padding: 3px 8px; border-radius: 5px; border: 1px solid var(--line); border-left: 3px solid var(--c); background: rgba(16, 20, 26, 0.8); cursor: pointer; white-space: nowrap; }
+#c-mapcard .f-chip:hover { background: var(--panel-3); }
+#c-mapcard .f-chip span { color: var(--muted); font-size: 11px; }
+#c-mapcard .f-chip.foe b { color: #ff6a5a; }
+#c-mapcard .f-chip kbd { margin: 0; }
+#c-mapcard details { margin: 6px 0; }
+#c-mapcard summary { cursor: pointer; font-family: var(--mono); font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+#c-mapcard .m-queued { font-family: var(--mono); font-size: 10px; letter-spacing: 0.08em; color: #ffc850; margin-left: 6px; }
+
+/* Time stopped on the map: a band across the top nobody can miss. */
+#c-paused { position: absolute; z-index: 25; left: 0; right: 0; top: 0; height: 5px; background: repeating-linear-gradient(135deg, #ffc850 0 14px, #8a6a20 14px 28px); pointer-events: none; }
+#c-paused b, #c-paused kbd { display: none; }
+#c-paused::after { content: 'PAUSED · orders you give now are queued · Space runs time'; position: absolute; left: 50%; top: 5px; transform: translateX(-50%); font-family: var(--mono); font-size: 11px; letter-spacing: 0.1em; color: #1a1408; background: #ffc850; padding: 2px 12px; border-radius: 0 0 6px 6px; white-space: nowrap; }
+#c-paused[hidden] { display: none; }
+
+/* An order answered (space-map.mjs `send`): the pilot's reply, above the fleet strip. */
+#c-ack { position: absolute; z-index: 25; left: 50%; bottom: 140px; transform: translateX(-50%); max-width: min(560px, calc(100% - 32px)); font-size: 13px; color: #eef3f6; background: rgba(8, 12, 18, 0.86); border: 1px solid #2c4a6a; border-radius: 6px; padding: 6px 12px; text-align: center; pointer-events: none; }
+#c-ack b { font-family: var(--mono); font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; margin-right: 8px; }
+#c-ack[hidden] { display: none; }
+#c-ack.in { animation: c-ack-in 0.25s ease-out; }
+@keyframes c-ack-in { from { opacity: 0; transform: translate(-50%, 6px); } to { opacity: 1; transform: translate(-50%, 0); } }
+
+/* The map's orders pane (top right): every ship, her state and the order she is on. */
+#c-mapnow { position: absolute; z-index: 21; right: 16px; top: 84px; width: 250px; background: rgba(10, 12, 16, 0.72); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; font-size: 12px; color: var(--text); }
+#c-mapnow[hidden] { display: none; }
+#c-mapnow .o-head { font-family: var(--mono); font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); margin-bottom: 3px; }
+#c-mapnow .o-row { border-left: 3px solid var(--c); padding: 3px 6px; margin: 2px 0; border-radius: 3px; cursor: pointer; }
+#c-mapnow .o-row:hover, #c-mapnow .o-row.sel { background: var(--panel-3); }
+#c-mapnow .o-row b { font-weight: 600; }
+#c-mapnow .o-now { font-family: var(--mono); font-size: 10px; color: #ffc850; margin-left: 6px; text-transform: uppercase; letter-spacing: 0.06em; }
+#c-mapnow .o-order { color: var(--muted); font-size: 11px; }
+#c-mapnow .o-order em { font-style: normal; font-family: var(--mono); font-size: 10px; color: #ffc850; margin-left: 4px; }
+#c-mapnow .o-order i { font-style: normal; color: var(--muted); }
+#c-mapnow .o-none { opacity: 0.6; }
+#c-mapnow .o-idle { color: var(--muted); font-size: 11px; margin-top: 4px; }
+#c-mapnow .o-idle span { cursor: pointer; color: var(--text); }
+#c-mapnow .o-idle span:hover { text-decoration: underline; }
