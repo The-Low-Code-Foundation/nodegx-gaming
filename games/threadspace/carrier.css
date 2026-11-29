@@ -459,6 +459,10 @@ body.d-roster #c-ship { max-height: 200px; overflow-y: auto; }
 #c-mapcard details { margin: 6px 0; }
 #c-mapcard summary { cursor: pointer; font-family: var(--mono); font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
 #c-mapcard .m-queued { font-family: var(--mono); font-size: 10px; letter-spacing: 0.08em; color: #ffc850; margin-left: 6px; }
+/* Jet gas (tankers.mjs): amber at bingo, orange once the crossfeed is burning her drive's propellant. */
+#c-mapcard .m-bingo { color: #ffc850; }
+#c-mapcard .m-note.m-bingo { border-left: 2px solid #ffc850; padding-left: 6px; }
+#c-mapcard .m-xfeed { color: #ff9a3c; }
 
 /* Time stopped on the map: a band across the top nobody can miss. */
 #c-paused { position: absolute; z-index: 25; left: 0; right: 0; top: 0; height: 5px; background: repeating-linear-gradient(135deg, #ffc850 0 14px, #8a6a20 14px 28px); pointer-events: none; }

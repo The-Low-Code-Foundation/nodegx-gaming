@@ -5,7 +5,8 @@
 //   longer it is held, up to `mainAcc` (3 g). Let go and it cuts. Stopping is flip and burn.
 // - The manoeuvring jets are small nozzles in four blocks, each pushing from where it sits. A valve is open or shut,
 //   nothing between: a correction is a pop of some length, never a throttle. Opposed nozzles on one block cancel, so
-//   neither opens. They run on a small tank of cold gas; dry, they stop.
+//   neither opens. They run on a tank of cold gas; dry, they draw on the drive's propellant through a crossfeed (`cross`
+//   times the burn: hot gas, an orange puff, a harsher hiss), and only with both tanks dry do they stop.
 // - Attitude HOLD (the default): the mouse moves an aim; per axis the hold fires one pop to start the turn, coasts,
 //   and one pop sized to stop on the aim. Silent reaction wheels trim the last bit. OFF: the jets fire only while you
 //   push, and nothing stops a spin but you. Space toggles them.
@@ -108,6 +109,17 @@ export class Flight {
     this.on = { ignite: null, cutoff: null }; // sound hooks
   }
 
+  /** Her mass changed (a Skua firing a Mattock, fighter.mjs `setMass`): the drive and every nozzle push her harder in
+   *  proportion, and her inertia falls with it (the torpedoes hang near her middle, so as a share of the whole). */
+  setMass(mass) {
+    const k = this.body.mass / mass;
+    if (!(k > 0) || k === 1) return;
+    this.body.mass = mass;
+    this.mainAcc *= k;
+    for (const n of this.noz) n.lin.multiplyScalar(k), n.ang.multiplyScalar(k);
+    this.harmed();
+  }
+
   /** What each command can do flat out, from the nozzles that still work (after `harm` changes). */
   harmed() {
     const B = this.harm?.blocks;
@@ -125,8 +137,17 @@ export class Flight {
   get assistOn() {
     return this.assist === 0;
   }
+  /** The jets cannot fire: no gas, and nothing left to crossfeed from the drive's tank. */
   get dryRcs() {
-    return this.prop.rcs <= 0;
+    return this.prop.rcs <= 0 && !(this.S.cross > 0 && this.prop.main > 0);
+  }
+  /** Out of gas, the jets burning the drive's propellant (`S.cross` times the burn). */
+  get crossing() {
+    return this.prop.rcs <= 0 && this.S.cross > 0 && this.prop.main > 0;
+  }
+  /** At or under her bingo share of gas (`S.bingo`): time to go to a tanker or home. */
+  get bingo() {
+    return this.prop.rcs <= this.S.tank.rcs * (this.S.bingo ?? 0);
   }
   get dryMain() {
     return this.prop.main <= 0;
@@ -164,9 +185,11 @@ export class Flight {
     for (const id of ids) this.nz[id].until = Math.max(this.nz[id].until, this.T + secs);
   }
 
-  /** Valves follow their timers. Two opposed nozzles on one block would cancel exactly, so neither opens. Dry, no jets. */
+  /** Valves follow their timers. Two opposed nozzles on one block would cancel exactly, so neither opens. Dry of gas
+   *  and of propellant to crossfeed, no jets. */
   valves() {
-    for (const n of this.noz) (n.was = n.open), (n.open = this.T < n.until && this.prop.rcs > 0 && n.k > 0);
+    const gas = !this.dryRcs;
+    for (const n of this.noz) (n.was = n.open), (n.open = this.T < n.until && gas && n.k > 0);
     for (const [a, b] of this.S.opposed) if (this.nz[a].open && this.nz[b].open) this.nz[a].open = this.nz[b].open = false;
     for (const n of this.noz) n.throttle = n.open ? 1 : 0;
     this.blocks.forEach((b, i) => {
@@ -306,8 +329,12 @@ export class Flight {
     let flow = 0;
     for (const n of this.noz) if (n.open) (la.addScaledVector(n.lin, n.k), aa.addScaledVector(n.ang, n.k), (flow += (n.F * n.k) / (this.S.isp.rcs * G0)));
     this.leak(dt, la, aa);
-    this.prop.rcs = Math.max(0, this.prop.rcs - flow * dt);
-    this.prop.main = Math.max(0, this.prop.main - ((push * b.mass) / (this.S.isp.main * G0)) * dt);
+    // The jets' gas, or with that gone, the drive's propellant through the crossfeed at `cross` times the burn.
+    const need = flow * dt;
+    this.crossFlow = 0; // kg/s off the drive's tank through the crossfeed (the gauges, the sound)
+    if (this.prop.rcs >= need) this.prop.rcs -= need;
+    else (this.crossFlow = ((need - this.prop.rcs) * (this.S.cross ?? 0)) / Math.max(dt, 1e-6)), (this.prop.rcs = 0);
+    this.prop.main = Math.max(0, this.prop.main - ((push * b.mass) / (this.S.isp.main * G0)) * dt - this.crossFlow * dt);
     this.acc.copy(la);
     this.angAcc.copy(aa);
     b.ang.addScaledVector(aa, dt);

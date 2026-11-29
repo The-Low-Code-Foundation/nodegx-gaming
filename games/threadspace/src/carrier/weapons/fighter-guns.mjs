@@ -30,7 +30,8 @@ export const fighterGunParts = {
     if (this.fhull == null || fi.phase === 'seated' || fi.phase === 'parked') (this.fhull = D ? D.total : F.hull), (this.crippled = D ? D.dead : false);
     this.jolt = Math.max(0, (this.jolt ?? 0) - dt * 3);
     this.cannonT = Math.max(0, (this.cannonT ?? 0) - dt);
-    if (!this.fighterTrigger || !fi.flying || this.crippled || this.rounds <= 0 || this.cannonT > 0) return;
+    // The Skua has no forward guns: her gunner's are aft (skua-crew.mjs).
+    if (!this.fighterTrigger || !fi.flying || fi.skua || this.crippled || this.rounds <= 0 || this.cannonT > 0) return;
     // Hit guns (fighter-damage.mjs): under `one` only one barrel fires, at half the rate; under `jam` none does.
     const gk = this.fdmg?.gunsK ?? 1, GD = this.fdmg?.S.guns;
     if (GD && gk < GD.jam) return void (this.cannonT = 0.25, this.jammedT = this.time);

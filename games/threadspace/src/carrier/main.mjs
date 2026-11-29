@@ -14,7 +14,7 @@
 //   each system runs by what her layout has (no drums, no hangar, no fighters, no career: see "what she has", below)
 //   ?host=<id>   a second ship built beside her, 400 m off the port beam, seen from outside only (no systems)
 //   ?at=bridge|helm|hangar|engineering|mess|fighter|gun|gun-ventral   start there   ?view=cutaway   start in the cutaway
-//   ?debug=1   T in a fighter refills her tanks anywhere (normally they are topped up on the pad after a landing)
+//   ?debug=1   K in a fighter refills her tanks anywhere (normally they are topped up on the pad after a landing)
 //   ?seed=N&hold=1   repeatable runs for tools/carrier-check.mjs (no frames until a script steps them)
 //   __carrier in the console: the ship, the helm, the walker, the fighter, go(roomId), info() (draw calls, triangles,
 //   frame time)
@@ -47,6 +47,7 @@ import { Integrity } from './integrity.mjs';
 import { Weapons } from './weapons.mjs';
 import { Plant } from './plant.mjs';
 import { HelmSight } from './helmsight.mjs';
+import { Targeting } from './targeting.mjs';
 import { Sfx } from '../sfx.mjs';
 import { Feel } from './gunfeel.mjs';
 import { Gas } from './gas.mjs';
@@ -96,6 +97,7 @@ import { Floater } from './weightless.mjs';
 import { Guide } from './guide.mjs';
 import { HelmSeat } from './seats/helm.mjs';
 import { FighterSeat } from './seats/fighter.mjs';
+import { SkuaCrew } from './skua-crew.mjs';
 import { GunSeat } from './seats/gun.mjs';
 import { CutawaySeat } from './seats/cutaway.mjs';
 import { Beacons } from './beacons.mjs';
@@ -260,7 +262,7 @@ buildThrusterMeshes(C.frame, thrusterList);
 // Her hull as built in Blender, assets/<ship id>/hull.glb; with no file (or ?hull=code) the lofted hull shows.
 const blenderHull = q.get('hull') !== 'code' && (await loadHull(C, `assets/${SHIP_ID}/hull.glb`));
 // The fighters as built in Blender (fighter-model.mjs), with their cockpits; ?fighter=code keeps the code-built Wrens.
-const blenderFighters = HAS.fighters && q.get('fighter') !== 'code' && (await loadFighterModel());
+const blenderFighters = HAS.fighters && q.get('fighter') !== 'code' && (await loadFighterModel(undefined, { skua: L.fighters?.some((f) => f.craft === 'skua') }));
 if (blenderFighters) swapFighters(C);
 // Her inertia as a box the size of her hull.
 const body = new Rigid({ mass: L.mass, size: [Math.max(...L.hull.main.map((s) => s.w)), Math.max(...L.hull.main.map((s) => s.h)), L.length] });
@@ -519,6 +521,9 @@ walker.floater = new Floater(G); // weightless: the handholds, pushing off, drif
 // The CIC's picture of a raid seen coming, general quarters (Y) and time compression (, .): contacts.mjs.
 const contacts = (G.contacts = new Contacts(G, { guns, ship, dc, el: document.getElementById('c-contact') }));
 helmSight.contacts = contacts;
+// Seeing the others from the seat (targeting.mjs, design/PLAYABLE.md "Seeing the others"): the marks on the HUDs, the
+// target (T Y B U, Esc) and whoever last hit you. It reads the fleet's lists and changes nothing.
+const targeting = (G.targeting = helmSight.targeting = new Targeting(G));
 const deep = (G.deep = new Deep(G, {
   home: () => host?.obj ?? C.obj, world, view, ambience, announcer, sfx,
   crew: () => (orders?.crew ?? []).map((c) => ({ id: c.id, who: c.who }))
@@ -527,6 +532,8 @@ const aboard = (G.aboard = new Aboard(G, { view, ambience, lightPool }));
 let beacons = null, hostBeacons = null; // her running lights and her host's (beacons.mjs), once the hulls are built
 const helmSeat = new HelmSeat(G);
 const fighterSeat = fighter && new FighterSeat(G);
+// The Skua's two seats (skua-crew.mjs): Tab swaps you between her pilot and her gunner; the other flies or fights alone.
+const skuaCrew = (G.skua = fighter && L.skua ? new SkuaCrew(G) : null);
 const gunSeat = new GunSeat(G);
 const cutSeat = new CutawaySeat(G);
 // The space map's "seat" (space-map.mjs): no camera of its own to place (the map draws itself), its keys are the map's.
@@ -576,6 +583,9 @@ const arms = (G.arms = new Arms(scene, () => {
 
 input.onAction = (code) => {
   if (fading) return;
+  // In a Skua, Tab is the other seat (skua-crew.mjs), and ` (backquote) does what Tab does everywhere else.
+  if (code === 'Tab' && mode === 'fighter' && skuaCrew?.on) return skuaCrew.swap();
+  if (code === 'Backquote') code = 'Tab';
   if (code === 'Tab') {
     // One outside view (design/COMMAND.md step 10): Tab goes from the person you are in to outside, as you left it
     // (zoomed in on her with her cut open, or the map), and back to the person (possess.mjs); with nobody, the last
@@ -592,7 +602,10 @@ input.onAction = (code) => {
   }
   if (code === 'Backspace') return possession.back(); // back to the last person you were in
   if (mode === 'space' && G.space.key(code)) return; // the map's keys (space-map.mjs)
-  if (code === 'Period' || code === 'Comma' || code === 'KeyY') return contacts.key(code); // time compression, general quarters
+  // Y: general quarters while the CIC's contact card offers it (a raid tracked, the ship not at stations), and in a seat
+  // that targets the next of ours otherwise (targeting.mjs).
+  const gqOffered = !!contacts.track && !ship.stations;
+  if (code === 'Period' || code === 'Comma' || (code === 'KeyY' && (gqOffered || !targeting.seat(mode)))) return contacts.key(code); // time compression, general quarters
   if (mode === 'space') return;
   if (mode === 'cutaway') return cutSeat.key(code);
   if (G.boarding?.key(code)) return; // a prize taken: 1 claim, 2 scuttle (boarding.mjs)
@@ -606,6 +619,7 @@ input.onAction = (code) => {
   if (career.blocks(code, mode)) return; // a key the career keeps from you yet (L: launch and recovery by your own hand)
   // Nobody flies her home with someone outside on the lanyard (eva.mjs).
   if (mode === 'helm' && code === 'KeyL' && (G.eva?.w || G.eva?.cycling)) return routine.note('Not with someone outside on the lanyard: bring them in first (crew orders, 9).', 4);
+  if (targeting.key(code, mode)) return; // T Y B U: the target (targeting.mjs)
   seats[mode].key(code);
 };
 
@@ -755,7 +769,7 @@ function tick(dt, draw = true, real = dt) {
   if (fighter) {
     const padSide = L.fighters[fighter.index]?.side; // she goes out and comes in on her pad's side: that door
     // A frigate's fighter (fighter.mjs `rider`) drops from her bay under the frigate: no door, no lane.
-    fighter.frame(mode === 'fighter' ? f : IDLE, dt, mode === 'fighter', { carrier: body, bayOpen: fighter.rider ? true : doors.openOn(padSide) });
+    fighter.frame(mode === 'fighter' ? f : IDLE, dt, mode === 'fighter' && !skuaCrew?.gunner, { carrier: body, bayOpen: fighter.rider ? true : doors.openOn(padSide) });
     rescue.frame(dt); // a tanker or a tug out to her: after she has moved, so the tow bar holds her where it is
     // The approach lane: lit while you are out in her, and flight control catches you at its end.
     const lane = approach.frame(dt, fighter, body, mode !== 'walk' && !fighter.rider && (fighter.flying || fighter.phase === 'landing'));
@@ -788,7 +802,8 @@ function tick(dt, draw = true, real = dt) {
   bump?.frame(dt); // the ship you fly against her host (not while her berth carries her)
   G.boarding?.frame(dt, mode === 'walk' && !fading ? f : IDLE, mode); // a boarding fought aboard her (boarding.mjs)
   G.eva?.frame(dt, mode === 'eva' ? f : IDLE, mode); // a space walk from her airlock: the lock, the line, the one outside (eva.mjs)
-  if (fighter) guns.fly(fighter, mode === 'fighter' && !fading && f.trigger); // her cannon: the mouse button, out in space
+  if (fighter) guns.fly(fighter, mode === 'fighter' && !fading && f.trigger && !skuaCrew?.gunner); // her cannon: the mouse button, out in space
+  skuaCrew?.frame(dt, mode === 'fighter' && !fading ? f : IDLE, mode); // a Skua's turret: yours, or her gunner's (skua-crew.mjs)
   guns.frame(dt, mode === 'gun' ? f : IDLE, mode, camera);
   contacts.frame(dt); // the CIC's picture of a raid seen coming, general quarters and time compression
   G.fleet?.frame(dt); // the space map's ships, cheaply: her flights and cutters flying their orders (fleet.mjs)
@@ -870,6 +885,7 @@ function tick(dt, draw = true, real = dt) {
   aboard.frame(dt, { inside: mode !== 'fighter' && mode !== 'cutaway' }); // the hull ticking, the lamps dipping as she lights
   C.push = push; // the gimballed couches swing round for a burn (floating.mjs `gimbal`)
   walk.feel(push, dt);
+  targeting.frame(dt); // what is about you, and your target, before the seat's HUD draws them (targeting.mjs)
   seats[mode].frame(dt, drive, f); // (`f`: the helm's outside view orbits on the right button)
   walker.floater.tick(dt, mode); // an injury healing, and the brace countdown (weightless.mjs)
   // A hit shakes you, the harder the nearer it struck (aboard only: from outside you see it instead).
@@ -1112,7 +1128,7 @@ window.addEventListener('keydown', wake, { once: true });
 window.__carrier = {
   ship_id: SHIP_ID, HAS, world, C, L, K, W, crew, routine, hands, body, helm, thrusters, walker, renderer, camera, cut, fighter, dc, ship, guns, plant, helmSight, sfx, approach, cockpit, career, voices, announcer,
   contacts, hangarCrew, traffic, gas, carrierGas, puffs, blazes, feel, flightAudio, composer, bloom, ABOARD, ambience, status, input, G, seats, drive, doors, rescue, repairs, parts, hullRepair, deep, aboard, view,
-  TRADES, things, rack, whoCard, arms, life, sims: crewLife, crewPanel, you: () => you, crowd: { info: lodInfo, FULL: CROWD_FULL },
+  TRADES, things, rack, whoCard, arms, life, sims: crewLife, crewPanel, you: () => you, crowd: { info: lodInfo, FULL: CROWD_FULL }, skua: skuaCrew,
   mode: () => mode,
   tick: (n = 1, dt = 1 / 60) => {
     for (let i = 0; i < n; i++) tick(dt);
@@ -1220,7 +1236,7 @@ if (HOST_ID) {
   buildThrusterMeshes(H.frame, thrustersFromLayout(HL));
   if (q.get('hull') !== 'code') await loadHull(H, `assets/${HOST_ID}/hull.glb`);
   // Her fighters on their pads as built in Blender, as on her own page (the code-built ones are an old shape).
-  if (H.fighters?.length && q.get('fighter') !== 'code' && (await loadFighterModel())) swapFighters(H);
+  if (H.fighters?.length && q.get('fighter') !== 'code' && (await loadFighterModel(undefined, { skua: HL.fighters?.some((f) => f.craft === 'skua') }))) swapFighters(H);
   for (const I of H.decks.values()) I.group.visible = false;
   H.machinery.visible = false;
   for (const h of H.drums?.halves ?? []) h.blocks.visible = h.segs.visible = false;
@@ -1257,6 +1273,7 @@ if (HOST_ID) {
   }
   world.add(H.obj);
   window.__carrier.host = H;
+  G.host = { obj: H.obj, name: HL.name ?? 'Carrier' }; // ours, on the HUDs (targeting.mjs)
   hostBeacons = window.__carrier.hostBeacons = new Beacons(H, { sun: view.sun }); // her lamps and her glint, seen from out here
   // ?berth=<id>: she starts carried in that berth of the host's hangar (berth.mjs), the hangar drawn round her and the
   // host's bay doors worked from here. `?berth=1` takes the first berth; a host with a hangar but no `berths` in her

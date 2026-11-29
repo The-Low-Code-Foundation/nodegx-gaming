@@ -18,6 +18,7 @@ import { roomSurfaces, roomLights, dressRoom, dressHangar, SETS, messTable, desk
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { buildDrums } from './drum.mjs';
 import { buildFittings } from './fittings.mjs';
+import { padGeom } from './craft.mjs';
 import { dressHolds, net, strap } from './weightless.mjs';
 import { wearRoom } from './sets/wear.mjs';
 import { stencilRoom, ladderStencil } from './sets/stencils.mjs';
@@ -681,25 +682,29 @@ function hangar(C, I, c, hooks) {
   const gapZ = C.L.fighters.length > 1 ? Math.abs(C.L.fighters[1].at[1] - C.L.fighters[0].at[1]) : 6.3;
   C.boardAt = c.vacuum ? Math.min(4.6, gapZ / 2) : 4.6;
   C.L.fighters.forEach((f, i) => {
-    const out = f.yaw >= 0 ? -1 : 1, wall = out < 0 ? x1 : x2, tail = f.at[0] - out * 3;
+    // A pad with `craft` holds that craft (the Skua, craft.mjs): her length, her ride height, her grab frame by her cockpit.
+    const P = padGeom(C.L, f), skua = P.S.kind === 'skua';
+    const out = P.out, wall = out < 0 ? x1 : x2, tail = f.at[0] - out * P.lane;
     const lane = at(box(Math.abs(wall - tail), 0.02, 0.4, glow('#4fd0e0', 0.35)), (wall + tail) / 2, I.floorY + 0.01, f.at[1]);
     I.group.add(lane);
     const w = fighter({ paint: '#c9c4b6' });
     foldWings(w, 1);
-    w.position.set(f.at[0], I.floorY + 1.15, f.at[1]);
+    w.position.set(f.at[0], I.floorY + P.ride, f.at[1]);
     w.rotation.y = f.yaw;
     w.userData.live = true; // its own meshes (canopy hinge, wings): not baked
+    w.userData.craft = f.craft ?? 'fighter';
     for (const p of [...w.userData.plumes, ...w.userData.halos]) p.visible = false;
     I.group.add(w);
     C.fighters.push(w);
     // Her bulk: her own width (radiators folded) where you float past her on the gangway's spurs; walking, a wider berth.
-    const half = c.vacuum ? 1.9 : 3.8;
-    I.collider(Math.min(f.at[0] + out * 3, f.at[0] - out * 6), I.floorY, f.at[1] - half, Math.max(f.at[0] + out * 3, f.at[0] - out * 6), I.floorY + 3, f.at[1] + half);
+    const half = c.vacuum ? (skua ? P.S.size[0] / 2 : 1.9) : 3.8;
+    I.collider(Math.min(f.at[0] + out * P.nose, f.at[0] - out * P.tail), I.floorY, f.at[1] - half, Math.max(f.at[0] + out * P.nose, f.at[0] - out * P.tail), I.floorY + (skua ? 3.8 : 3), f.at[1] + half);
     // Her ladder, on her port side: E climbs in (main.mjs, fighter.mjs). In an airless, weightless hangar it is a frame
     // of grab bars you pull yourself up, not a ladder you climb, at the end of her spur of the gangway (sets/hangar.mjs,
     // which makes its bars holds).
-    if (c.vacuum) I.group.add(grabFrame(f.at[0] + 1, I.floorY, f.at[1] - C.boardAt + 0.6));
-    I.use(`fighter-${i}`, c.vacuum ? 'Pull yourself up into the cockpit' : 'Climb into the fighter', f.at[0] + 1, f.at[1] - C.boardAt, () => hooks.fighter?.(i), { r: c.vacuum ? 3.4 : 2.8 });
+    if (c.vacuum) I.group.add(grabFrame(P.frameX, I.floorY, f.at[1] - C.boardAt + 0.6));
+    const verb = skua ? 'into the Skua' : c.vacuum ? 'into the cockpit' : 'into the fighter';
+    I.use(`fighter-${i}`, c.vacuum ? `Pull yourself up ${verb}` : `Climb ${verb}`, P.frameX, f.at[1] - C.boardAt, () => hooks.fighter?.(i), { r: c.vacuum ? 3.4 : 2.8 });
   });
   // Crates and a fuel cart along the inboard wall, gantries overhead.
   // Crates and a fuel cart along a wall with no door in it, gantries overhead.

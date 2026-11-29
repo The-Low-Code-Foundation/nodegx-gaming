@@ -32,7 +32,9 @@
 //   flown: their velocity is measured from frame to frame.
 //
 // Orders (a plan of steps, done in turn, like the first game's orders.mjs): `move` (a point), `attack` (a foe),
-// `escort` (one of ours), `launch`, `recover`, `hold`. A craft still on her pad that is given a move, an attack or an
+// `escort` (one of ours), `launch`, `recover`, `hold`, and for a flight of bombers `strike` (a foe and one of its aim
+// points, src/core/aims.mjs: out to `stand` of it, the nose held on the part until the Mattocks lock, as many off the
+// rails as the part needs, then home; design/PLAYABLE.md, "The Skua"). A craft still on her pad that is given a move, an attack or an
 // escort is launched first. Each unit has a weapons state, HOLD, TIGHT (only at what it was told to attack) or FREE.
 //
 // Fighting, cheaply: a craft out with its weapons not held fires bursts at a foe in its gun's reach (`GUNS`), the hits
@@ -40,6 +42,10 @@
 // dies the way it always does. Each foe fires back once a second at the nearest cheap craft in its reach (the raider's
 // turrets, laid for a ship, hit a fighter a third as often). The real fighter is the weapons' own business
 // (weapons/fighter-guns.mjs, bandits.mjs `wantsYou`).
+//
+// Jet gas and the tankers (tankers.mjs): a cheap fighter keeps her jets' gas (`gas`) beside her drive's propellant
+// (`prop`), calls bingo at a third, and goes to a tanker or home; the hangar's two tankers are units (`kind: 'tanker'`)
+// that escort a flight or formation and fill it from their load.
 //
 // Nothing here runs until an order is given, so the scripted checks (tools/carrier-check.mjs) do not move.
 
@@ -51,6 +57,8 @@ import { thrustersFromLayout, updatePlumes } from './newton.mjs';
 import { goAboard, setEva, setPrize } from '../core/voyage.mjs';
 import { fetchJson } from '../core/ship.mjs';
 import { keepOut, route } from './pilot.mjs';
+import { Tankers } from './tankers.mjs';
+import { padSpec } from './craft.mjs';
 
 export const WEAPONS = { hold: 'HOLD', tight: 'TIGHT', free: 'FREE', auto: 'AUTO' };
 export const WEAPONS_WHY = {
@@ -59,7 +67,7 @@ export const WEAPONS_WHY = {
   free: 'at any foe in reach',
   auto: 'fire control follows the raid by itself'
 };
-export const MOVES = { move: 'Move', attack: 'Attack', escort: 'Escort', launch: 'Launch', recover: 'Recover', hold: 'Hold', salvage: 'Salvage' };
+export const MOVES = { move: 'Move', attack: 'Attack', escort: 'Escort', launch: 'Launch', recover: 'Recover', hold: 'Hold', salvage: 'Salvage', strike: 'Strike' };
 /** The flights, in the order a side's pads are dealt to them: three pads each, forward first (a side's first three to
  *  its first flight). Six fighters made Red and Blue; the twelve of the bigger carrier (COMMAND.md phase 5) add Gold
  *  (port) and Green (starboard), aft of them. */
@@ -75,13 +83,19 @@ const SLOTS = [[0, 0, 0], [-90, 10, 70], [90, -10, 70], [-180, 20, 140], [180, -
 /** Cheap guns: reach (m), rounds a second while firing, damage a hit, how often a burst is rolled (s). */
 const GUNS = {
   fighter: { range: 1800, rate: 4.5, dmg: 3, every: 0.5, base: 0.65 },
+  skua: { range: 1800, rate: 5.5, dmg: 2.2, every: 0.5, base: 0.5 }, // her gunner's twin cannon (tools/skua.mjs `turret.gun`), aft only, rolled as any
+
   cutter: { range: 4200, rate: 1.2, dmg: 30, every: 1, base: 0.45 }, // her turret's reach and shell (cutter weapons.json `gun`)
   frigate: { range: 5000, rate: 1.2, dmg: 45, every: 1, base: 0.45 }, // a turret's (heron/shrike weapons.json `gun`); × her turrets
   bandit: { range: 1800, rate: 4, dmg: 3, every: 1, base: 0.3 },
   raider: { range: 4000, rate: 2, dmg: 8, every: 1, base: 0.3 }
 };
 const LIFT_T = 1.6; // seconds off the pad (fighter.mjs)
-const REARM = 25; // seconds on the pad to refuel and rearm a cheap fighter
+const REARM = 25; // seconds on the pad to refuel and rearm a cheap fighter (a Skua: her layout's `rearm.cheap`)
+/** A bomber flight's strike: the share of the Mattock's reach it stands off the part at, the most m/s it may be
+ *  opening on her and still fire, seconds between releases, and how many more than the part's hits to have in the air
+ *  at once (her point defence takes one dart at a time: a lone Mattock seldom gets through, a salvo does). */
+const STRIKE = { stand: 0.8, opening: 40, gap: 1.2, spare: 2 };
 const PUSH = 2.2; // m/s the cradle's arms reach (berth.mjs)
 const SLIP = 3; // m/s a frigate slides out off her mooring, and in to it
 const NEAR = { range: 900, speed: 20, ramp: 0.2 }; // a cutter near the carrier: 20 m/s inside 900 m, +0.2 m/s a metre past it
@@ -151,7 +165,8 @@ class Craft {
     Object.assign(this, { state: 'parked', s: null, t: 0, gunT: 0, real: false, ready: true, rearmT: 0, lostT: 0 }, o);
     this.hull = this.hullMax;
     this.ammo = this.ammoMax;
-    this.prop = 1;
+    this.prop = 1; // her drive's propellant, a share of her tank
+    this.gas = 1; // her jets' gas (tankers.mjs `burn`)
     this.v = new THREE.Vector3();
   }
 
@@ -211,6 +226,8 @@ export class Fleet {
     this.makeCutters();
     this.makeFrigates();
     for (const g of this.riders ?? []) this.add(g); // after every frigate, so the map's keys stay theirs
+    this.tankers = new Tankers(this, { Group, Craft }); // the hangar's two tankers, units of their own, last
+    for (const g of this.tankers.groups) this.add(g);
   }
 
   // --- what there is -------------------------------------------------------------------------------------------------
@@ -225,14 +242,19 @@ export class Fleet {
       const k0 = (dealt[f.side] = (dealt[f.side] ?? -FLIGHT_SIZE) + FLIGHT_SIZE);
       const pads = L.fighters.map((p, i) => (p.side === f.side ? i : -1)).filter((i) => i >= 0 && C.fighters[i]).slice(k0, k0 + FLIGHT_SIZE);
       if (!pads.length) continue;
-      const g = new Group({ id: f.id, kind: 'flight', name: `${f.name} flight`, short: f.name, side: f.side, colour: f.colour, mover: new Mover(spec), spec, crafts: [] });
+      // A flight whose pads all hold Skuas (craft.mjs `padSpec`) is a flight of bombers: her own drive, hull, turret
+      // rounds and Mattocks (tools/skua.mjs), and the Strike order.
+      const S = padSpec(L, pads[0]), bombers = S !== F && pads.every((i) => padSpec(L, i) === S);
+      const gs = bombers ? { ...spec, aMain: S.thrusters.main[0].force / S.mass, alpha: 0.7, vMax: 380 } : spec;
+      const g = new Group({ id: f.id, kind: 'flight', name: `${f.name} ${bombers ? 'bombers' : 'flight'}`, short: f.name, side: f.side, colour: f.colour, mover: new Mover(gs), spec: gs, crafts: [], bombers });
       pads.forEach((pad, k) => {
         const mesh = C.fighters[pad];
+        const hull = this.G.L.weapons?.fighter?.hull ?? 100;
         g.crafts.push(new Craft({
           id: `${f.id}-${k + 1}`, kind: 'fighter', name: `${f.name} ${k + 1}`, group: g, pad, slot: k, mesh,
-          home: { parent: mesh.parent, pos: mesh.position.clone(), quat: mesh.quaternion.clone() }, thr: fighterJets(mesh, F),
-          outward: f.side === 'port' ? -1 : 1, hullMax: this.G.L.weapons?.fighter?.hull ?? 100, ammoMax: this.G.L.weapons?.fighter?.rounds ?? 600,
-          missiles: this.G.L.weapons?.missile?.rail ?? 2
+          home: { parent: mesh.parent, pos: mesh.position.clone(), quat: mesh.quaternion.clone() }, thr: fighterJets(mesh, bombers ? S : F),
+          outward: f.side === 'port' ? -1 : 1, hullMax: bombers ? hull * (S.damage?.hull ?? 1) : hull, ammoMax: bombers ? S.turret.gun.rounds : this.G.L.weapons?.fighter?.rounds ?? 600,
+          missiles: bombers ? 0 : this.G.L.weapons?.missile?.rail ?? 2, bomber: bombers
         }));
       });
       this.add(g);
@@ -405,8 +427,10 @@ export class Fleet {
     if (!u) return null;
     step = { ...step, t: this.time };
     if (u.kind === 'carrier') return this.orderCarrier(step);
+    if (u.kind === 'tanker' && (step.move === 'attack' || step.move === 'salvage')) return this.tankers.radio(u, 'Negative: we are unarmed. Escort, move, hold or recover.'), null;
     // A craft on her pad given somewhere to go is launched first.
-    const needsOut = step.move === 'move' || step.move === 'attack' || step.move === 'escort' || step.move === 'salvage';
+    const needsOut = step.move === 'move' || step.move === 'attack' || step.move === 'escort' || step.move === 'salvage' || step.move === 'strike';
+    if (step.move === 'strike' && !u.bombers) return null; // only bombers carry Mattocks
     const steps = needsOut && !u.crafts.some((c) => c.out) && !(then && u.plan.some((s) => s.move === 'launch')) && u.crafts.some((c) => c.state === 'parked') ? [{ move: 'launch', t: this.time }, step] : [step];
     if (step.move === 'escort' && step.of) step.off = this.escortOffset(u, step.of);
     // A formation's move puts her in it; any other order given now takes her out (ordered alone, she flies alone).
@@ -512,7 +536,9 @@ export class Fleet {
     if (f) return `move in ${FORM_NAME[f.shape]} to a point ${km(f.at.distanceTo(this.G.C.obj.position))} from the carrier`;
     if (s.move === 'move') return `move to a point ${km(s.at.distanceTo(this.G.C.obj.position))} from the carrier`;
     if (s.move === 'attack') return `attack the ${this.foe(s.foe)?.name.toLowerCase() ?? 'contact'}`;
+    if (s.move === 'strike') return `strike the ${this.foe(s.foe)?.name.toLowerCase() ?? 'contact'}'s ${this.strikeTarget(s)?.part.name.toLowerCase() ?? s.part}`;
     if (s.move === 'escort') return `escort the ${s.of?.startsWith('m:') ? this.G.missions?.thingName(s.of.slice(2)) ?? 'ship' : this.unit(s.of)?.name.toLowerCase() ?? 'carrier'}`;
+    if (s.move === 'refuel') return `to ${this.unit(s.of)?.name ?? 'a tanker'} for gas`;
     if (s.move === 'salvage') return `${s.why === 'scan' ? 'survey' : s.why === 'board' ? 'board' : 'salvage'} the ${this.G.missions?.thingName(s.thing) ?? 'thing'}`;
     if (u?.rider) return { launch: 'drop from her bay', recover: `back to her bay under the ${u.mother?.name ?? 'frigate'}`, hold: 'hold station' }[s.move] ?? s.move;
     return { launch: u?.kind === 'frigate' ? 'cast off' : 'launch', recover: u?.kind === 'frigate' ? 'back to her mooring' : 'recover aboard', hold: 'hold station' }[s.move] ?? s.move;
@@ -532,7 +558,7 @@ export class Fleet {
     if (n('landing')) bits.push(`${n('landing')} landing`);
     if (n('parked')) bits.push(`${n('parked')} aboard`);
     if (n('lost')) bits.push(`${n('lost')} lost`);
-    return `${bits.join(', ')}${u.note ? ` · ${u.note}` : ''}`;
+    return `${u.bingo ? 'BINGO · ' : ''}${bits.join(', ')}${u.note ? ` · ${u.note}` : ''}`;
   }
 
   // --- formations ----------------------------------------------------------------------------------------------------
@@ -765,6 +791,7 @@ export class Fleet {
     // The carrier: a finished plan is done with.
     if (this.carrier.plan.length && !G.pilot?.busy) this.carrier.plan = [];
     this.formsFrame(dt);
+    this.tankers.frame(dt); // who is fighting (for their gas), bingo, the tankers' stations
     for (const g of this.groups) this.groupFrame(g, dt);
     this.fight(dt);
     this.bay();
@@ -789,6 +816,9 @@ export class Fleet {
         const ph = F.phase;
         c.state = ph === 'flying' ? 'out' : ph === 'launch' ? 'launch' : ph === 'landing' || ph === 'turn' ? 'landing' : ph === 'wrecked' ? 'lost' : 'parked';
         c.v.copy(F.body.vel);
+        const T = this.G.L.fighter.flight.tank; // her tanks as the cockpit has them, for her card and her bingo
+        c.prop = Math.max(0, Math.min(1, F.flight.prop.main / T.main));
+        c.gas = Math.max(0, Math.min(1, F.flight.prop.rcs / T.rcs));
         if (c.state === 'out') {
           c.s ??= Mover.state(c.mesh.position, F.body.vel, _a.set(0, 0, -1).applyQuaternion(c.mesh.quaternion));
           c.s.p.copy(c.mesh.position);
@@ -835,12 +865,15 @@ export class Fleet {
       if (!g.crafts.some((c) => c.state === 'launch' || (c.state === 'parked' && !c.real && c.ready))) this.next(g), (s = g.step);
     }
     for (const c of g.crafts) {
+      if (c.bomber && !c.real) c.mesh.userData.away = c.state !== 'parked'; // off her pad: the deck crew can't load her rails (weapons/mattocks.mjs)
       if (c.state === 'launch' && !c.real) this.launchFrame(c, dt);
       else if (c.state === 'landing' && !c.real) this.landFrame(c, dt);
       else if (c.state === 'parked' && !c.ready && (c.rearmT -= dt) <= 0) {
         c.ready = true;
         c.ammo = c.ammoMax;
-        c.prop = 1;
+        c.prop = c.gas = 1;
+        if (c.kind === 'tanker') this.tankers.refilled(c);
+        if (c.bomber) this.railsFill(c); // the deck crew's last job on a Skua: her rails
         // In her frigate's bay: fuel and rounds from the frigate; missiles and repairs only from the carrier's deck crew,
         // so only while the frigate lies at her mooring.
         if (c.bay && this.motherOf(c)?.state === 'parked') (c.missiles = c.missilesMax), (c.hull = c.hullMax);
@@ -854,9 +887,10 @@ export class Fleet {
       return;
     }
     if (s?.move === 'recover') return this.recoverFrame(g, dt);
+    if (s?.move === 'refuel') return this.tankers.refuelFrame(g, dt);
     const T = _a, vT = _b.set(0, 0, 0);
     let hold = false, form = null;
-    if (!s || s.move === 'hold' || s.move === 'launch') {
+    if (!s || s.move === 'hold' || s.move === 'launch' || g.serving) {
       g.holdAt ??= lead.pos(new THREE.Vector3());
       T.copy(g.holdAt);
       hold = true;
@@ -877,6 +911,15 @@ export class Fleet {
       T.setLength(stand).add(F.p);
       vT.copy(F.v);
       g.target = F;
+    } else if (s.move === 'strike') {
+      const F = this.foe(s.foe), A = F && this.strikeTarget(s);
+      if (!A || A.part.out || !g.crafts.some((c) => c.out && this.railsLeft(c))) return this.strikeOver(g, !A ? 'gone' : A.part.out ? 'out' : 'empty');
+      T.copy(lead.pos(_c)).sub(A.at);
+      if (T.lengthSq() < 1) T.set(1, 0, 0);
+      T.setLength(this.G.L.skua.mattock.range * STRIKE.stand).add(A.at);
+      vT.copy(F.v);
+      g.target = F;
+      this.strikeFire(g, A, F, dt);
     } else if (s.move === 'escort') {
       const of = this.posOfUnit(s.of, _c);
       if (!of) return this.next(g);
@@ -907,6 +950,7 @@ export class Fleet {
       g.note = form.phase === 'form' ? 'in her slot, waiting on the rest' : `in formation · ${PHASE_NAME[Gd.ph] ?? Gd.ph} · ${km(Gd.p.distanceTo(form.at))} to go`;
       this.place(lead);
       lead.prop = Math.max(0, lead.prop - (Gd.ph === 'burn' || Gd.ph === 'brake' ? dt / 600 : Gd.ph === 'jets' ? dt / 6000 : 0));
+      this.tankers.burn(lead, g, lead.s.ph, dt);
     } else if (!lead.real) {
       // A cutter keeps to flight control's speed near the carrier, as her crew pilot does when she is flown for real
       // (berth.mjs `RECOVER`: 20 m/s inside 900 m), and opens up to her cruise over the next kilometre.
@@ -926,7 +970,8 @@ export class Fleet {
       } else if (s?.move === 'move' && lead.s.ph === 'there' && !W) this.next(g);
       this.place(lead);
       lead.prop = Math.max(0, lead.prop - (lead.s.ph === 'burn' || lead.s.ph === 'brake' ? dt / 600 : lead.s.ph === 'jets' ? dt / 6000 : 0));
-    } else g.note = 'flown by you';
+      this.tankers.burn(lead, g, lead.s.ph, dt);
+    } else g.note = lead.kind === 'tanker' ? 'gone to your fighter with her hose' : 'flown by you';
     // The wingmen: in their slots off the lead.
     noseQuat(lead.s.nose, _q);
     let k = 1;
@@ -938,6 +983,7 @@ export class Fleet {
       c.s.v.copy(lead.real ? this.G.fighter.body.vel : lead.s.v);
       c.s.nose.copy(lead.s.nose);
       c.prop = lead.prop;
+      c.gas = lead.gas;
       this.place(c);
     }
   }
@@ -985,6 +1031,7 @@ export class Fleet {
 
   /** Off the pad and down the lane (a fighter), or out on the cradle's arms (a cutter); then hers in the world. */
   launchFrame(c, dt) {
+    if (c.kind === 'tanker') return this.tankers.launchFrame(c, dt); // off her stand along the hangar (tankers.mjs)
     c.t += dt;
     const w = c.mesh, h = c.home;
     const ahead = _a.set(0, 0, -1).applyQuaternion(h.quat);
@@ -1034,6 +1081,7 @@ export class Fleet {
   /** The point off her door that a craft comes home through, in the world. */
   gateOf(c, out = new THREE.Vector3()) {
     const { C, L } = this.G;
+    if (c.kind === 'tanker') return this.tankers.gateOf(c, out);
     if (c.bay) return c.home.parent.localToWorld(out.set(c.home.pos.x, c.home.pos.y - (c.bay.drop ?? 16) - BAY.gate, c.home.pos.z));
     if (c.kind === 'fighter') {
       const [gx, gy] = L.fighter.landing.gate;
@@ -1146,6 +1194,7 @@ export class Fleet {
   }
 
   startLanding(c) {
+    if (c.kind === 'tanker') return this.tankers.startLanding(c);
     const w = c.mesh, h = c.home;
     this.G.C.obj.updateMatrixWorld(true);
     h.parent.attach(w);
@@ -1168,6 +1217,7 @@ export class Fleet {
   }
 
   landFrame(c, dt) {
+    if (c.kind === 'tanker') return this.tankers.landFrame(c, dt);
     c.t += dt;
     const k = Math.min(1, c.t / c.pathT), w = c.mesh;
     w.position.copy(c.path.getPointAt(smooth(k)));
@@ -1179,7 +1229,7 @@ export class Fleet {
     w.quaternion.copy(c.home.quat);
     c.state = 'parked';
     c.ready = false;
-    c.rearmT = REARM * (this.rearmK ?? 1); // the flight department's training (crew-life.mjs, phase 7)
+    c.rearmT = this.rearmOf(c) * (this.rearmK ?? 1); // the flight department's training (crew-life.mjs, phase 7)
     // The deck crew patch her up enough to fly; in a frigate's bay there is nobody to (the carrier's crew, at her mooring).
     if (!c.bay) c.hull = Math.max(c.hull, c.hullMax * 0.5);
     if (c.kind === 'fighter' && !c.bay) this.G.C.bus?.emit('landed', { pad: c.pad, cheap: true });
@@ -1196,7 +1246,7 @@ export class Fleet {
         if (!c.out || c.real || c.state === 'lost') continue;
         const p = c.pos(_a);
         // Ours fire.
-        const gun = GUNS[c.kind];
+        const gun = GUNS[c.bomber ? 'skua' : c.kind];
         if (u.weapons !== 'hold' && c.ammo > 0 && (c.gunT -= dt) <= 0) {
           c.gunT = gun.every;
           const told = u.step?.move === 'attack' ? u.step.foe : null;
@@ -1262,6 +1312,136 @@ export class Fleet {
     for (const r of c.group.carries?.crafts ?? []) if (r.state === 'parked' || r.state === 'launch' || r.state === 'landing') (r.state = 'lost'), (r.hull = 0);
   }
 
+  // --- bombers: the Strike order (design/PLAYABLE.md, "The Skua") ----------------------------------------------------
+
+  /** Seconds on her pad before a craft is ready again: a Skua's rails take longer than a fighter's turnaround. */
+  rearmOf(c) {
+    return c.bomber ? this.G.L.skua?.rearm?.cheap ?? REARM : REARM;
+  }
+
+  /** A Skua's rails (her model's `userData.rails`: weapons/mattocks.mjs keeps them for the one you fly, the same). */
+  railsOf(c) {
+    return (c.mesh.userData.rails ??= Array(this.G.L.skua?.mattock?.count ?? 0).fill(true));
+  }
+
+  railsLeft(c) {
+    return c.bomber ? this.railsOf(c).filter(Boolean).length : 0;
+  }
+
+  railsFill(c) {
+    const r = this.railsOf(c);
+    r.fill(true);
+    c.mesh.userData.mattocks?.forEach((m) => m && (m.visible = true));
+  }
+
+  /** What a strike step aims at: `{ foe` (weapons/mattocks.mjs `aimFoes`), `part` (its aim point), `at` (world) } or null. */
+  strikeTarget(s) {
+    const foe = this.G.guns?.aimFoes?.().find((x) => x.key === s.foe);
+    const part = foe?.aims.by[s.part];
+    if (!part) return null;
+    foe.obj.updateWorldMatrix(true, false);
+    return { foe, part, at: foe.obj.localToWorld(new THREE.Vector3(...part.at)) };
+  }
+
+  /** The cheap bombers' releases: each out within reach of the part and not opening on her holds her nose on it for the
+   *  Mattock's `lock` s, then they release in turn, `gap` s apart, as many as the part still needs and `spare` more (its
+   *  hits less those already on it and those on their way: one shot down in its last kilometre is made good). */
+  strikeFire(g, A, F, dt) {
+    const K = this.G.L.skua.mattock, guns = this.G.guns;
+    // Within reach and not opening on her faster than `STRIKE.opening` (a Mattock has its own drive: closing is fine).
+    const ready = g.crafts.filter((c) => {
+      if (!c.out || c.real || !this.railsLeft(c)) return false;
+      const to = _b.subVectors(A.at, c.pos(_c)), d = to.length();
+      return d < K.range * 0.92 && -_c.copy(c.v).sub(F.v).dot(to) / Math.max(1, d) < STRIKE.opening;
+    });
+    const flying = guns.torps.filter((t) => !t.dead && t.mattock && t.mattock.foe === A.foe && t.mattock.part === A.part.id).length;
+    const need = (A.part.hits ?? 1) - A.part.got + STRIKE.spare - flying; // a salvo: one alone meets all her point defence
+    const tag = `${A.part.name.toLowerCase()}`;
+    if (!ready.length) {
+      g.strikeLockT = 0;
+      if (flying) g.note = `strike: ${flying} Mattock${flying > 1 ? 's' : ''} on the way to her ${tag}`;
+      return;
+    }
+    if ((g.strikeLockT = (g.strikeLockT ?? 0) + dt) < K.lock) return void (g.note = `strike: locking on her ${tag}`);
+    g.strikeGapT = (g.strikeGapT ?? 0) - dt;
+    if (need <= 0) return void (g.note = `strike: ${flying} Mattock${flying > 1 ? 's' : ''} on the way to her ${tag}`);
+    if (g.strikeGapT > 0) return;
+    g.strikeN = ((g.strikeN ?? -1) + 1) % ready.length;
+    this.fireFrom(ready[g.strikeN], A);
+    g.strikeGapT = STRIKE.gap;
+    g.note = `strike: Mattock away at her ${tag}`;
+  }
+
+  /** One Mattock off cheap craft `c`'s next loaded rail at `A` (weapons/mattocks.mjs `launchMattock`). */
+  fireFrom(c, A) {
+    const K = this.G.L.skua.mattock, w = c.mesh, rails = this.railsOf(c), k = rails.findIndex(Boolean);
+    if (k < 0) return;
+    w.updateWorldMatrix(true, false);
+    const p = w.localToWorld(new THREE.Vector3(...K.rails[k]));
+    const down = _b.set(0, -1, 0).transformDirection(w.matrixWorld);
+    this.G.guns.launchMattock({ p, vel: c.v.clone().addScaledVector(down, K.push), q: w.getWorldQuaternion(new THREE.Quaternion()), K, foe: A.foe, part: A.part, by: c.id });
+    rails[k] = false;
+    if (w.userData.mattocks?.[k]) w.userData.mattocks[k].visible = false;
+    this.log.push({ t: Math.round(this.time), id: c.id, mattock: A.part.id });
+  }
+
+  /** The strike is over: on to the next strike if there is one and Mattocks left, else home. */
+  strikeOver(g, why) {
+    const left = g.crafts.some((c) => c.out && this.railsLeft(c));
+    const say = { out: 'target is out', empty: 'rails empty', gone: 'target gone', 'no part': 'no such part on her' }[why] ?? why;
+    g.strikeLockT = 0;
+    if (g.plan[1]?.move === 'strike' && left) {
+      this.G.say?.(`${g.short}: ${say}. On to the next.`);
+      return this.next(g);
+    }
+    g.plan = [{ move: 'recover', t: this.time }, ...g.plan.slice(1).filter((st) => st.move !== 'strike')];
+    this.begin(g);
+    this.G.say?.(`${g.short}: ${say}. Turning for home.`);
+  }
+
+  /** The real Skua's AI pilot is done with its strike (skua-crew.mjs). */
+  strikeDone(fi, why) {
+    const g = this.realGroup();
+    if (g?.step?.move === 'strike') this.strikeOver(g, why);
+  }
+
+  /** The flight the craft you are in belongs to. */
+  realGroup() {
+    return this.groups.find((g) => g.kind === 'flight' && g.crafts.some((c) => c.real)) ?? null;
+  }
+
+  /** Where flight `g`'s step wants her lead now, for a real lead's own pilot (skua-crew.mjs `pilot`): `{ move, T, vT,
+   *  hold, F` (the foe, for an attack or a strike), `foe, part }`. As `groupFrame` works it out for a cheap lead. */
+  goalFor(g) {
+    if (!g) return null;
+    const s = g.step, lead = g.lead;
+    const vT = new THREE.Vector3();
+    if (!s || s.move === 'hold' || s.move === 'launch') {
+      if (lead) g.holdAt ??= lead.pos(new THREE.Vector3());
+      return { move: s?.move ?? 'hold', hold: true, T: g.holdAt, vT };
+    }
+    if (s.move === 'recover') return { move: 'recover' };
+    if (s.move === 'move') return { move: 'move', T: s.at.clone(), vT };
+    if (s.move === 'attack' || s.move === 'strike') {
+      const F = this.foe(s.foe);
+      if (!F) return { move: 'hold', hold: true, T: lead?.pos(new THREE.Vector3()) ?? null, vT };
+      const T = (lead?.pos(new THREE.Vector3()) ?? F.p.clone()).sub(F.p);
+      if (T.lengthSq() < 1) T.set(1, 0, 0);
+      T.setLength(s.move === 'attack' ? 900 : this.G.L.skua.mattock.range * STRIKE.stand).add(F.p);
+      return { move: s.move, T, vT: vT.copy(F.v), F, foe: s.foe, part: s.part };
+    }
+    if (s.move === 'escort') {
+      const of = this.posOfUnit(s.of);
+      if (!of) return null;
+      return { move: 'escort', T: of.add(s.off ?? vT), vT: this.velOfUnit(s.of, new THREE.Vector3()) };
+    }
+    if (s.move === 'salvage') {
+      const p = this.G.missions?.posOfThing(s.thing);
+      return p ? { move: 'move', T: s.off ? p.add(s.off) : p, vT: this.G.missions.velOfThing(s.thing, vT) } : null;
+    }
+    return null;
+  }
+
   /** A lost craft replaced (missions.mjs, the long burn): a new one on her pad or cradle, whole and full. */
   restore(c) {
     if (c.state !== 'lost') return;
@@ -1275,6 +1455,7 @@ export class Fleet {
     if (c.bay) c.missiles = c.missilesMax;
     c.berth?.P?.fittings?.snap(true);
     Object.assign(c, { state: 'parked', s: null, t: 0, ready: true, rearmT: 0, hull: c.hullMax, ammo: c.ammoMax, prop: 1 });
+    if (c.bomber) this.railsFill(c);
     c.v.set(0, 0, 0);
   }
 
@@ -1345,7 +1526,7 @@ export class Fleet {
     // Out: the real fighter, where she is, as fast as she goes.
     const w = c.mesh, wp = w.position.clone(), wq = w.quaternion.clone();
     const tank = G.L.fighter.flight.tank;
-    w.userData.prop = { main: tank.main * c.prop, rcs: tank.rcs * Math.max(0.3, c.prop) };
+    w.userData.prop = { main: tank.main * c.prop, rcs: tank.rcs * c.gas };
     c.home.parent.add(w);
     w.position.copy(c.home.pos);
     w.quaternion.copy(c.home.quat);
@@ -1383,6 +1564,7 @@ export class Fleet {
     const w = F.obj;
     c.s = Mover.state(w.position, F.body.vel, _a.set(0, 0, -1).applyQuaternion(w.quaternion));
     c.prop = Math.max(0, Math.min(1, F.flight.prop.main / G.L.fighter.flight.tank.main));
+    c.gas = Math.max(0, Math.min(1, F.flight.prop.rcs / G.L.fighter.flight.tank.rcs));
     c.state = 'out';
     c.real = false;
     G.cockpit?.detach();
@@ -1433,8 +1615,9 @@ export class Fleet {
   }
 
   whereOf(c) {
-    const fr = c.kind === 'frigate', home = c.bay ? `In her bay under the ${c.group.mother?.name ?? 'frigate'}` : fr ? 'At her mooring' : c.kind === 'cutter' ? 'On her cradle' : 'On her pad';
+    const fr = c.kind === 'frigate', home = c.bay ? `In her bay under the ${c.group.mother?.name ?? 'frigate'}` : fr ? 'At her mooring' : c.kind === 'cutter' ? 'On her cradle' : c.kind === 'tanker' ? 'On her stand' : 'On her pad';
     if (c.bay && c.state === 'launch') return 'Dropping from her bay';
+    if (c.kind === 'tanker' && c.state === 'parked') return c.ready ? (c.spot.home ? home : 'Out on a rescue from the cockpit') : `${home}, filling`;
     if (c.bay && c.state === 'landing') return 'Rising into her bay';
     if (c.state === 'parked') return c.ready ? home : `${home}, refuelling`;
     if (c.state === 'lost') return 'Lost';
@@ -1542,8 +1725,8 @@ export class Fleet {
       id: g.id, weapons: g.weapons, plan: g.plan.map(step), holdAt: g.holdAt ? pt(g.holdAt) : null,
       began: g.began, lastLaunch: g.lastLaunch ?? null, form: g.form ?? null, locked: g.locked ?? null,
       crafts: g.crafts.map((c) => {
-        const o = { id: c.id, state: c.state === 'launch' ? 'parked' : c.state === 'landing' ? 'parked' : c.state, hull: c.hull, ammo: c.ammo, prop: c.prop, missiles: c.missiles, ready: c.ready, rearmT: c.rearmT };
-        if (c.state === 'landing') Object.assign(o, { ready: false, rearmT: REARM * (this.rearmK ?? 1) });
+        const o = { id: c.id, state: c.state === 'launch' ? 'parked' : c.state === 'landing' ? 'parked' : c.state, hull: c.hull, ammo: c.ammo, prop: c.prop, gas: c.gas, load: c.load ? { ...c.load } : undefined, missiles: c.missiles, ready: c.ready, rearmT: c.rearmT };
+        if (c.state === 'landing') Object.assign(o, { ready: false, rearmT: this.rearmOf(c) * (this.rearmK ?? 1) });
         if (c.state === 'launch') Object.assign(o, { ready: true });
         if (c.state === 'out') {
           const w = c.mesh, v = (c.s?.v ?? c.v).clone().sub(body.vel);
@@ -1599,7 +1782,8 @@ export class Fleet {
       for (const cs of s.crafts ?? []) {
         const c = g.crafts.find((x) => x.id === cs.id);
         if (!c) continue;
-        Object.assign(c, { hull: cs.hull, ammo: cs.ammo, prop: cs.prop, missiles: cs.missiles, ready: cs.ready, rearmT: cs.rearmT ?? 0 });
+        Object.assign(c, { hull: cs.hull, ammo: cs.ammo, prop: cs.prop, gas: cs.gas ?? 1, missiles: cs.missiles, ready: cs.ready, rearmT: cs.rearmT ?? 0 });
+        if (c.load && cs.load) Object.assign(c.load, cs.load);
         if (cs.state === 'lost') {
           this.G.scene.attach(c.mesh);
           Object.assign(c, { state: 'lost', hull: 0, s: null });
@@ -1616,6 +1800,7 @@ export class Fleet {
           c.v.copy(vel);
           if (c.kind === 'fighter') foldWings(w, 0), setGear(w, 0);
           if (c.bay) c.bay.set?.(0);
+          if (c.kind === 'tanker') this.tankers.ensure(c);
           c.berth?.P?.fittings?.snap(false);
         }
       }

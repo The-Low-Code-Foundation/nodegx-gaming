@@ -77,6 +77,7 @@ import { TRAITS } from '../src/core/crew/traits.mjs';
 import { BOUGHT as BOUGHT_OFFERS, ALL as OFFERS } from '../src/core/crew/offers.mjs';
 import { CrewSim } from '../src/core/crew/sim.mjs';
 import { MISSIONS, checkMission, playThrough } from '../src/core/missions.mjs';
+import { checkAims } from '../src/core/aims.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url)).replace(/\/$/, '');
 
@@ -179,6 +180,19 @@ export async function check({ root = ROOT, ship = 'carrier' } = {}) {
   }
   for (const t of W8.turrets ?? []) if (!(L.mounts ?? []).some((m) => m.id === t.mount)) problems.push(`turret ${t.mount} has no mount`);
 
+  // ---- aim points (src/core/aims.mjs): where a Mattock can be locked on a ship, the raider's and any ship's own ----
+  for (const [where, A] of [['weapons.raider.aims', W8.raider?.aims], ['aims', L.aims]]) if (A) problems.push(...checkAims(A, where));
+  // ---- the Skua (tools/skua.mjs): her loaded mass, her rails, her turret's arcs, and every pad that names a craft ----
+  for (const [k, p] of (L.fighters ?? []).entries()) if (p.craft && !L[p.craft]) problems.push(`fighters[${k}]: craft "${p.craft}" has no layout entry of that name`);
+  if (L.skua) {
+    const S = L.skua, K = S.mattock, T = S.turret;
+    if (S.kind !== 'skua') problems.push('skua: kind is not "skua"');
+    if (!K || K.rails?.length !== K.count) problems.push(`skua.mattock: ${K?.rails?.length} rails for ${K?.count} Mattocks`);
+    else if (Math.abs(S.empty + K.count * K.mass - S.mass) > 1) problems.push(`skua: mass ${S.mass} is not empty ${S.empty} + ${K.count} × ${K.mass}`);
+    if (!T || !(T.elev[0] < T.elev[1]) || !(T.train > 0)) problems.push('skua.turret: its arcs are not train > 0 and elev [down, up]');
+    if (!(S.flight?.tank?.rcs > 0)) problems.push('skua.flight.tank: no jet gas');
+  }
+
   // ---- the berths ----
   for (const [i, b] of (L.berths ?? []).entries()) {
     const at = `berths[${i}] (${b.id})`, e = 0.011;
@@ -201,11 +215,12 @@ export async function check({ root = ROOT, ship = 'carrier' } = {}) {
     const gx = lock?.at ?? 0;
     short('the gangway', Math.min(Math.abs(bx[0] - gx), Math.abs(bx[1] - gx)) - BERTH.gangway);
     if (bx[0] < gx && bx[1] > gx) problems.push(`${at}: she lies across the gangway`);
-    // the fighters on her side and their runs out of the door (a strip as wide as a fighter, from the pad to the wall)
-    const fw = (L.fighter?.size?.[0] ?? 3.6) / 2;
+    // the fighters on her side and their runs out of the door (a strip as wide as the craft on the pad, a fighter or a
+    // Skua, from the pad to the wall)
     for (const [k, p] of (L.fighters ?? []).entries()) {
       if (Math.sign(p.at[0] - gx) !== Math.sign(b.at[0] - gx)) continue;
-      short(`fighter pad ${k + 1} and its launch run`, Math.max(bz[0] - (p.at[1] + fw), p.at[1] - fw - bz[1]));
+      const fw = ((p.craft && L[p.craft]?.size?.[0]) || L.fighter?.size?.[0] || 3.6) / 2;
+      short(`${p.craft ?? 'fighter'} pad ${k + 1} and its launch run`, Math.max(bz[0] - (p.at[1] + fw), p.at[1] - fw - bz[1]));
     }
     for (const o of (L.berths ?? []).filter((o) => o !== b && o.box)) short(`${o.id}`, Math.max(bx[0] - o.box.x[1], o.box.x[0] - bx[1], bz[0] - o.box.z[1], o.box.z[0] - bz[1]));
     // her bay door: a clear opening in front of her, and her way out through it

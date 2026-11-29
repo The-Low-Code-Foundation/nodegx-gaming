@@ -272,12 +272,16 @@ export const raidParts = {
     // Steer for the next waypoint, which is in the carrier's frame (it moves and turns with her; `fixedQ`: it only moves).
     // Seen coming, it is still on its way in: the approach flies it (`approachFrame`).
     const wp = R.wps[R.wi];
-    if (R.approach) this.approachFrame(R, dt);
+    // A Mattock's hits (weapons/mattocks.mjs, `R.aims`): her drive out, she drifts; her parts out, they stop.
+    const A = R.aims;
+    if (R.adrift) this.adriftFrame(R, dt);
+    else if (R.approach) this.approachFrame(R, dt);
     else this.passFrame(R, wp, dt);
     R.sinceHit += dt;
     // Its turrets track the carrier.
     const centre = this.C.obj.position;
     for (const t of R.obj.userData.turrets ?? []) {
+      if (t.out) continue;
       t.yaw.worldToLocal(_a.copy(centre));
       t.yaw.rotation.y = Math.atan2(-_a.x, -_a.z) + t.yaw.rotation.y;
       t.pitch.rotation.x = clamp(Math.atan2(_a.y, Math.hypot(_a.x, _a.z)), -0.2, 0.8);
@@ -285,8 +289,8 @@ export const raidParts = {
     const dist = R.obj.position.distanceTo(centre);
     // Its torpedoes: a salvo every so often while the carrier is in their reach, until it has none left.
     const T = K.torpedo;
-    if (T && !R.target && !wp.leave && R.torpLeft > 0 && (R.torpT -= dt) <= 0 && dist > T.range[0] && dist < T.range[1]) {
-      R.torpT = T.every * (0.8 + 0.4 * this.rand());
+    if (T && !R.target && !wp.leave && R.torpLeft > 0 && !A?.isOut('tubes') && (R.torpT -= dt) <= 0 && dist > T.range[0] && dist < T.range[1]) {
+      R.torpT = T.every * (0.8 + 0.4 * this.rand()) * (A?.isOut('bridge') ? 2 : 1);
       for (let i = 0; i < Math.min(T.salvo, R.torpLeft); i++) this.launchAtCarrier(R, i);
       R.torpLeft -= Math.min(T.salvo, R.torpLeft);
       if (!this.torpCalled || this.time - this.torpCalled > 12) {
@@ -299,13 +303,15 @@ export const raidParts = {
     if (K.pdc) this.raiderPdc(R, dt);
     // Its guns, on a pass.
     R.gunT -= dt;
-    if (K.gun && wp.fire && dist < K.gun.range && R.gunT <= 0) {
-      R.gunT = K.gun.every[0] + this.rand() * (K.gun.every[1] - K.gun.every[0]);
+    // Her turrets a Mattock has put out (none: no shells; one: half as many), and her bridge hit (half as often again).
+    const gunsUp = A ? (R.obj.userData.turrets ?? []).filter((t) => !t.out).length : 2;
+    if (K.gun && wp.fire && gunsUp && dist < K.gun.range && R.gunT <= 0) {
+      R.gunT = (K.gun.every[0] + this.rand() * (K.gun.every[1] - K.gun.every[0])) * (A ? (gunsUp < 2 ? 2 : 1) * (A.isOut('bridge') ? 2 : 1) : 1);
       this.raiderShot(R);
     }
     // Its turrets turn on a fighter that comes within reach: light, quick shots, led for how she is flying now.
     const fi = this.fighter;
-    if (K.flak && fi?.flying && !this.crippled && !wp.leave && (R.flakT = (R.flakT ?? 1.5) - dt) <= 0 && fi.obj.position.distanceTo(R.obj.position) < K.flak.range) {
+    if (K.flak && fi?.flying && gunsUp && !this.crippled && !wp.leave && (R.flakT = (R.flakT ?? 1.5) - dt) <= 0 && fi.obj.position.distanceTo(R.obj.position) < K.flak.range) {
       R.flakT = K.flak.every[0] + this.rand() * (K.flak.every[1] - K.flak.every[0]);
       this.flakShot(R, fi);
     }

@@ -32,6 +32,7 @@ import { Flight, controls } from './flight.mjs';
 import { DriveFx } from './gas.mjs';
 import { foldWings, openCanopy } from '../ships.mjs';
 import { setGear } from './fighter-model.mjs';
+import { padSpec, padGeom } from './craft.mjs';
 import { clamp } from '../util.mjs';
 
 const LIFT_T = 1.6; // seconds to rise off the pad
@@ -57,17 +58,13 @@ export class Fighter {
   constructor(C, scene, { gas, audio = null, debug = false } = {}) {
     this.C = C;
     this.scene = scene;
-    this.S = C.L.fighter;
-    this.berth = null; // what she is parked in (the hangar deck's group): she goes back into it to land
-    this.body = new Rigid({ mass: this.S.mass, size: this.S.size });
-    this.flight = new Flight(this.S.flight, this.body, this.S.thrusters.main[0].force);
-    this.flight.boostSpec = this.S.g ?? null; // hard burn (Shift with W)
-    this.gl = new GLoad(this.S.g ?? { tolerate: 99, onset: 0, juiceCut: 1, recover: 1, juice: 0 }); // what the g does to you
-    this.fx = new DriveFx(gas, this.flight); // her flame, gas and jets, moved onto whichever fighter you are in
+    this.gas = gas;
     this.audio = audio;
     this.debug = debug;
-    this.flight.on.ignite = () => this.audio?.ignite();
-    this.flight.on.cutoff = (secs) => this.audio?.cutoff(secs);
+    this.kits = new Map(); // per craft (the fighter, the Skua: craft.mjs): her body, Flight, GLoad and DriveFx
+    this.S = null;
+    this.useSpec(C.L.fighter);
+    this.berth = null; // what she is parked in (the hangar deck's group): she goes back into it to land
     this.ctl = controls();
     this.mouseMode = 'direct'; // or 'stick' (M)
     this.stick = { x: 0, y: 0 };
@@ -90,10 +87,46 @@ export class Fighter {
     this.view = 'cockpit';
     this.chasePos = new THREE.Vector3();
     this.inside = null;
+    this.ai = null; // (control frame, dt) => control frame: her own pilot flying while you are elsewhere in her (skua-crew.mjs)
     this.towed = false; // on a rescue tug's tow bar (rescue.mjs): hands off
     this.disabled = false; // shot dead in space (main.mjs, `fighter-down`): hands off until she is in
     this.held = null; // why she may not launch: under repair on her pad (fighter-repair.mjs sets it each frame)
     this.refuelHold = false; // a tank holed: no topping up until it is sealed
+  }
+
+  /** The craft she is: the fighter's spec, or another a pad holds (the Skua's, craft.mjs). Each craft keeps her own
+   *  body, Flight, g-load and drive effects, made the first time and swapped in as you board her. */
+  useSpec(S) {
+    if (this.S === S) return;
+    this.fx?.detach?.();
+    let k = this.kits.get(S);
+    if (!k) {
+      const body = new Rigid({ mass: S.mass, size: S.size });
+      const flight = new Flight(S.flight, body, S.thrusters.main[0].force);
+      flight.boostSpec = S.g ?? null; // hard burn (Shift with W)
+      flight.on.ignite = () => this.audio?.ignite();
+      flight.on.cutoff = (secs) => this.audio?.cutoff(secs);
+      const gl = new GLoad(S.g ?? { tolerate: 99, onset: 0, juiceCut: 1, recover: 1, juice: 0 }); // what the g does to you
+      const fx = new DriveFx(this.gas, flight); // her flame, gas and jets, moved onto whichever one you are in
+      this.kits.set(S, (k = { body, flight, gl, fx, full: S.mass }));
+    }
+    this.S = S;
+    this.body = k.body;
+    this.flight = k.flight;
+    this.gl = k.gl;
+    this.fx = k.fx;
+  }
+
+  /** A Skua's torpedoes aboard (`obj.userData.rails`, one per rail, true while loaded), and her mass to match. */
+  setMass() {
+    const S = this.S, w = this.obj;
+    if (!S.mattock || !w) return;
+    const n = (w.userData.rails ?? []).filter(Boolean).length;
+    this.flight.setMass(S.empty + n * S.mattock.mass);
+  }
+
+  get skua() {
+    return this.S?.kind === 'skua';
   }
 
   get aboard() {
@@ -118,6 +151,7 @@ export class Fighter {
   board(i, rider = null) {
     this.disabled = false;
     this.towed = false;
+    this.useSpec(rider ? this.C.L.fighter : padSpec(this.C.L, i));
     const w = rider ? rider.obj : this.C.fighters[i];
     this.rider = rider;
     this.index = rider ? -1 : i;
@@ -128,7 +162,9 @@ export class Fighter {
     this.out = rider ? (rider.outward ?? 1) : Math.sign(_v.set(0, 0, -1).applyQuaternion(w.quaternion).x) || -1; // the side she launches to and lands from
     // Each fighter keeps her own tanks: what you leave in her is what the next sortie starts with.
     w.userData.prop ??= { ...this.S.flight.tank };
+    if (this.S.mattock) w.userData.rails ??= Array(this.S.mattock.count).fill(true);
     this.flight.reset(w, w.userData.prop);
+    this.setMass();
     for (const p of [...(w.userData.plumes ?? []), ...(w.userData.halos ?? [])]) p.visible = false; // the old look
     this.fx.attach(w, w.userData.nozzle ?? null);
     this.powerT = 0;
@@ -157,7 +193,8 @@ export class Fighter {
     if (w.userData.strobe) w.userData.strobe.visible = false;
     openCanopy(w, 1);
     // Out of a frigate's fighter you climb up into the frigate (seats/fighter.mjs): no spot on this ship.
-    const spot = this.rider ? null : { x: this.home.pos.x + 1, z: this.home.pos.z - (this.C.boardAt ?? 4.6), yaw: Math.PI };
+    const pad = this.C.L.fighters?.[this.index];
+    const spot = this.rider ? null : { x: pad ? padGeom(this.C.L, pad).frameX : this.home.pos.x + 1, z: this.home.pos.z - (this.C.boardAt ?? 4.6), yaw: Math.PI };
     this.phase = 'parked';
     this.index = -1;
     this.obj = null;
@@ -190,6 +227,10 @@ export class Fighter {
     w.quaternion.copy(this.home.quat);
     w.visible = true;
     w.userData.prop = { ...this.S.flight.tank };
+    if (this.S.mattock) {
+      w.userData.rails = Array(this.S.mattock.count).fill(true);
+      for (const m of w.userData.mattocks ?? []) m.visible = true;
+    }
     w.userData.folded = 1;
     foldWings(w, 1);
     setGear(w, 1);
@@ -435,7 +476,9 @@ export class Fighter {
     } else if (this.phase === 'flying') {
       // Blacked out, or on a rescue tug's tow bar (rescue.mjs), your hands are off the controls: the drive cuts, and
       // she flies on as she was (or as the tug takes her).
-      fl.frame(hands && !this.gl.out && !this.towed && !this.disabled ? this.controls(f, dt) : this.controls(IDLE, dt), dt);
+      // A Skua with you in her turret (skua-crew.mjs): her own pilot's hands (`ai` sets the control frame).
+      const free = !this.gl.out && !this.towed && !this.disabled;
+      fl.frame(hands && free ? this.controls(f, dt) : free && this.ai ? this.ai(this.controls(IDLE, dt), dt) : this.controls(IDLE, dt), dt);
     } else if (this.phase === 'landing') {
       this.t += dt;
       const k = Math.min(1, this.t / this.pathT);
@@ -469,8 +512,9 @@ export class Fighter {
         w.position.copy(pad);
         w.quaternion.copy(this.home.quat);
         this.phase = 'seated';
-        // On the pad: the deck crew hook her up and top up both tanks.
-        this.refuelT = REFUEL_T;
+        // On the pad: the deck crew hook her up and top up both tanks (a Skua's take longer: `rearm.tanks`; her rails
+        // are reloaded after, weapons/mattocks.mjs).
+        this.refuelT = this.S.rearm?.tanks ?? REFUEL_T;
         this.audio?.refill();
         this.gl.refill();
         this.C.bus?.emit('landed', { pad: this.index, manual: !!this.lastLanding?.manual });
@@ -546,7 +590,7 @@ export class Fighter {
       cam.quaternion.copy(q).multiply(_tilt);
       return;
     }
-    const want = w.localToWorld(_v.set(0, 3.4, 17));
+    const want = w.localToWorld(this.S.chase ? _v.set(...this.S.chase) : _v.set(0, 3.4, 17)); // the Skua's from further back
     if (this.chasePos.lengthSq() === 0) this.chasePos.copy(want);
     this.chasePos.lerp(want, Math.min(1, dt * 6));
     cam.position.copy(this.chasePos);

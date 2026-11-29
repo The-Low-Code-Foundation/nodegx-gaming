@@ -41,6 +41,7 @@
 import * as THREE from 'three';
 import { MeshBVH } from '../../vendor/three-mesh-bvh/index.module.js';
 import { hullBlast, zapTick } from './hitfx.mjs';
+import { objSpec } from './craft.mjs';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 // Physics scratch (hit placement).
@@ -313,10 +314,8 @@ export class FighterDamage {
     this.blazes = blazes;
     this.sfx = sfx;
     this.say = say;
-    this.S = C.L.fighter.damage;
-    this.hull = hull;
-    this.sum = this.S.parts.reduce((s, p) => s + p.hp, 0);
-    this.com = new THREE.Vector3(...C.L.fighter.flight.com);
+    this.base = hull; // the fighter's hull; a craft's `damage.hull` is a multiple of it (the Skua's 2.2)
+    this.craft(C.L.fighter);
     this.obj = null; // the fighter whose damage this is now (`attach`)
     this.st = this.fresh(); // hers: { parts, by, harm, decals, clean } (kept on her model, `userData.dmg`)
     this.hits = []; // the last twenty: { part, dmg, kind } (tests and the console)
@@ -328,10 +327,21 @@ export class FighterDamage {
     this.flicker = 0;
   }
 
-  /** A whole fighter's damage: every part at full health, no holes, no decals. */
-  fresh() {
-    const parts = this.S.parts.map((p) => ({ ...p, max: (p.hp / this.sum) * this.hull, hp: (p.hp / this.sum) * this.hull, holes: [], at: null, n: null, band: 'ok', work: null }));
-    return { parts, by: Object.fromEntries(parts.map((p) => [p.id, p])), harm: { drive: 1, blocks: this.C.L.fighter.flight.blocks.map(() => 1), leaks: [] }, decals: [], clean: true };
+  /** The craft whose parts these are (craft.mjs: the fighter, or the Skua): her damage spec, hull and centre of mass. */
+  craft(spec) {
+    if (this.spec === spec) return;
+    this.spec = spec;
+    this.S = spec.damage;
+    this.hull = this.base * (spec === this.C.L.fighter ? 1 : this.S.hull ?? 1);
+    this.sum = this.S.parts.reduce((s, p) => s + p.hp, 0);
+    this.com = new THREE.Vector3(...spec.flight.com);
+  }
+
+  /** A whole craft's damage: every part at full health, no holes, no decals. */
+  fresh(spec = this.spec) {
+    const S = spec.damage, sum = S.parts.reduce((s, p) => s + p.hp, 0), hull = this.base * (spec === this.C.L.fighter ? 1 : S.hull ?? 1);
+    const parts = S.parts.map((p) => ({ ...p, max: (p.hp / sum) * hull, hp: (p.hp / sum) * hull, holes: [], at: null, n: null, band: 'ok', work: null }));
+    return { parts, by: Object.fromEntries(parts.map((p) => [p.id, p])), harm: { drive: 1, blocks: spec.flight.blocks.map(() => 1), leaks: [] }, decals: [], clean: true };
   }
 
   /** Fighter `obj` is the one you are in (seats/fighter.mjs `board`, and each frame from the guns): her damage, kept on
@@ -339,6 +349,7 @@ export class FighterDamage {
   attach(obj) {
     if (!obj || this.obj === obj) return;
     this.obj = obj;
+    this.craft(objSpec(this.C.L, obj));
     this.st = obj.userData.dmg ??= this.fresh();
     this.alarm = null;
     this.flicker = 0;
@@ -349,7 +360,7 @@ export class FighterDamage {
 
   /** The damage kept on fighter `obj` (made whole if she has none yet). */
   of(obj) {
-    return obj === this.obj ? this.st : (obj.userData.dmg ??= this.fresh());
+    return obj === this.obj ? this.st : (obj.userData.dmg ??= this.fresh(objSpec(this.C.L, obj)));
   }
 
   get parts() {
@@ -401,6 +412,12 @@ export class FighterDamage {
   /** The guns' health (weapons/fighter-guns.mjs: one barrel, or jammed). */
   get gunsK() {
     const p = this.parts.find((q) => q.does === 'guns');
+    return p ? Math.max(0, p.hp) / p.max : 1;
+  }
+
+  /** A Skua's rails' health (weapons/mattocks.mjs: under `rails.cook` the release gear is wrecked and nothing fires). */
+  get railsK() {
+    const p = this.parts.find((q) => q.does === 'rails');
     return p ? Math.max(0, p.hp) / p.max : 1;
   }
 
@@ -536,7 +553,8 @@ export class FighterDamage {
     // A part takes what it can of `amt` (an armoured one, `armour` of it) and gives back what is left over.
     // `holes`: what it takes here can hole a tank (a shot, a burst's splinters; not a crash's shock through her).
     const give = (part, amt, at, n, holes = true) => {
-      const arm = part.armour ?? 1, take = Math.min(Math.max(0, part.hp), amt * arm);
+      // A Skua's rails with a torpedo still on them take more (`armourLoaded`): a warhead and its motor to set off.
+      const arm = (part.armourLoaded && this.obj?.userData.rails?.some(Boolean) ? part.armourLoaded : part.armour) ?? 1, take = Math.min(Math.max(0, part.hp), amt * arm);
       part.hp -= take;
       const g = got.get(part) ?? { amt: 0, holing: 0, at: at.clone(), n: n.clone() };
       g.amt += take;
@@ -650,6 +668,7 @@ export class FighterDamage {
       else if (p.does === 'tank') words.push(out ? `${p.name} gone.` : `${p.name} holed: venting.`);
       else if (p.does === 'radiator') words.push(`${p.name} ${out ? 'gone' : 'hit'}: drive limited.`);
       else if (p.does === 'guns') words.push(this.gunsK < this.S.guns.jam ? 'Guns jammed.' : this.gunsK < this.S.guns.one ? 'Guns hit: one barrel firing.' : 'Guns hit.');
+      else if (p.does === 'rails') words.push(k < (this.S.rails?.cook ?? 0.5) ? 'Torpedo rails wrecked: cannot release.' : 'Torpedo rails hit.');
       else if (p.does === 'cockpit') words.push(out ? 'Cockpit destroyed.' : this.cracked ? 'Canopy cracked.' : 'Cockpit hit.');
     });
     if (words.length) this.say?.(words.slice(0, 2).join(' '));
@@ -668,6 +687,7 @@ export class FighterDamage {
         note = flow > 0.05 ? `LEAK ${flow.toFixed(0)} KG/S` : p.holes.length ? 'HOLED' : '';
       }
       else if (p.does === 'guns') note = this.gunsK < this.S.guns.jam ? 'JAMMED' : this.gunsK < this.S.guns.one ? 'ONE BBL' : '';
+      else if (p.does === 'rails') note = k < (this.S.rails?.cook ?? 0.5) ? 'NO REL' : '';
       else if (p.does === 'cockpit') note = this.cracked ? 'CRACKED' : '';
       else if (p.does === 'radiator') note = k < 0.999 ? 'HEAT' : '';
       if (p.work) note = note ? `${p.work} ${note}` : p.work; // on her pad: what the repair crew are doing to it

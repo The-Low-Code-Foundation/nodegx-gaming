@@ -38,7 +38,10 @@ export const JET = {
   core: 34, // glows at the throat a second
   pop: 16, // filaments thrown wide the moment the valve opens
   k: 0.5, // brightness of the body
-  tint: [0.6, 0.76, 1.0] // what it cools to (linear light): cold, faintly blue
+  tint: [0.6, 0.76, 1.0], // what it cools to (linear light): cold, faintly blue
+  // A fighter's crossfeed (flight.mjs `cross`): dry of cold gas, her jets burn the drive's propellant, so the puff is
+  // hot gas: orange as it cools, a yellow-white throat, faster, longer and brighter.
+  hot: { tint: [1.0, 0.42, 0.1], throat: [1.0, 0.78, 0.45], speed: 1.45, len: 1.3, k: 1.8 }
 };
 
 /** A muzzle blast, for `size` 1 (a heavy turret's round). */
@@ -255,8 +258,8 @@ export class Puffs {
   /** A thruster's nozzle this frame: its mouth at world point `p`, the gas going along world unit `dir`, `k` (0..1) of
    *  full thrust, `s` the nozzle's scale (1 the carrier's, 0.3 the cutter's, 0.2 a fighter's). `key` stands for the
    *  nozzle: from where it was last frame comes its own velocity, which the gas keeps, and whether the valve has just
-   *  opened (the pop). Call it every frame, firing or not. */
-  jet(key, p, dir, k, dt, s = 1) {
+   *  opened (the pop). Call it every frame, firing or not. `hot` (0..1): burning propellant, not cold gas (`JET.hot`). */
+  jet(key, p, dir, k, dt, s = 1, hot = 0) {
     let c = this.carry.get(key);
     if (!c) this.carry.set(key, (c = { at: new THREE.Vector3().copy(p), on: false, t: -9 }));
     const seen = this.time - c.t < dt * 1.5 + 1e-6 && dt > 0;
@@ -268,9 +271,12 @@ export class Puffs {
     if (k < 0.02 || dt <= 0 || !this.enabled) return void (c.on = false);
     const fresh = !c.on;
     c.on = true;
-    const J = JET, g = Math.pow(s, J.grow), [tr, tg, tb] = J.tint;
+    const J = JET, H = J.hot, g = Math.pow(s, J.grow), mix = (a, b) => a + (b - a) * hot;
+    const tr = mix(J.tint[0], H.tint[0]), tg = mix(J.tint[1], H.tint[1]), tb = mix(J.tint[2], H.tint[2]);
+    const hr = mix(0.85, H.throat[0]), hg = mix(0.92, H.throat[1]), hb = mix(1, H.throat[2]), hk = mix(1, H.k);
     const kk = 0.45 + 0.55 * k; // size and light follow the throttle
-    const L = J.len * g * kk, sp = J.speed * g, life = L / sp, mouth = J.mouth * s, wide = 2 * Math.tan(J.half) * L;
+    const L = J.len * g * kk * mix(1, H.len), sp = J.speed * g * mix(1, H.speed), life = L / sp, mouth = J.mouth * s, wide = 2 * Math.tan(J.half) * L;
+    this.tint = hot > 0 ? [tr, tg, tb] : null; // the streaks' colour (`streak`)
     const dx = dir.x, dy = dir.y, dz = dir.z;
     // Two unit vectors across the jet.
     _x.set(1, 0, 0);
@@ -285,27 +291,28 @@ export class Puffs {
       const f = R(), v = sp * (0.8 + 0.4 * R());
       _p.copy(_prev).lerp(p, f);
       this.add(CONE, _p.x, _p.y, _p.z, _plat.x + dx * v, _plat.y + dy * v, _plat.z + dz * v, dx, dy, dz, f * dt, life * (0.8 + 0.4 * R()),
-        mouth * 0.6, L * (0.6 + 0.3 * R()), mouth, wide * (0.75 + 0.35 * R()), tr, tg, tb, J.k * kk);
+        mouth * 0.6, L * (0.6 + 0.3 * R()), mouth, wide * (0.75 + 0.35 * R()), tr, tg, tb, J.k * kk * hk);
     }
     // The filaments: thin streaks thrown out anywhere in the cone, the middle ones fastest.
     n = whole(J.streaks * kk * dt);
     for (let i = 0; i < n; i++) {
       const f = R();
-      this.streak(_p.copy(_prev).lerp(p, f), dir, f * dt, sp, life, mouth, L, 1, 0.5 * kk);
+      this.streak(_p.copy(_prev).lerp(p, f), dir, f * dt, sp, life, mouth, L, 1, 0.5 * kk * hk);
     }
     // The throat: a small hard glow, and a short bright cone that stays by the nozzle (the shock).
     n = whole(J.core * dt);
     for (let i = 0; i < n; i++) {
       const f = R(), q = 0.35 * mouth, v = sp * 0.35;
       _p.copy(_prev).lerp(p, f);
-      this.add(GLOW, _p.x + dx * q, _p.y + dy * q, _p.z + dz * q, _plat.x, _plat.y, _plat.z, dx, dy, dz, f * dt, 0.05 + 0.03 * R(), 0, 0, mouth * 2, mouth * 2.8, 0.85, 0.92, 1, 0.3 * kk);
-      this.add(CONE, _p.x, _p.y, _p.z, _plat.x + dx * v, _plat.y + dy * v, _plat.z + dz * v, dx, dy, dz, f * dt, life * 0.5, mouth * 0.5, L * 0.22, mouth * 0.8, mouth * 2.2, 0.9, 0.95, 1, 0.7 * kk);
+      this.add(GLOW, _p.x + dx * q, _p.y + dy * q, _p.z + dz * q, _plat.x, _plat.y, _plat.z, dx, dy, dz, f * dt, 0.05 + 0.03 * R(), 0, 0, mouth * 2, mouth * 2.8, hr, hg, hb, 0.3 * kk * hk);
+      this.add(CONE, _p.x, _p.y, _p.z, _plat.x + dx * v, _plat.y + dy * v, _plat.z + dz * v, dx, dy, dz, f * dt, life * 0.5, mouth * 0.5, L * 0.22, mouth * 0.8, mouth * 2.2, mix(0.9, H.throat[0]), mix(0.95, H.throat[1]), mix(1, H.throat[2]), 0.7 * kk * hk);
     }
     if (fresh) {
       // The valve opens: the first gas out goes wide, and the throat flashes.
-      for (let i = 0; i < J.pop; i++) this.streak(p, dir, dt, sp * 1.25, life, mouth, L, 1.7, 0.8 * kk);
-      this.add(GLOW, p.x, p.y, p.z, _plat.x, _plat.y, _plat.z, dx, dy, dz, dt, 0.09, 0, 0, mouth * 2.5, mouth * 6, 0.85, 0.92, 1, 0.8 * kk);
+      for (let i = 0; i < J.pop; i++) this.streak(p, dir, dt, sp * 1.25, life, mouth, L, 1.7, 0.8 * kk * hk);
+      this.add(GLOW, p.x, p.y, p.z, _plat.x, _plat.y, _plat.z, dx, dy, dz, dt, 0.09, 0, 0, mouth * 2.5, mouth * 6, hr, hg, hb, 0.8 * kk * hk);
     }
+    this.tint = null;
   }
 
   /** One filament of a jet from `at`, somewhere in the cone round `dir` (`spread` times as wide), on top of `_plat`. */
@@ -315,7 +322,7 @@ export class Puffs {
     _d.set(dir.x + ox, dir.y + oy, dir.z + oz).normalize();
     const v = sp * (0.6 + 0.55 * R()) * (1 - 0.35 * Math.min(r, 1)), lf = life * (0.45 + 0.55 * R()), off = mouth * 0.3;
     this.add(STREAK, at.x + ox * off, at.y + oy * off, at.z + oz * off, _plat.x + _d.x * v, _plat.y + _d.y * v, _plat.z + _d.z * v, _d.x, _d.y, _d.z, born, lf,
-      mouth * 0.4, Math.min(v * lf * 0.8, L * 0.45), mouth * 0.09, mouth * (0.2 + 0.25 * R()), J.tint[0], J.tint[1], J.tint[2], bright * (0.6 + 0.8 * R()));
+      mouth * 0.4, Math.min(v * lf * 0.8, L * 0.45), mouth * 0.09, mouth * (0.2 + 0.25 * R()), ...(this.tint ?? J.tint), bright * (0.6 + 0.8 * R()));
   }
 
   /** A gun fires: its muzzle at world point `p`, along world unit `d`. `size` 1 is a heavy turret's round (about 0.2 a

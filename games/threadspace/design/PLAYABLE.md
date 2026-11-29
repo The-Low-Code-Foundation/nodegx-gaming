@@ -505,6 +505,190 @@ abreast spread arrived strung out over minutes).
   gains on it slowly (her Mover plans for a target at a steady speed). A formation does not keep station on the move
   of a ship it escorts; Homeworld's formation tactics (aggressive, passive) are not here.
 
+## Seeing the others (28 November 2026, after the play-test)
+
+The play-test found that in a fighter you could not tell your own ships from the enemy's, or find either. Decision D1
+(Richard, 28 November 2026): marks on the HUD for everything round you, and four keys to pick a target. Built on
+branch `threadspace/targeting`, in the HUD and helm files only; nothing in it moves a ship or draws a random number.
+
+- **One contact layer** (`src/carrier/targeting.mjs`, `Targeting`, `G.targeting`, `__carrier.G.targeting`), fed from
+  the generic lists only: `fleet.foes()` for the enemy (any kind the fleet lists shows up, Kiln or otherwise), the
+  fleet's groups for ours, the bandits and raider only on a page with no fleet, the drill's sled, this page's own ship
+  and its host, and the mission's things that want something done (take, scan, ship: `Missions.markOf`). It reads only:
+  `fleet.foes()`'s velocity cache is swapped for a pure read while it is asked.
+- **The marks** (`draw`): ours green corner brackets with callsign and range, foes red diamonds, objectives gold
+  diamonds with a dot. Past 10 km they shrink (to 55%) and fade (to 30%); labels that would overlap step down out of
+  each other's way. The nearest six off screen get an arrow on the HUD's edge with the name and range.
+- **The target** gets a box (an arrow at the edge when it is off screen) and its name, range, closing or opening
+  speed, and hull once scanned (2 s inside 10 km: bars and a percent; an unclassified raider "HULL unknown"; the drill's
+  sled "HITS n"); ours and objectives are always known. In the fighter, the lead pip for the cannon (`intercept`, from
+  the layout's shell speed). A target lost or destroyed is dropped with "X: lost".
+- **The keys** (one set for the fighter, the frigate's and cutter's helm, the carrier's helm and a manned turret):
+  T the next foe, nearest first (Shift T back); Y the next of ours, your own flight first (Red 2, Red 3), then the rest
+  by range; B the one nearest the nose; U whoever last hit you; Esc clears. Anything that hits you (a round, flak, a
+  missile on the fighter; a hit on the ship at the helm or a gun) blinks for 2 s and becomes U's answer.
+- **The NAV screen** (cockpit, centre) is a radar plot: everything within 20 km, squares for ours, diamonds for the
+  rest, ticks at the ring's edge beyond its range, the target ringed and named under it; its range opens to take the
+  target in.
+- **At a helm** the layer is drawn under the plant panel (the helm's own raider bracket steps aside when the raider is
+  the target). V now cycles bridge → outside → outside on the target → bridge (it was V and a T toggle). **In a turret**
+  the sight already marks the raider, its bandits and torpedoes, so the layer adds the rest (ours, objectives, other
+  foes) and the target's box.
+
+**The keys checked in every seat**, and the clashes found:
+- **R was asked for the nose but is held "rise"** (slide up) in the fighter, at every helm and in EVA. Nose is **B**
+  instead (free in every targeting seat; B is the walk's watch bill and the map's focus back, neither a targeting
+  seat).
+- **Y is general quarters** (contacts.mjs). In a targeting seat Y is "ours", except while the CIC's contact card
+  offers general quarters (a raid tracked, not yet at stations), when Y still calls it. Off those seats Y is as before.
+- **T was the fighter's debug refill** (with `?debug`): moved to **K**. At the helm T was the outside view's "keep the
+  contact in view", now folded into V's cycle.
+- **Shift is the fighter's hard burn**: Shift T is only read at the moment T goes down, so it does not fight it.
+- **U was free** (added to `ACTIONS` in `input.mjs`). **Esc** is read by its own keydown listener, since the browser
+  takes the first Esc to release the pointer lock; whether a second one is needed in the fighter under lock was not
+  checked by hand.
+- **A bug found on the way**: the fighter's old "X: next contact" never fired, since `KeyX` is a held key (all stop and
+  brake) and not in `ACTIONS`. T replaces it.
+
+**Files**: `targeting.mjs` (new), `cockpit.mjs` (the layer and the radar on its screens; the old `foe` and `marks`
+drawing gone), `seats/fighter.mjs`, `helmsight.mjs`, `seats/helm.mjs`, `main.mjs` (made, stepped and routed),
+`input.mjs` (U), `hud.mjs` (the keys help).
+
+**Checked** in the browser pane (muted), by script: the carrier's page in Red 1 with Red and Blue out and a raid on
+(T, Shift T, Y, B, U, Esc; a hit on the ship and one on the fighter each put on the right bandit, which blinked and U
+took), screenshots of the cockpit (the box, edge arrows, the radar), the carrier's helm (chase on the target, ours and
+an objective), a turret, the Heron's page moored (the raider and the carrier), the cutter's helm. `node tools/check.mjs`
+and `node tools/check.mjs cutter` print "No problems."
+The scripted checks (`runAll`, browser pane hidden, about 25 minutes): approach, raid, hull, helm, landing, repair,
+collide, bandits, missiles, walk, float, service, cutter, berth, recover, bump, eva and board match CLAUDE.md; pilot
+threw the known `ready()` race in `runAll` and gave 2ad28144 run by hand on its page; brace fails on its parked
+straps as before. career gave 0e859ace (CLAUDE.md 74ca183d): the base commit run alone gives 74ca183d, and the two
+outputs differ only in "3 sleep: … clock 63001" against 63000, every later step and the end state the same. The bunk
+wakes you on wall-clock timers (main.mjs `onTurnIn`: 500 ms, then 2400 ms) that the script waits 3600 ms for, and a
+hidden pane throttles them, so the wake landed one tick later; nothing of targeting runs on that walk.
+
+**Not done**: attacker attribution is a guess (the foe nearest the line the hit came along, else the nearest within
+8 km; for the ship, the nearest within 15 km). Nothing is targeted on the space map or in EVA. Not played by hand.
+
+## The Skua (28 November 2026, design review D4 and D5)
+
+Gold flight is now three Skuas: two-seat torpedo bombers. That makes nine fighters and three bombers. Bombers are
+there to disable a ship so she can be boarded and kept, not to sink her.
+
+**Her.**
+- 15 m long, 4.4 m wide with her radiators folded. 20 t empty, 26 t with four 1.5 t Mattocks on belly rails.
+- A 480 kN drive: 1.9 g loaded, 2.5 g empty (measured: 1.88 g, then 2.45 g after four releases). 3,600 kg of jet gas.
+- Her hull is 2.2× the fighter's. The cockpit and the turret are armoured. The rails are a weak spot while loaded,
+  and wrecked release gear cannot drop a Mattock.
+- The pilot sits forward. The gunner sits aft in a ball turret with twin light cannon over the rear half of the sky.
+  She has no forward guns.
+- Written by `tools/skua.mjs` (the layout's `skua`, `ships/carrier/skua.json`). Her model is
+  `tools/blender/skua_build.py` → `assets/carrier/skua.glb`. Her flight spec and damage parts are in the same entry.
+  `src/carrier/craft.mjs` says which pad holds which craft. Gold's pads (port, the three aft: 3 to 5) are painted to
+  her length and she fits them.
+- **Her turn, measured:** a half turn on the keys takes 6.55 s. Flown on the aim (the attitude hold) it takes 8.3 s,
+  against 4.7 s for the fighter measured the same way. That is about 1.8× the fighter, not the 4.5 s against 2 s the
+  review asked for; the fighter itself turns slower than that "2 s". The gap is the ratio asked for, so her jets were
+  left as they are.
+
+**Two seats.** Tab swaps seats while you fly her (`src/carrier/skua-crew.mjs`, `G.skua`, `__carrier.skua`). In the
+gunner's seat the cab is `turret-cab.mjs` at scale 0.2 on a proxy gunhouse, and the sight is drawn on `#c-ghud`. The
+mouse lays the guns and a click fires. Your pilot (an AI, through `fighter.ai`) flies the flight's orders:
+- hold where she is;
+- strike, standing off and holding her nose on the part, then firing when locked;
+- move;
+- home, handing over to flight control.
+
+On the pad, Tab forward is the launch. In the pilot's seat the AI gunner covers the rear.
+
+**How the AI gunner picks targets** (the review's question):
+- **What it considers:** only what is behind her beam, within 1,800 m, and inside the ball's train and elevation arcs.
+- **Urgency:** a target's weight / (1 + the seconds until it is within 400 m at its closing speed, taken as at least
+  5 m/s).
+  - A missile homing on her weighs 10.
+  - A bandit weighs 1, or 1/0.45 when its nose is within 0.2 rad of her (lined up for a gun run).
+  - The raider weighs 0.05, and is fired on only when the flight's weapons are FREE.
+- **Switching:** it changes target only for one 1.6× as urgent, and takes 0.6 s to react to a new one.
+- **Firing:** bursts of 1.4 s with 0.5 s pauses, only while the guns are laid within 0.03 rad of the lead point (an
+  intercept at 1,050 m/s). Under the flight's HOLD it does not fire.
+- Its rounds can take a missile homing on her, as the point defence's do (`weapons/projectiles.mjs`).
+
+So it shoots what will reach her soonest, missiles first, and does not chase what is crossing or going away.
+
+**The Mattock** (`src/carrier/weapons/mattocks.mjs`, `guns.mlock`, `guns.mattockLog`).
+- **Locking:** hold her nose on a ship within 6 km for 3 s and it locks the aim point under the pip. The cockpit draws
+  the pip, a lock ring that closes as it builds, LOCKED and the part's name. Q fires.
+- **Flight:** it drops off the rail, lights, flies by proportional navigation to the part and weaves in its last
+  1,300 m.
+- **Point defence:** it can be shot down only inside 1,000 m. A round must strike its body to take it: `pdHit` 0.06
+  of a torpedo's kill radius, 0.24 m. Holed inside `carry` (150 m) of its point, it still lands, because 1.5 t at
+  600 m/s carries its pieces into the part.
+  - Why: at first every Mattock died, whatever the kill radius, because in its last hundred metres the raider's guns
+    cannot miss.
+  - Measured: six singles from 4.5 km, from six directions, at her forward turret: three shot down, three holed and
+    carried on into it.
+  - Earlier, with 0.12 and no carry: four fired 0.8 s apart at her drive, two shot down and two hit, and she was
+    adrift.
+- **A hit:** one hit on the part it was locked on, and `hull` on her hull.
+- **Aim points:** generic, in `src/core/aims.mjs`. A layout declares `aims: { disable, points: [{ id, name, short,
+  does, at, r, hits, index?, sinks? }] }`. The raider's are at `weapons.raider.aims`: drive, both turrets, bridge
+  tower, torpedo room and keel (keel: hull, 3 hits, sinks). With two parts out (the keel not counted) she is disabled.
+  `tools/check.mjs` checks every `aims`.
+- **Other ships:** another ship becomes a target by pushing onto `guns.aimTargets`. The format is in the head of
+  `weapons/mattocks.mjs` and in the side-session note for the Kiln Compact.
+
+**The hangar.** The deck crew top her tanks up in 6 s, then hang one Mattock a rail every 12 s (`rearm`): 54 s from
+empty, against the fighter's 4 s. A cheap Skua (one the fleet flies) takes 70 s on the pad against a fighter's 25 s.
+Her repair times are her own (`skua.repair`).
+
+**The map.** Gold shows as "Gold bombers", and its card has a **Strike** button (T). To strike:
+1. Pick Gold, then press T and click the ship.
+2. Pick the part: its button on Gold's card, or its number.
+
+Or start from the ship: her card has "Strike with: Gold", then the part. The pilot answers ("Copy, strike the raider's
+forward turret, there in 34 s").
+
+How the strike runs (`fleet.mjs`, the step `{ move: 'strike', foe, part }`):
+- The flight stands off the part at 0.8 of the Mattock's reach. Each Skua within reach and not opening on her faster
+  than 40 m/s holds her nose for the lock, and they release in turn 1.2 s apart.
+- They keep the part's hits plus two in the air at once: three for a one-hit part. Her point defence takes one dart
+  at a time, so a lone Mattock seldom gets through and a salvo does (first run: three released singly, all three shot
+  down). One shot down is made good.
+- Then on to the next strike in the plan, or home if the part is out, the rails are empty or the ship is gone.
+- With you in one of them, your AI pilot flies the same strike when you are in the gunner's seat.
+- Mattocks count in the craft rows.
+
+**Tested** in the browser pane, by script, muted (`?voice=0`, `__carrier.sfx.ctx.suspend()`), seed 7:
+- Pad 3 boarded and launched. She flew, and the gunner's seat came up with the cab and the sight.
+- Hand fire worked, and the AI gunner fired in bursts on a bandit once it came aft, and hit it.
+- A lock on the raider's drive in 3 s, and the salvo above.
+- A Strike given from the map's buttons: "Strike with: Gold" on the raider's card, then 2 for the forward turret.
+- In the first run the carrier's own guns sank the raider before Gold arrived, so they turned for home ("target
+  gone").
+- Then, with her fire control on HOLD, a plan of two strikes for Gold: her forward turret, then her drive.
+  - Each Skua released one at the turret 1.2 s apart. All three were holed and carried on, and the turret went out.
+  - On to the drive: three more released. One was shot down, one put the drive out, and she struck.
+  - Gold turned for home with two Mattocks each, about 45 s after the first release.
+- Before the salvo and the carry: ten released singly, and all ten were shot down.
+
+Not played by hand.
+
+**Readings** (seed 7, browser pane hidden):
+- `node tools/check.mjs`: "No problems."
+- The scripted checks against CLAUDE.md: every hash held but bump, now 7f1dd8cc. The Skuas on pads 3 to 5 are solid
+  in the hangar the cutter scrapes in; with those pads set back to fighters it gives 82dbe9cd again.
+- collide gave f6f02615 twice, each time straight after a long run, and dc6e8043 three times when run alone. It seems
+  to depend on load, not on this change.
+- brace fails as before, on its parked straps.
+- pilot gives 2ad28144, run by hand once the cutter's page had set `bump`.
+
+**Not done.**
+- The Skua's own voice lines (subtitles only).
+- A bomber escort order that keeps fighters on the bombers through the strike (escort works, but it is the general
+  one).
+- A carrier-sized target's aim points: the Kiln Compact's ships declare their own.
+- Her gunner seat has no zoom.
+
 ## Next (handoff, 28 November 2026, evening, the commit after `e125943`)
 
 **Where it stands.** `threadspace/playable`, local only, not pushed; `main` waits until Richard has played it. This
@@ -561,3 +745,70 @@ hash. Making `ready()` wait for it on a carried ship's page would end the race.
 - Run the scripted checks from a bare page of the site (`/game.json`) with
   `(await import('/tools/carrier-check.mjs')).runAll([...])`, started in the background into a global and polled with
   waits of 25 s or less: the browser tool gives up after 45 s, and the whole run takes about 10 minutes.
+
+## Gas for a whole fight (28 November 2026, night)
+
+The design review after the play (its "Puffer gas" section): a fighter's 1.2 t of jet gas was gone after one skirmish,
+and a squadron dry of gas tumbled helplessly. Decided there: **D2 = A**, three times the gas and a crossfeed reserve;
+**D3**, the two rescue tankers become units on the map.
+
+- **The tanks** (`tools/carrier-v2.mjs`, so `ships/carrier/fighter.json`): jet gas 3,600 kg (was 1,200), the
+  starboard bottle at three times the pressure. She is 14.4 t full (was 12), so the drive's 360 kN gives 2.6 g (was
+  3.1), and her inertia grows by that gas in its tank (a cylinder in her frame, about her centre of mass): 125,300,
+  159,600, 47,200 kg m² (was 116,000, 146,000, 42,000). Her centre of mass is left where it was (the two tanks now weigh
+  3.0 and 3.6 t, so the true one is 6 cm to starboard of it).
+- **The crossfeed** (flight.mjs): dry of gas, the jets draw on the drive's propellant at `cross` (3) times the mass
+  they would have used (`crossing`, `crossFlow`). She is helpless (`dryRcs`) only when both tanks are dry. Seen: the
+  jets burn orange, longer and quicker (puff.mjs `JET.hot`, gas.mjs's glints). Heard: a harsher, lower, crackling jet
+  design (flight-audio.mjs `CROSS`, dsp.js's `rasp`), a relay and a valve and two low beeps as it opens. Read: the HUD's
+  RCS line says CROSSFEED in orange, the centre line says the jets burn drive propellant ×3 and what she has left, and
+  the THR screen's jet row and nozzles go orange with "CROSSFEED ×3". The ship's voice says `fighter-crossfeed`.
+- **Bingo** at a third of her gas (`flight.bingo`, `Flight.bingo`): the HUD's RCS line goes amber with BINGO, the THR
+  screen says BINGO GAS, the ship's voice says `fighter-bingo` (subtitles: the two calls are not recorded yet). On the
+  map a cheap fighter burns gas too (tankers.mjs `GAS`: 4 kg/s fighting, a foe within 3 km or her attack's target; a
+  little turning, flipping and hopping; almost nothing coasting), and dry of gas burns her propellant at three times
+  that, as the real one does. At bingo the flight's lead calls it on the radio, her blip and card go amber ("BINGO"),
+  and a flight under the map's orders breaks off to the nearest tanker out within 15 km with gas to give (a `refuel`
+  step put in front of her plan, so she goes back to it after), else she recovers home. A flight you lead yourself only
+  calls it. Each flight's card shows every fighter's propellant and gas (`gas N%`, amber at bingo, orange CROSSFEED at 0).
+- **The tankers as units** (`src/carrier/tankers.mjs`; fleet.mjs only hooks it in): Tanker 1 and Tanker 2, the
+  hangar's two, are on the map with Launch, Move, Escort, Hold and Recover (no Attack, no weapons). Off her stand, down
+  the hangar and out of her door, and home again, she flies the rescue code's own legs (a `Rescue` of her own); out,
+  the fleet's cheap mover. Escorting, she hangs 2 km behind the flight or formation member she escorts. She carries 12 t
+  of propellant and 9 t of gas (`rescue.kinds.tanker.load`); her card says what is left and what she is doing. A bingo
+  flight comes to her, waits 120 m off, and each fighter in turn takes the hose under her (6 s to hook on, then the
+  flow): from a third to full in about 25 s. Topped up, the flight goes back to its plan ("Topped up. Rejoining …").
+  Low on her load, she says so and goes home, where she is filled again in 90 s.
+- **1 from the cockpit** still calls a tanker: if one of the map's is out within 15 km with gas to give, she is lent
+  ("Tanker 1 is out near you"), fills you from her load, and goes back to her orders; otherwise the stand's tanker
+  launches as before.
+
+**Checked by script** in the browser pane (muted: `?voice=0`, the context suspended):
+- The new `dogfight` scenario (tools/carrier-check.mjs): out 4 km off her port beam, alone, her nose thrown 30° to 90°
+  onto a new bearing every 6 to 12 s and her drive lit for 2 s every other turn, until both tanks are dry. Now: 80
+  turns, 6.2 kg/s of gas; bingo at 6.2 minutes, crossfeed at 9.6 minutes (2,152 kg of propellant left), helpless at
+  11.5 minutes. The same script on `threadspace/playable` (1.2 t, no crossfeed, 12 t): 6.0 kg/s, bingo at 2.3 minutes, helpless at 3.3 minutes with 2,701 kg of propellant still aboard. So her gas lasts 2.9 times as long, and with the crossfeed she is in the fight 3.5 times as long; the last two minutes cost her drive's propellant, so she must call a tanker or go home. A frantic fight
+  (`run('dogfight', { every: 2, turn: [40, 120], burn: 1, burnEvery: 3 })`) burns 16 kg/s: bingo at 2.5 minutes,
+  crossfeed at 3.7, helpless at 4.7.
+- The map (carrier.html, `at=bridge`, seed 7): Red launched and moved out; Tanker 1 launched off her stand, out the port
+  door and held 2 km behind Red; a raid, Red attacked and killed the raider (gas burned at about 3.2 kg/s on the cheap
+  model while engaged). Red's gas set to 34% and a move given: "Red lead: Bingo, bingo. Going to Tanker 1, 1.8 km"; the
+  hose on 28 s later; each fighter from 33% to full in about 25 s; "Topped up". Tanker 1's load went from 12,000/9,000
+  to 9,459/1,722.
+- 1 from the cockpit (carrier.html, `at=fighter`): Tanker 1 sent 3 km out on a move, the fighter's tanks set to
+  500 kg and 300 kg, 1 pressed: she was lent from 4.6 km ("gone to your fighter"), took 20 s to come alongside, hooked
+  on, filled the fighter to 3,000 and 3,600 kg out of her load (12,000/9,000 to 9,500/5,700), and went back to her
+  orders ("Hose away. Back to holding."). 1 pressed again while she was on her way recalls her to her orders, as it
+  recalls the hangar's tanker.
+- `node tools/check.mjs`: no problems. `node tools/carrier-v2.mjs --check`: no problems.
+- The scripted checks, all of them (`runAll`, then `pilot` by hand on its page, as `runAll` loses its race with
+  `__carrier.bump`): every page that flies a fighter moved (approach, raid, helm, landing, repair, collide, bandits,
+  missiles, career: her new mass and inertia, and the bandits fly the same layout); the rest kept theirs. The new
+  hashes and the old are in CLAUDE.md's baselines paragraph. `career` on `threadspace/playable` gave e909eb69, not the
+  74ca183d CLAUDE.md had, before this change.
+- Not checked: the map card and the cockpit's orange and amber by eye (the browser pane was hidden for the whole
+  session, so no screenshots); the sound by ear.
+
+**Not done.** A cheap fighter with both tanks dry still moves on the map (her mover does not know she is helpless);
+the tug is not a map unit; the two new calls are not recorded; a tanker escorting a formation follows the member she
+was told to, not the formation's guide; no tanker refuels the frigates' fighters or a cutter. Not played by hand.

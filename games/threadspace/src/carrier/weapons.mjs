@@ -62,6 +62,7 @@ import { turretParts } from './weapons/turrets.mjs';
 import { fighterGunParts } from './weapons/fighter-guns.mjs';
 import { banditParts } from './weapons/bandits.mjs';
 import { missileParts } from './weapons/missiles.mjs';
+import { mattockParts } from './weapons/mattocks.mjs';
 import { tracerParts, Streaks, STREAK_GEO, streakMaterial } from './weapons/tracers.mjs';
 
 export class Weapons {
@@ -241,6 +242,7 @@ export class Weapons {
     this.pdcFrame(dt);
     this.turretsFrame(dt, f, mode);
     if (fi) this.cannonFrame(dt);
+    if (fi && this.L.skua) this.mattocksFrame(dt);
     if (fi && W.missile) this.railsFrame(dt);
     if (W.missile) this.missilesFrame(dt), this.flareAI(dt);
     if (W.missile || W.flares?.ship) this.shipFlaresFrame(dt), this.flaresFrame(dt), this.torpLure();
@@ -255,4 +257,4 @@ export class Weapons {
 
 // The rest of `Weapons` lives in weapons/, a file per kind of gun (design/ROADMAP.md, phase 2). Each is a set of
 // methods mixed in here, so `this` is the one `Weapons` everywhere and the methods call each other as before.
-Object.assign(Weapons.prototype, raidParts, projectileParts, torpedoParts, broadsideParts, pdcParts, railgunParts, turretParts, fighterGunParts, banditParts, missileParts, tracerParts);
+Object.assign(Weapons.prototype, raidParts, projectileParts, torpedoParts, broadsideParts, pdcParts, railgunParts, turretParts, fighterGunParts, banditParts, missileParts, tracerParts, mattockParts);
