@@ -17,8 +17,6 @@ const RIDER = {
 };
 const _p = new THREE.Vector3();
 const _f = new THREE.Vector3();
-const FOE = {}; // what the fighter's sight shows of the contact she has selected (weapons/fighter-guns.mjs `foe`)
-const MARKS = []; // the other contacts (`foeMarks`)
 const RESCUE = {}; // the rescue craft on her way (rescue.mjs `mark`)
 /** Low enough on the drive's propellant or the jets' gas to want a rescue craft: under a fifth of either. */
 const low = (fl) => fl.prop.main < fl.S.tank.main * 0.2 || fl.prop.rcs < fl.S.tank.rcs * 0.2;
@@ -68,8 +66,7 @@ export class FighterSeat {
     const { fighter, body, doors } = this.G;
     if (code === 'KeyV') fighter.view = fighter.view === 'cockpit' ? 'chase' : 'cockpit';
     else if (code === 'KeyM') fighter.toggleMouse();
-    else if (code === 'KeyT') fighter.debugRefill();
-    else if (code === 'KeyX' && fighter.flying) this.G.guns.nextFoe(); // the next contact on her sight
+    else if (code === 'KeyK') fighter.debugRefill(); // (with ?debug: T, Y, B and U are the target's now: targeting.mjs)
     else if (code === 'KeyQ' && fighter.flying) this.G.guns.fireMissile(); // a heat-seeker off the rail
     else if (code === 'KeyG' && fighter.flying) this.G.guns.dropFlares(); // a pair of flares
     else if (code === 'Digit1' && fighter.flying) this.G.rescue?.call('tanker'); // run dry: the tanker comes to you
@@ -125,7 +122,7 @@ export class FighterSeat {
     cockpit.frame(dt, {
       fighter, carrier: R ? { vel: ref } : body, C, lane: R ? null : lane, approach: R ? null : approach, camera, aim, bayDist: dist, closing, entryDist, rider: R ? { name: R.name, why: R.why() } : null,
       cockpit: fighter.view === 'cockpit', bayOpen: R ? true : doors.openOn(L.fighters[fighter.index]?.side), pad: fighter.index + 1,
-      foe: fighter.flying ? guns.foe(FOE) : null, marks: fighter.flying ? guns.foeMarks(MARKS) : null, rounds: guns.rounds, roundsMax: L.weapons.fighter?.rounds,
+      tg: fighter.flying ? this.G.targeting : null, armed: fighter.flying && !!this.G.targeting?.list.some((c) => c.side === 'foe' && c.range < 6000), rounds: guns.rounds, roundsMax: L.weapons.fighter?.rounds,
       missiles: guns.rails, flares: guns.myFlares, lock: fighter.flying ? guns.lock : null, lockName: guns.lockName(), seeing: guns.seeing, warn: fighter.flying ? guns.warn : null,
       hull: guns.fhull != null ? guns.fhull / L.weapons.fighter.hull : 1, damage: guns.fdmg, jammed: guns.time - (guns.jammedT ?? -9) < 0.6,
       rescue: fighter.flying ? this.G.rescue?.mark(RESCUE) : null

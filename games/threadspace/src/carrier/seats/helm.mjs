@@ -1,8 +1,9 @@
 // The helm seat: flying the whole ship from her bridge, or from behind her (V). Her keys at the helm (the broadside
 // on a click, the broadside railgun on Q, the radiators on G, the nav plot on N), and the camera: the helm's own eye
 // pressed back into the seat as the drive lights, or an outside view lagging behind and above her, which the right
-// mouse button turns round her (right button and wheel: nearer or further), and T keeps on the contact: from behind
-// her on its line, so both are in view.
+// mouse button turns round her (right button and wheel: nearer or further), and a second V keeps on your target (or
+// the raider, with none): from behind her on its line, so both are in view. (T was that toggle; T, Y, B and U pick the
+// target now, targeting.mjs.)
 
 import * as THREE from 'three';
 import { clamp } from '../../util.mjs';
@@ -35,12 +36,16 @@ export class HelmSeat {
     // The crew's pilot has her (pilot.mjs): the keys that fly her and talk to flight control are not yours.
     if (pilot?.hasHelm && (code === 'KeyL' || code === 'KeyK' || code === 'KeyH')) return helmSight.say(`${pilot.who} has the helm. J takes her back.`, 2.5);
     if (code === 'KeyE') this.leave();
-    else if (code === 'KeyV') this.outlook = this.outlook === 'bridge' ? 'chase' : 'bridge';
-    else if (code === 'KeyT' && this.outlook === 'chase') {
-      this.orbit.track = !this.orbit.track;
-      this.orbit.yaw = 0;
-      this.orbit.pitch = null;
-      helmSight.say(this.orbit.track ? 'View: from behind her, on the contact.' : 'View: behind her.', 2);
+    else if (code === 'KeyV') {
+      // Bridge, then behind her, then behind her on the target (when there is something to look at), then the bridge.
+      const O = this.orbit;
+      if (this.outlook === 'bridge') (this.outlook = 'chase'), (O.track = false);
+      else if (!O.track && this.lookAt()) {
+        O.track = true;
+        O.yaw = 0;
+        O.pitch = null;
+        helmSight.say('View: from behind her, on the target.', 2);
+      } else (this.outlook = 'bridge'), (O.track = false);
     }
     else if (code === 'KeyG') helmSight.say(plant.toggleRadiators());
     else if (code === 'KeyN') helmSight.toggleNav();
@@ -77,7 +82,7 @@ export class HelmSeat {
   frame(dt, drive, f) {
     const { L, C, camera, hud, helm, ship, plant } = this.G;
     const hurt = (ship.power ? '' : ' · emergency power') + (ship.driveFactor < 0.99 ? ` · main drive ${Math.round(ship.driveFactor * 100)}%` : '') + (plant.hot ? ' · HEAT: drive held back' : plant.prop <= 0 ? ' · no reaction mass' : '');
-    hud.where(`At the helm · ${this.outlook === 'bridge' ? (L.helm.room ? 'view from the seat' : 'bridge view') : `outside view${this.orbit.track ? ' on the contact' : ''} (right-drag turns it, with the wheel: nearer; T: on the contact)`}${this.G.pilot?.hasHelm ? ` · ${this.G.pilot.who} has the helm` : ''}${this.G.berth?.status() ? ` · ${this.G.berth.status()}` : ''}${hurt}`);
+    hud.where(`At the helm · ${this.outlook === 'bridge' ? (L.helm.room ? 'view from the seat' : 'bridge view') : `outside view${this.orbit.track ? ' on the target (right-drag turns it, with the wheel: nearer; V: the bridge)' : ' (right-drag turns it, with the wheel: nearer; V again: on the target)'}`}${this.G.pilot?.hasHelm ? ` · ${this.G.pilot.who} has the helm` : ''}${this.G.berth?.status() ? ` · ${this.G.berth.status()}` : ''}${hurt}`);
     hud.use(null);
     hud.helm(helm);
     if (this.outlook === 'bridge') {
@@ -98,7 +103,7 @@ export class HelmSeat {
         O.zoom = clamp(O.zoom * 1.15 ** (f.owheel ?? 0), 0.3, 6);
       }
       const pitch = O.pitch ?? p0, dist = d0 * O.zoom;
-      const R = this.G.guns?.raider, track = O.track && R && !R.gone && !R.dead;
+      const R = this.lookAt(), track = O.track && R;
       let want, look;
       if (track) {
         // From behind her on the line from the contact through her, turned as you have turned it: both in view.
@@ -119,6 +124,14 @@ export class HelmSeat {
       camera.up.set(0, 1, 0).applyQuaternion(C.obj.quaternion);
       camera.lookAt(look);
     }
+  }
+
+  /** What the outside view keeps on: your target (targeting.mjs), else the raider; `{ obj }` or null. */
+  lookAt() {
+    const T = this.G.targeting, t = T?.find(T.target);
+    if (t) return { obj: { position: t.p } };
+    const R = this.G.guns?.raider;
+    return R && !R.gone && !R.dead ? R : null;
   }
 
   /** At the frame's end: the chase view starts again from behind her next time. */
