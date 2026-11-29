@@ -1,0 +1,14 @@
+{
+  "id": "fighter-crossfeed",
+  "about": "Your fighter's jet gas is gone and the crossfeed has opened: her jets burn the drive's propellant at three times the rate (flight.mjs `crossing`; status-calls.mjs).",
+  "who": "ai",
+  "say": [
+    "Jet gas dry. Crossfeed open."
+  ],
+  "to": {
+    "you": "radio"
+  },
+  "priority": 3,
+  "delay": 0.5,
+  "again": 30
+}

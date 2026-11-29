@@ -241,8 +241,8 @@
   }
  ],
  "fighter": {
-  "about": "One fighter, flown (src/carrier/fighter.mjs): the same thruster physics as the carrier, in the fighter's own frame. Built for vacuum (tools/blender/fighter_build.py): a crew capsule, two propellant tanks, radiators that fold up instead of wings; `size` is her box without the radiators, which weigh little. 12 t; the main drive gives about 3 g, the manoeuvring clusters about 1 g sideways and a 180° turn in about 2 s. `thrusters` places the Blender model's thruster quads and the main drive's force; how she actually flies (the nozzles that push, the tanks, the attitude hold) is `flight`. `landing.lane`: how far out the approach lane's rings run; `ring` their radius; `catch` how close to the gate (m along, m off the line sideways and up) and how slow (m/s) flight control catches a fighter you fly in yourself.",
-  "mass": 12000,
+  "about": "One fighter, flown (src/carrier/fighter.mjs): the same thruster physics as the carrier, in the fighter's own frame. Built for vacuum (tools/blender/fighter_build.py): a crew capsule, two propellant tanks, radiators that fold up instead of wings; `size` is her box without the radiators, which weigh little. 14.4 t full; the main drive gives about 2.5 g, the manoeuvring clusters about 1 g sideways and a 180° turn in about 2 s. `thrusters` places the Blender model's thruster quads and the main drive's force; how she actually flies (the nozzles that push, the tanks, the attitude hold) is `flight`. `landing.lane`: how far out the approach lane's rings run; `ring` their radius; `catch` how close to the gate (m along, m off the line sideways and up) and how slow (m/s) flight control catches a fighter you fly in yourself.",
+  "mass": 14400,
   "size": [
    3.6,
    2.2,
@@ -336,7 +336,7 @@
    ]
   },
   "flight": {
-   "about": "How she flies (src/carrier/flight.mjs), as signed off in the Fighter Sound Lab: Newton only, no drag, no top speed, no drift kill. `hold`: the drive lights at `rampFrom` of full power and ramps at `rampRate` a second while W is held; the aim may lead the nose by `lead` rad; `sens` rad a mouse pixel; `keyRate` / `rollRate` the turn the arrows and Z C ask for (rad/s); `wmax` the hold's cruise turn rate per axis (pitch, yaw, roll); `minPop` the smallest pop as a fraction of a second of full jets; `gap` the beat between pops. `inertia` (kg m²) and `com` in her model's frame. `blocks`: the four jet blocks (bow and stern at the height of the centre of mass, so a slide is a pure slide and a yaw a pure yaw), `pan` for the sound. `nozzles`: [id, block, the way the gas goes, `force` kind, metres out from the block]. `alloc`: per command (slide right, rise, back (retro), pitch up, yaw left, roll left) the nozzles each way. `opposed`: pairs that would cancel, so neither opens. `tank` kg and `isp` s: 3 t of torch-drive propellant and 1.2 t of cold gas (about 250 m/s of sliding). `nozzle`: the drive's mouth.",
+   "about": "How she flies (src/carrier/flight.mjs), as signed off in the Fighter Sound Lab: Newton only, no drag, no top speed, no drift kill. `hold`: the drive lights at `rampFrom` of full power and ramps at `rampRate` a second while W is held; the aim may lead the nose by `lead` rad; `sens` rad a mouse pixel; `keyRate` / `rollRate` the turn the arrows and Z C ask for (rad/s); `wmax` the hold's cruise turn rate per axis (pitch, yaw, roll); `minPop` the smallest pop as a fraction of a second of full jets; `gap` the beat between pops. `inertia` (kg m²) and `com` in her model's frame. `blocks`: the four jet blocks (bow and stern at the height of the centre of mass, so a slide is a pure slide and a yaw a pure yaw), `pan` for the sound. `nozzles`: [id, block, the way the gas goes, `force` kind, metres out from the block]. `alloc`: per command (slide right, rise, back (retro), pitch up, yaw left, roll left) the nozzles each way. `opposed`: pairs that would cancel, so neither opens. `tank` kg and `isp` s: 3 t of torch-drive propellant and 3.6 t of cold gas (about 850 m/s of sliding; the starboard tank at three times v1's pressure). `cross`: dry of gas, the jets draw on the drive's propellant through a crossfeed, burning that many times the gas they would (hotter, orange, harsher); she is helpless only when both tanks are dry. `bingo`: at that fraction of her gas she calls bingo and, under the map's orders, goes to a tanker or home. `nozzle`: the drive's mouth.",
    "hold": {
     "rampFrom": 0.3,
     "rampRate": 0.45,
@@ -353,9 +353,9 @@
     "gap": 0.06
    },
    "inertia": [
-    116000,
-    146000,
-    42000
+    125300,
+    159600,
+    47200
    ],
    "com": [
     0,
@@ -369,7 +369,7 @@
    ],
    "tank": {
     "main": 3000,
-    "rcs": 1200
+    "rcs": 3600
    },
    "isp": {
     "main": 2000,
@@ -645,7 +645,9 @@
      "R_up",
      "R_dn"
     ]
-   ]
+   ],
+   "cross": 3,
+   "bingo": 0.333
   },
   "launch": {
    "lift": 1.8,
@@ -750,6 +752,13 @@
    "home": 12,
    "stow": 14,
    "inT": 6,
+   "map": {
+    "behind": 2000,
+    "reach": 15000,
+    "queue": 120,
+    "hook": 6,
+    "refill": 90
+   },
    "kinds": {
     "tanker": {
      "station": [
@@ -771,7 +780,11 @@
       300,
       120
      ],
-     "hose": 9
+     "hose": 9,
+     "load": {
+      "main": 12000,
+      "rcs": 9000
+     }
     },
     "tug": {
      "station": [

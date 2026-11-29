@@ -21,6 +21,7 @@ import { clamp } from '../util.mjs';
 const GREEN = '#8dffb4';
 const AMBER = '#ffc04a';
 const RED = '#ff6050';
+const ORANGE = '#ff9a3c'; // the crossfeed: her jets burning the drive's propellant (flight.mjs `crossing`)
 const CALL = {
   lane: ['FLY TO THE LANE', GREEN],
   line: ['LINE UP', AMBER],
@@ -271,8 +272,10 @@ export class Cockpit {
       const tank = (k) => fl.prop[k] / fl.S.tank[k];
       g.fillStyle = tankColour(tank('main'));
       g.fillText(`FUEL ${Math.round(tank('main') * 100)}%`, lx, cy + 30);
-      g.fillStyle = tankColour(tank('rcs'));
-      g.fillText(`RCS ${Math.round(tank('rcs') * 100)}%`, lx, cy + 46);
+      // Her gas: amber with BINGO at a third (time for a tanker or home), CROSSFEED in orange once it is gone and the
+      // jets are burning the drive's propellant.
+      g.fillStyle = fl.crossing ? ORANGE : fl.bingo && tank('rcs') > 0 ? AMBER : tankColour(tank('rcs'));
+      g.fillText(fl.crossing ? 'RCS CROSSFEED' : `RCS ${Math.round(tank('rcs') * 100)}%${fl.bingo ? ' BINGO' : ''}`, lx, cy + 46);
       g.fillStyle = GREEN;
       if (lane?.inLane) {
         g.fillStyle = lane.closing > lane.want * 1.25 + 2 ? AMBER : GREEN;
@@ -602,6 +605,16 @@ export class Cockpit {
     // A dry tank is said plainly, in the middle of the view.
     if (f.flying) {
       const dry = [fl.dryRcs && 'RCS DRY: THE JETS CANNOT FIRE', fl.dryMain && 'FUEL DRY: THE DRIVE CANNOT LIGHT'].filter(Boolean);
+      if (fl.crossing && !dry.length) {
+        // Out of gas, not helpless: the jets burn the drive's propellant, three times as fast.
+        g.font = font(13, 600);
+        g.textAlign = 'center';
+        g.fillStyle = ORANGE;
+        g.fillText(`CROSSFEED: THE JETS BURN DRIVE PROPELLANT ×${fl.S.cross}`, W / 2, H * 0.3);
+        g.font = font(11);
+        g.fillText(`FUEL ${Math.round((100 * fl.prop.main) / fl.S.tank.main)}% · 1: TANKER · OR GO HOME`, W / 2, H * 0.3 + 18);
+        g.fillStyle = GREEN;
+      }
       if (dry.length) {
         g.font = font(13, 600);
         g.textAlign = 'center';
@@ -642,7 +655,7 @@ export class Cockpit {
       const k = t.throttle;
       const p = t.at;
       const X = ox + p.x * sc, Y = oy + p.z * sc;
-      x.fillStyle = k > 0.02 ? `rgba(141, 255, 180, ${0.35 + 0.65 * k})` : '#1f4a30';
+      x.fillStyle = k > 0.02 ? (t.kind !== 'main' && f.flight.crossing ? `rgba(255, 154, 60, ${0.35 + 0.65 * k})` : `rgba(141, 255, 180, ${0.35 + 0.65 * k})`) : '#1f4a30';
       // A dead jet block, or the drive out (fighter-damage.mjs): red.
       if ((t.kind === 'main' ? f.flight.harm?.drive : t.k) <= 0) x.fillStyle = '#a02a20';
       if (t.kind === 'main') {
@@ -672,8 +685,16 @@ export class Cockpit {
     const fuel = fl.prop.main / fl.S.tank.main, rcsP = fl.prop.rcs / fl.S.tank.rcs;
     x.fillStyle = tankColour(fuel);
     x.fillText(`F ${Math.round(fuel * 100)}`, 170, 218);
-    x.fillStyle = tankColour(rcsP);
-    x.fillText(`R ${Math.round(rcsP * 100)}`, 246, 218);
+    x.fillStyle = fl.crossing ? ORANGE : fl.bingo && rcsP > 0 ? AMBER : tankColour(rcsP);
+    x.fillText(fl.crossing ? 'R XF' : `R ${Math.round(rcsP * 100)}`, 246, 218);
+    if (fl.crossing || fl.bingo) {
+      // Over her outline's tail: what her gas is doing.
+      x.font = '600 13px ui-monospace, Menlo, monospace';
+      x.textAlign = 'center';
+      x.fillStyle = fl.crossing ? ORANGE : AMBER;
+      x.fillText(fl.crossing ? `CROSSFEED ×${fl.S.cross}` : 'BINGO GAS', 128, 196);
+      x.font = '600 18px ui-monospace, Menlo, monospace';
+    }
     x.fillStyle = GREEN;
     x.font = '14px ui-monospace, Menlo, monospace';
     x.textAlign = 'left';

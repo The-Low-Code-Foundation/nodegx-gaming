@@ -20,7 +20,10 @@
 import { Spool, SPOOL, loadDsp } from './spool.mjs';
 
 const ENGINE = { size: 1, whine: 0.18, harmony: 0.67, grit: 0, hull: 0.74, wub: 0.3 };
-const JETS = { tone: 0.62, thump: 0.83, release: 96, pop: 0.51, level: 0.23 };
+const JETS = { tone: 0.62, thump: 0.83, release: 96, pop: 0.51, level: 0.23, rasp: 0 };
+// The crossfeed (flight.mjs `crossing`): the jets burning the drive's propellant, hot and rough: a deeper, louder roar
+// with a crackle through it, a harder thump, a longer tail.
+const CROSS = { tone: 0.5, thump: 1.15, release: 150, pop: 0.85, level: 0.36, rasp: 1 };
 const AIRFRAME = { creak: 0.8, rattle: 0.5, servo: 0.27 };
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
@@ -123,6 +126,7 @@ export class FlightAudio {
       this.send(this.engine, { online: 0, prime: 0, power: 0, spool: 0, strain: 0 });
       this.spool?.reset();
       this.send(this.jets, { v: [0, 1, 2, 3].map(() => ({ open: 0, p: 0, pan: 0 })) });
+      if (this.crossing) (this.crossing = false), this.send(this.jets, { design: { ...JETS } });
     }
   }
 
@@ -209,6 +213,14 @@ export class FlightAudio {
     this.spoolT = now;
     this.spool?.frame(dt, fl.burning ? 0.7 + 0.3 * fl.power : 0, 1, !!fl.burning);
     this.send(this.engine, { power: fl.power, spool: fl.spool, strain: fl.strain });
+    if (!!fl.crossing !== !!this.crossing) {
+      // The gas runs out and the crossfeed opens (or a tanker fills her and it shuts): a relay, the valve, two low tones.
+      this.crossing = !!fl.crossing;
+      this.send(this.jets, { design: this.crossing ? { ...CROSS } : { ...JETS } });
+      this.ev({ hit: 'relay', amp: 0.8 });
+      this.later(90, () => this.ev({ hit: 'valve', amp: 0.9 }));
+      if (this.crossing) this.later(300, () => (this.ev({ beep: 880, len: 0.12, amp: 0.6 }), this.later(180, () => this.ev({ beep: 660, len: 0.18, amp: 0.6 }))));
+    }
     this.send(this.jets, { v: fl.blockState });
     this.send(this.body, { set: { load: fl.load, vib: fl.vib, servo: clamp(fl.servo * AIRFRAME.servo, 0, 1), beam: 0 } });
   }

@@ -1,0 +1,14 @@
+{
+  "id": "fighter-bingo",
+  "about": "Your fighter is down to her bingo share of jet gas (a third: flight.mjs `bingo`, the layout's `fighter.flight.bingo`): time for a tanker (1) or home (status-calls.mjs).",
+  "who": "ai",
+  "say": [
+    "Bingo gas. Tanker or home."
+  ],
+  "to": {
+    "you": "radio"
+  },
+  "priority": 3,
+  "delay": 0.5,
+  "again": 60
+}

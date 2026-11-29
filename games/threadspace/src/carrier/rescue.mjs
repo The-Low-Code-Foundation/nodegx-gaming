@@ -97,6 +97,13 @@ export class Rescue {
       if (c.kind === kind && ['launch', 'out'].includes(c.state)) return this.recall();
       return this.say(`Flight control: the ${NAMES[c.kind].toLowerCase()} is already out to you.`);
     }
+    // A tanker of the map's fleet out near you with gas to give (tankers.mjs `lend`): she comes to you from where she is.
+    const lent = kind === 'tanker' && this.G.fleet?.tankers?.lend(fighter);
+    if (lent) {
+      this.craft = lent;
+      C.bus?.emit('rescue', { kind, state: 'out', lent: true });
+      return this.say(`Flight control: ${lent.name ?? 'a tanker'} is out near you. She is coming to you: hold your course.`);
+    }
     // Off its stand on your side; or, with none, out of your pad, which is empty while you fly.
     this.launch(kind, this.spot(kind, fighter.out) ?? this.padSpot(kind));
     doors.setBay(1);
@@ -553,8 +560,16 @@ export class Rescue {
       this.say('Tanker: hose away. Hold still and we will come round again.');
       return;
     }
-    P.main = Math.min(T.main, P.main + K.flow[0] * dt);
-    P.rcs = Math.min(T.rcs, P.rcs + K.flow[1] * dt);
+    // Out of what she carries (`load`, a map tanker's: tankers.mjs), or, from the hangar, as much as you need.
+    const L = c.load, m = Math.min(K.flow[0] * dt, T.main - P.main, L ? L.main : Infinity), q = Math.min(K.flow[1] * dt, T.rcs - P.rcs, L ? L.rcs : Infinity);
+    P.main += Math.max(0, m);
+    P.rcs += Math.max(0, q);
+    if (L) (L.main -= Math.max(0, m)), (L.rcs -= Math.max(0, q));
+    if (L && (L.rcs <= 0 || L.main <= 0) && (P.main < T.main || P.rcs < T.rcs)) {
+      this.say('Tanker: that is all we have. Hose away.');
+      this.goHome(c, 'dry');
+      return;
+    }
     if (P.main >= T.main && P.rcs >= T.rcs) {
       this.done.push({ kind: 'tanker', t: c.t });
       this.G.C.bus?.emit('call', { id: 'rescue-done', kind: 'tanker' });
@@ -604,6 +619,14 @@ export class Rescue {
     const fi = this.G.fighter;
     if (c.line) (c.line.removeFromParent(), (c.line = null));
     if (fi?.towed) fi.towed = false; // the bar, the hose or the grab line comes off
+    if (c.lent) {
+      // A map tanker lent to you (tankers.mjs `lend`): back to her own orders, not to the hangar.
+      const back = c.lent;
+      this.craft = null;
+      this.G.C.bus?.emit('rescue', { kind: c.kind, state: 'returned', why });
+      back(why);
+      return;
+    }
     c.home = why;
     if (c.state === 'launch' && !c.run) {
       // Still in the hangar: straight back to its stand.

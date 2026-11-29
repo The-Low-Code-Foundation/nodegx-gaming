@@ -561,3 +561,70 @@ hash. Making `ready()` wait for it on a carried ship's page would end the race.
 - Run the scripted checks from a bare page of the site (`/game.json`) with
   `(await import('/tools/carrier-check.mjs')).runAll([...])`, started in the background into a global and polled with
   waits of 25 s or less: the browser tool gives up after 45 s, and the whole run takes about 10 minutes.
+
+## Gas for a whole fight (28 November 2026, night)
+
+The design review after the play (its "Puffer gas" section): a fighter's 1.2 t of jet gas was gone after one skirmish,
+and a squadron dry of gas tumbled helplessly. Decided there: **D2 = A**, three times the gas and a crossfeed reserve;
+**D3**, the two rescue tankers become units on the map.
+
+- **The tanks** (`tools/carrier-v2.mjs`, so `ships/carrier/fighter.json`): jet gas 3,600 kg (was 1,200), the
+  starboard bottle at three times the pressure. She is 14.4 t full (was 12), so the drive's 360 kN gives 2.6 g (was
+  3.1), and her inertia grows by that gas in its tank (a cylinder in her frame, about her centre of mass): 125,300,
+  159,600, 47,200 kg m² (was 116,000, 146,000, 42,000). Her centre of mass is left where it was (the two tanks now weigh
+  3.0 and 3.6 t, so the true one is 6 cm to starboard of it).
+- **The crossfeed** (flight.mjs): dry of gas, the jets draw on the drive's propellant at `cross` (3) times the mass
+  they would have used (`crossing`, `crossFlow`). She is helpless (`dryRcs`) only when both tanks are dry. Seen: the
+  jets burn orange, longer and quicker (puff.mjs `JET.hot`, gas.mjs's glints). Heard: a harsher, lower, crackling jet
+  design (flight-audio.mjs `CROSS`, dsp.js's `rasp`), a relay and a valve and two low beeps as it opens. Read: the HUD's
+  RCS line says CROSSFEED in orange, the centre line says the jets burn drive propellant ×3 and what she has left, and
+  the THR screen's jet row and nozzles go orange with "CROSSFEED ×3". The ship's voice says `fighter-crossfeed`.
+- **Bingo** at a third of her gas (`flight.bingo`, `Flight.bingo`): the HUD's RCS line goes amber with BINGO, the THR
+  screen says BINGO GAS, the ship's voice says `fighter-bingo` (subtitles: the two calls are not recorded yet). On the
+  map a cheap fighter burns gas too (tankers.mjs `GAS`: 4 kg/s fighting, a foe within 3 km or her attack's target; a
+  little turning, flipping and hopping; almost nothing coasting), and dry of gas burns her propellant at three times
+  that, as the real one does. At bingo the flight's lead calls it on the radio, her blip and card go amber ("BINGO"),
+  and a flight under the map's orders breaks off to the nearest tanker out within 15 km with gas to give (a `refuel`
+  step put in front of her plan, so she goes back to it after), else she recovers home. A flight you lead yourself only
+  calls it. Each flight's card shows every fighter's propellant and gas (`gas N%`, amber at bingo, orange CROSSFEED at 0).
+- **The tankers as units** (`src/carrier/tankers.mjs`; fleet.mjs only hooks it in): Tanker 1 and Tanker 2, the
+  hangar's two, are on the map with Launch, Move, Escort, Hold and Recover (no Attack, no weapons). Off her stand, down
+  the hangar and out of her door, and home again, she flies the rescue code's own legs (a `Rescue` of her own); out,
+  the fleet's cheap mover. Escorting, she hangs 2 km behind the flight or formation member she escorts. She carries 12 t
+  of propellant and 9 t of gas (`rescue.kinds.tanker.load`); her card says what is left and what she is doing. A bingo
+  flight comes to her, waits 120 m off, and each fighter in turn takes the hose under her (6 s to hook on, then the
+  flow): from a third to full in about 25 s. Topped up, the flight goes back to its plan ("Topped up. Rejoining …").
+  Low on her load, she says so and goes home, where she is filled again in 90 s.
+- **1 from the cockpit** still calls a tanker: if one of the map's is out within 15 km with gas to give, she is lent
+  ("Tanker 1 is out near you"), fills you from her load, and goes back to her orders; otherwise the stand's tanker
+  launches as before.
+
+**Checked by script** in the browser pane (muted: `?voice=0`, the context suspended):
+- The new `dogfight` scenario (tools/carrier-check.mjs): out 4 km off her port beam, alone, her nose thrown 30° to 90°
+  onto a new bearing every 6 to 12 s and her drive lit for 2 s every other turn, until both tanks are dry. Now: 80
+  turns, 6.2 kg/s of gas; bingo at 6.2 minutes, crossfeed at 9.6 minutes (2,152 kg of propellant left), helpless at
+  11.5 minutes. The same script on `threadspace/playable` (1.2 t, no crossfeed, 12 t): 6.0 kg/s, bingo at 2.3 minutes, helpless at 3.3 minutes with 2,701 kg of propellant still aboard. So her gas lasts 2.9 times as long, and with the crossfeed she is in the fight 3.5 times as long; the last two minutes cost her drive's propellant, so she must call a tanker or go home. A frantic fight
+  (`run('dogfight', { every: 2, turn: [40, 120], burn: 1, burnEvery: 3 })`) burns 16 kg/s: bingo at 2.5 minutes,
+  crossfeed at 3.7, helpless at 4.7.
+- The map (carrier.html, `at=bridge`, seed 7): Red launched and moved out; Tanker 1 launched off her stand, out the port
+  door and held 2 km behind Red; a raid, Red attacked and killed the raider (gas burned at about 3.2 kg/s on the cheap
+  model while engaged). Red's gas set to 34% and a move given: "Red lead: Bingo, bingo. Going to Tanker 1, 1.8 km"; the
+  hose on 28 s later; each fighter from 33% to full in about 25 s; "Topped up". Tanker 1's load went from 12,000/9,000
+  to 9,459/1,722.
+- 1 from the cockpit (carrier.html, `at=fighter`): Tanker 1 sent 3 km out on a move, the fighter's tanks set to
+  500 kg and 300 kg, 1 pressed: she was lent from 4.6 km ("gone to your fighter"), took 20 s to come alongside, hooked
+  on, filled the fighter to 3,000 and 3,600 kg out of her load (12,000/9,000 to 9,500/5,700), and went back to her
+  orders ("Hose away. Back to holding."). 1 pressed again while she was on her way recalls her to her orders, as it
+  recalls the hangar's tanker.
+- `node tools/check.mjs`: no problems. `node tools/carrier-v2.mjs --check`: no problems.
+- The scripted checks, all of them (`runAll`, then `pilot` by hand on its page, as `runAll` loses its race with
+  `__carrier.bump`): every page that flies a fighter moved (approach, raid, helm, landing, repair, collide, bandits,
+  missiles, career: her new mass and inertia, and the bandits fly the same layout); the rest kept theirs. The new
+  hashes and the old are in CLAUDE.md's baselines paragraph. `career` on `threadspace/playable` gave e909eb69, not the
+  74ca183d CLAUDE.md had, before this change.
+- Not checked: the map card and the cockpit's orange and amber by eye (the browser pane was hidden for the whole
+  session, so no screenshots); the sound by ear.
+
+**Not done.** A cheap fighter with both tanks dry still moves on the map (her mover does not know she is helpless);
+the tug is not a map unit; the two new calls are not recorded; a tanker escorting a formation follows the member she
+was told to, not the formation's guide; no tanker refuels the frigates' fighters or a cutter. Not played by hand.

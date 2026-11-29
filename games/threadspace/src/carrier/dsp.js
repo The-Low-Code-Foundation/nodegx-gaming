@@ -129,12 +129,13 @@ registerProcessor('engine', Engine);
 
 // ---------------------------------------------------------------------------------------------------------------
 // Manoeuvring jets: one voice per cluster. A valve opens (a pop through the block, a thump through the frame), gas
-// rushes out (turbulent noise, brightest at the first overpressure), the valve shuts (a tick).
+// rushes out (turbulent noise, brightest at the first overpressure), the valve shuts (a tick). `rasp` (0 by default):
+// a fighter's crossfeed, burning propellant in the jets, roars and crackles instead of hissing.
 // ---------------------------------------------------------------------------------------------------------------
 class Jets extends AudioWorkletProcessor {
   constructor() {
     super();
-    this.d = { tone: 1, release: 30, thump: 0.5, pop: 1, level: 1 };
+    this.d = { tone: 1, release: 30, thump: 0.5, pop: 1, level: 1, rasp: 0 };
     this.v = [0, 1, 2, 3].map(() => ({ p: 0, open: 0, pan: 0, env: 0, over: 0, svf: new SVF(), hp: new SVF(), lo: new SVF(), turb: new Wander(45), pop: new Bank([[1850, 0.025], [3230, 0.02, 0.8], [5170, 0.012, 0.6]]), thump: new Bank([[96, 0.09], [151, 0.07, 0.6]]), popX: 0, thumpX: 0, tickX: 0 }));
     this.port.onmessage = (e) => {
       const m = e.data;
@@ -155,7 +156,8 @@ class Jets extends AudioWorkletProcessor {
         const turb = v.turb.tick();
         let gas = 0;
         if (v.env > 0.0005 || v.over > 0.001) {
-          const n = rnd() * (1 + 0.5 * turb);
+          // The crossfeed's rasp: combustion's crackle, sparse hard spikes riding the gas.
+          const n = rnd() * (1 + 0.5 * turb) * (d.rasp > 0 && Math.random() < 0.006 * d.rasp ? 1 + 5 * d.rasp : 1);
           v.svf.run(n); v.hp.run(n); v.lo.run(n);
           const air = Math.min(1, d.tone * d.tone); // hiss fades out as the pitch drops: what is left is the gas body
           gas = (v.svf.bp * 0.9 * (0.35 + 0.65 * air) + v.hp.hp * 0.35 * air + v.lo.lp * 0.9 * (1 - 0.6 * air)) * (v.env * 0.55 + v.over * 0.8 * v.p);
