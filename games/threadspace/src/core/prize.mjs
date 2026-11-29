@@ -35,6 +35,35 @@ export const PRIZE = {
   fight: { party: 0.15, foes: 0.04, partyHp: 3, foeHp: 2 }
 };
 
+/** The Shrike's breach (design/HOT-WORK.md D8): a frigate with a breaching collar (`L.collar`) puts her nose to a ship
+ *  adrift and cuts in. On the map it is automatic: within `reach` m (her centre against the prize's, `big` for a
+ *  carrier) and slower than `still` m/s against her for `secs` s, the claws bite and `party` marines go in, each
+ *  `k` times a cutter crew's hit chance (vac suits, rifles, a drill), her crew's `kf` of theirs (cut into where they did
+ *  not expect it). Flown by hand (src/carrier/ram.mjs), the speed she meets the hull at is the breach: under `ram.soft`
+ *  m/s the collar seats cleanly, to `ram.hard` it seats with marines hurt in the shock (`ram.hurt` hits each), past
+ *  `ram.wreck` the collar is torn off and both ships holed. */
+export const BREACH = {
+  reach: 120, big: 220, still: 4, secs: 8, party: 12, k: 1.4, kf: 1,
+  ram: { soft: 2, hard: 6, wreck: 12, hurt: 1, catch: 14 }
+};
+
+/** What a boarding that took her leaves (the debrief, design/HOT-WORK.md D9): her hands surrender (`hands`), the wardens
+ *  who went down and lived go to the brig, and of the hands so many sign on with you, fewer the harder the fight was.
+ *  `fight` is CheapBoarding's state at the end, `hands` her hands still alive, `lost` those killed before (hits on
+ *  where they live). Plain numbers: { boarders, down, hurt (0–1: the party's hits against what it could take), hard
+ *  (0–1), word ('clean', 'hard' or 'bloody'), wardens (to the brig), killed (wardens dead), hands, joined, refused }. */
+export function debriefOf(fight, hands = 0, lost = 0) {
+  const F = PRIZE.fight, n = fight?.hits?.length ?? 0, foes = fight?.down?.length ?? 0;
+  const hurt = n ? fight.hits.reduce((a, h) => a + Math.min(h, F.partyHp), 0) / (n * F.partyHp) : 0;
+  const down = (fight?.hits ?? []).filter((h) => h >= F.partyHp).length;
+  const dead = hands + lost > 0 ? lost / (hands + lost) : 0;
+  const hard = Math.min(1, hurt * 0.5 + (n ? down / n : 0) * 1.5 + dead * 0.6);
+  // Of her wardens down, the ones who live: about three in five (the rest were killed outright).
+  const wardens = Math.round(foes * 0.6);
+  const joined = Math.max(0, Math.round(hands * (0.6 - 0.5 * hard)));
+  return { boarders: n, down, hurt: Math.round(hurt * 100) / 100, hard: Math.round(hard * 100) / 100, word: hard < 0.25 ? 'clean' : hard < 0.55 ? 'hard' : 'bloody', wardens, killed: foes - wardens, hands, joined, refused: hands - joined };
+}
+
 /** The cutter's frame in the prize's when the two are docked: her docking port (`Lc.dock`) on the prize's
  *  (`Lp.dock`), the two doors facing each other `gap` m apart at the skins, both the same way up. Returns { p: [x, y,
  *  z], yaw } (yaw about her y, radians), or null if either has no dock. Each dock's `out` lies in her deck's plane. */
@@ -52,6 +81,27 @@ export function dockPose(Lc, Lp, gap = PRIZE.gap) {
   const ra = rot(a.at);
   return { p: want.map((v, i) => v - ra[i]), yaw };
 }
+/** The breacher `Lf` (a frigate with a `collar`: the Shrike) breaching ship `Lp` at her dock (design/HOT-WORK.md): the
+ *  collar's mouth, run in, against her skin at her lock's outer door, pointing into her. { p, yaw }: the breacher's
+ *  origin in `Lp`'s frame and her turn about y (as dockPose's). */
+export function breachPose(Lf, Lp) {
+  const c = Lf?.collar, b = Lp?.dock;
+  if (!c || !b) return null;
+  // A heading is atan2(x, z); turning by `yaw` about y adds `yaw` to it. The collar's `dir` onto her `-out`.
+  const yaw = Math.atan2(-b.out[0], -b.out[2]) - Math.atan2(c.dir[0], c.dir[2]);
+  const co = Math.cos(yaw), si = Math.sin(yaw);
+  const rot = ([x, y, z]) => [x * co + z * si, y, -x * si + z * co];
+  const mouth = c.at.map((v, i) => v + c.dir[i] * c.len); // her collar's mouth, run in
+  const skin = b.at.map((v, i) => v + b.out[i] * (inFrom(b) + 0.2)); // a hand off her skin, at her door
+  const rm = rot(mouth);
+  return { p: skin.map((v, i) => v - rm[i]), yaw };
+}
+
+/** The Shrike's marines, `n` of them (design/HOT-WORK.md): a party that is not people in content/people/ (a frigate's
+ *  hands are her posts). Placeholder names for the story pass. */
+const MARINES = ['Sergeant Vey', 'Marine Ash', 'Marine Brand', 'Marine Cole', 'Marine Dace', 'Marine Eske', 'Marine Ford', 'Marine Gale', 'Marine Hale', 'Marine Irons', 'Marine Jory', 'Marine Kerr', 'Marine Lusk', 'Marine Marr'];
+export const marinesOf = (n) => Array.from({ length: n }, (_, i) => ({ id: `marine-${i + 1}`, name: MARINES[i] ?? `Marine ${i + 1}`, post: i ? 'Marine' : 'Marine sergeant', dept: 'crew', body: 40 + i }));
+
 /** How far dock `d`'s door stands in from her skin (`skin` is the coordinate of the skin on the axis `out` lies along). */
 const inFrom = (d) => {
   const k = d.out.findIndex((v) => Math.abs(v) > 0.5);
@@ -127,9 +177,13 @@ export function takeCrew(sim, need, why = 'a prize crew') {
  *  { t, hits: [per boarder, hits taken], down: [per foe, hits taken], over: null | 'taken' | 'repelled' }. `k` scales
  *  the boarders' hit chance (their training). */
 export class CheapBoarding {
-  constructor({ party = 3, foes = 6, seed = 1, k = 1, state = null } = {}) {
+  constructor({ party = 3, foes = 6, seed = 1, k = 1, kf = 1, state = null } = {}) {
     this.s = state ?? { t: 0, hits: new Array(party).fill(0), down: new Array(foes).fill(0), over: null, rs: seed | 0 };
-    this.k = k;
+    // The party's and her crew's odds against a cutter crew's: kept in the state when they are not 1, so a reload has them.
+    if (!state && k !== 1) this.s.k = k;
+    if (!state && kf !== 1) this.s.kf = kf;
+    this.k = this.s.k ?? 1;
+    this.kf = this.s.kf ?? 1;
   }
 
   /** Its own dice (mulberry32, as util.mjs's), the state kept in `s.rs` so a reload goes on where it left off. */
@@ -164,7 +218,7 @@ export class CheapBoarding {
       }
       for (let j = 0; j < s.down.length; j++) {
         if (s.down[j] >= F.foeHp) continue;
-        if (this.rand() >= F.foes) continue;
+        if (this.rand() >= F.foes * this.kf) continue;
         const up = s.hits.map((h, i) => [h, i]).filter(([h]) => h < F.partyHp);
         if (up.length) s.hits[up[Math.floor(this.rand() * up.length)][1]]++;
       }

@@ -1,0 +1,310 @@
+{
+ "stations": [
+  {
+   "room": "wheelhouse",
+   "at": [
+    -1.1,
+    -1.2
+   ],
+   "yaw": 0,
+   "pose": "lookAround",
+   "dept": "crew",
+   "post": "Warden captain",
+   "watch": "on",
+   "hostile": true
+  },
+  {
+   "room": "wardens-post",
+   "at": [
+    0,
+    -13.4
+   ],
+   "yaw": 3.141592653589793,
+   "pose": "idle",
+   "dept": "crew",
+   "post": "Warden",
+   "watch": "on",
+   "hostile": true
+  },
+  {
+   "room": "wardens-berths",
+   "at": [
+    1.8,
+    -10
+   ],
+   "yaw": -1.5707963267948966,
+   "pose": "talk",
+   "dept": "crew",
+   "post": "Warden",
+   "watch": "on",
+   "hostile": true
+  },
+  {
+   "room": "aft-passage",
+   "at": [
+    0,
+    5.2
+   ],
+   "yaw": 3.141592653589793,
+   "pose": "lookAround",
+   "dept": "crew",
+   "post": "Warden",
+   "watch": "on",
+   "hostile": true
+  },
+  {
+   "room": "messdeck",
+   "at": [
+    -1.9,
+    7.8
+   ],
+   "yaw": 1.5707963267948966,
+   "pose": "idle",
+   "dept": "crew",
+   "post": "Warden",
+   "watch": "on",
+   "hostile": true
+  },
+  {
+   "room": "engine-control",
+   "at": [
+    -2.6,
+    10.6
+   ],
+   "yaw": 3.141592653589793,
+   "pose": "lookAround",
+   "dept": "crew",
+   "post": "Warden",
+   "watch": "on",
+   "hostile": true
+  },
+  {
+   "room": "wheelhouse",
+   "at": [
+    0,
+    -3.9
+   ],
+   "yaw": 0,
+   "pose": "workTable",
+   "dept": "flight",
+   "post": "Helmsman",
+   "watch": "on",
+   "surrender": true
+  },
+  {
+   "room": "wheelhouse",
+   "at": [
+    1.2,
+    -2.6
+   ],
+   "yaw": 0,
+   "pose": "workTable",
+   "dept": "command",
+   "post": "Plotter",
+   "watch": "on",
+   "surrender": true
+  },
+  {
+   "room": "signals",
+   "at": [
+    3.8,
+    -1.2
+   ],
+   "yaw": 1.5707963267948966,
+   "pose": "workTable",
+   "dept": "command",
+   "post": "Signals hand",
+   "watch": "on",
+   "surrender": true
+  },
+  {
+   "room": "masters-cabin",
+   "at": [
+    -3.8,
+    -1.2
+   ],
+   "yaw": -1.5707963267948966,
+   "pose": "workTable",
+   "dept": "command",
+   "post": "Guild master",
+   "watch": "on",
+   "surrender": true
+  },
+  {
+   "room": "hands-berths",
+   "at": [
+    -1.8,
+    -6.2
+   ],
+   "yaw": 1.5707963267948966,
+   "pose": "idle",
+   "dept": "crew",
+   "post": "Hand, off watch",
+   "watch": "on",
+   "surrender": true
+  },
+  {
+   "room": "cookhouse",
+   "at": [
+    1.9,
+    -6.4
+   ],
+   "yaw": -1.5707963267948966,
+   "pose": "workTable",
+   "dept": "crew",
+   "post": "Cook",
+   "watch": "on",
+   "surrender": true
+  },
+  {
+   "room": "cookhouse",
+   "at": [
+    1.9,
+    -7.4
+   ],
+   "yaw": -1.5707963267948966,
+   "pose": "talk",
+   "dept": "crew",
+   "post": "Cook's mate",
+   "watch": "on",
+   "surrender": true
+  },
+  {
+   "room": "messdeck",
+   "at": [
+    -2,
+    5.4
+   ],
+   "yaw": 1.5707963267948966,
+   "pose": "talk",
+   "dept": "crew",
+   "post": "Rigger, off watch",
+   "watch": "on",
+   "surrender": true
+  },
+  {
+   "room": "messdeck",
+   "at": [
+    -2,
+    6.4
+   ],
+   "yaw": 1.5707963267948966,
+   "pose": "idle",
+   "dept": "crew",
+   "post": "Cutter, off watch",
+   "watch": "on",
+   "surrender": true
+  },
+  {
+   "room": "workshop",
+   "at": [
+    1.9,
+    1.6
+   ],
+   "yaw": -1.5707963267948966,
+   "pose": "workTable",
+   "dept": "engineering",
+   "post": "Cutter",
+   "watch": "on",
+   "surrender": true
+  },
+  {
+   "room": "workshop",
+   "at": [
+    1.9,
+    4.4
+   ],
+   "yaw": -1.5707963267948966,
+   "pose": "workTable",
+   "dept": "engineering",
+   "post": "Cutter",
+   "watch": "on",
+   "surrender": true
+  },
+  {
+   "room": "workshop",
+   "at": [
+    3,
+    3
+   ],
+   "yaw": 3.141592653589793,
+   "pose": "talk",
+   "dept": "engineering",
+   "post": "Lead cutter",
+   "watch": "on",
+   "surrender": true
+  },
+  {
+   "room": "cutting-store",
+   "at": [
+    1.8,
+    6.4
+   ],
+   "yaw": -1.5707963267948966,
+   "pose": "workTable",
+   "dept": "crew",
+   "post": "Storeman",
+   "watch": "on",
+   "surrender": true
+  },
+  {
+   "room": "cutting-store",
+   "at": [
+    1.8,
+    8.6
+   ],
+   "yaw": -1.5707963267948966,
+   "pose": "idle",
+   "dept": "crew",
+   "post": "Rigger",
+   "watch": "on",
+   "surrender": true
+  },
+  {
+   "room": "engine-control",
+   "at": [
+    0.9,
+    12
+   ],
+   "yaw": 0,
+   "pose": "workTable",
+   "dept": "engineering",
+   "post": "Engineer",
+   "watch": "on",
+   "surrender": true
+  },
+  {
+   "room": "engine-control",
+   "at": [
+    2.6,
+    12
+   ],
+   "yaw": 0,
+   "pose": "workTable",
+   "dept": "engineering",
+   "post": "Engineer",
+   "watch": "on",
+   "surrender": true
+  }
+ ],
+ "routes": {
+  "about": "Wayfinding (src/carrier/wayfinding.mjs): each route is a coloured line painted along the floor of every passage, with arrows, that turns off through the door on the way to `to`. The overhead signs and the deck plans use the same colours.",
+  "lines": [
+   {
+    "name": "Wheelhouse",
+    "to": "wheelhouse",
+    "color": "#58b0ff"
+   },
+   {
+    "name": "Engine control",
+    "to": "engine-control",
+    "color": "#ff9a30"
+   },
+   {
+    "name": "Lock",
+    "to": "lock",
+    "color": "#e8d84a"
+   }
+  ]
+ }
+}

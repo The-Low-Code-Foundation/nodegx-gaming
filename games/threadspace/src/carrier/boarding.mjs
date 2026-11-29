@@ -29,7 +29,7 @@
 // carrier's page goes on from where it stands. It rolls its own dice (`rand`), never the page's.
 
 import * as THREE from 'three';
-import { PRIZE, partyOf, dockPose } from '../core/prize.mjs';
+import { PRIZE, partyOf, dockPose, marinesOf } from '../core/prize.mjs';
 import { setPrize, goAboard, loadVoyage } from '../core/voyage.mjs';
 import { placeCrew } from './crew.mjs';
 import { rifle } from '../people.mjs';
@@ -44,9 +44,14 @@ export const FIGHT = {
   mid: 1.05, // m over the deck: a floating body's middle (crew.mjs `HC` and the float's lift)
   head: 1.55, // m over the deck: where a body looks from
   seize: 2,
+  stack: 4, // a party bigger than this comes through the collar this many at a time, the rest as those ahead go down
   look: 0.2, // s between a body's looks round
   save: 2 // s between saves to the voyage
 };
+
+/** A Kiln ship's Wardens (design/HOT-WORK.md): armoured, drilled, on their own ship. They take seven of a marine's
+ *  hits and hit harder and more often than a raider's crew. */
+export const WARDEN = { hp: 150, damage: 12, every: 0.75, spread: 0.05, wake: 0.5 };
 
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _q = new THREE.Quaternion();
 const TRACER = new THREE.BoxGeometry(0.03, 0.03, 1);
@@ -79,6 +84,13 @@ export class Boarding {
     this.doors = this.doorPoints();
     this.foes = [];
     this.party = [];
+    this.hands = []; // her hands (a Kiln ship's `surrender` stations): they give up when one of you sees them
+    // A Kiln ship (design/HOT-WORK.md): boarded from the carrier's map, by the Shrike's marines through her collar (or
+    // a cutter's crew); the fight ends back on the map, not aboard the ship that brought you.
+    this.kiln = !!rec?.kiln;
+    this.FOE = this.kiln ? { ...FIGHT.foe, ...WARDEN } : FIGHT.foe;
+    this.hostName = H?.L?.name ?? 'the cutter';
+    this.hostThe = /^the /i.test(this.hostName) ? this.hostName.replace(/^The /, 'the ') : `the ${this.hostName}`;
     this.tracers = [];
     this.state = rec?.state === 'taken' ? 'taken' : 'fight'; // fight → taken | repelled
     this.seizing = 0;
@@ -121,8 +133,8 @@ export class Boarding {
       const [A, B] = d.between.map((id) => this.rooms.find((r) => r.id === id));
       if (!A || !B) continue;
       for (const [P, Q] of [[A, B], [B, A]]) {
-        if (Math.abs(P.x[1] - Q.x[0]) < 1.6) { out.push({ a: A.id, b: B.id, p: new THREE.Vector3((P.x[1] + Q.x[0]) / 2, this.I.floorY, d.at) }); break; }
-        if (Math.abs(P.z[1] - Q.z[0]) < 1.6) { out.push({ a: A.id, b: B.id, p: new THREE.Vector3(d.at, this.I.floorY, (P.z[1] + Q.z[0]) / 2) }); break; }
+        if (Math.abs(P.x[1] - Q.x[0]) < 1.6) { out.push({ a: A.id, b: B.id, w: d.w ?? 1.2, p: new THREE.Vector3((P.x[1] + Q.x[0]) / 2, this.I.floorY, d.at) }); break; }
+        if (Math.abs(P.z[1] - Q.z[0]) < 1.6) { out.push({ a: A.id, b: B.id, w: d.w ?? 1.2, p: new THREE.Vector3(d.at, this.I.floorY, (P.z[1] + Q.z[0]) / 2) }); break; }
       }
     }
     return out;
@@ -137,15 +149,28 @@ export class Boarding {
     return !!this.roomAt(x, z) || !!this.G.walker.floater?.inDoor?.(this.deck, x, z, 0.05);
   }
 
-  /** How far along `a`→`b` the line stays inside her (1: all the way, clear). */
+  /** How far along `a`→`b` the line stays inside her (1: all the way, clear). On a Kiln ship (rooms built wall to
+   *  wall, tools/cleaver.mjs) it also goes from one room into another only through a door between them: the first
+   *  ships' rooms stood apart, so the plain test was enough there (and their scripted fight keeps its numbers). */
   clear(a, b) {
     const len = a.distanceTo(b), n = Math.max(1, Math.ceil(len / 0.2));
+    let was = this.kiln ? this.roomAt(a.x, a.z, 0) : null;
     for (let i = 1; i <= n; i++) {
       const k = i / n;
-      if (k * len < 0.4) continue; // a body's own place may be in a doorway's jamb
-      if (!this.inside(a.x + (b.x - a.x) * k, a.z + (b.z - a.z) * k)) return (i - 1) / n;
+      const x = a.x + (b.x - a.x) * k, z = a.z + (b.z - a.z) * k;
+      if (k * len < 0.4) { if (this.kiln) was = this.roomAt(x, z, 0) ?? was; continue; } // a body's own place may be in a doorway's jamb
+      if (!this.inside(x, z)) return (i - 1) / n;
+      if (!this.kiln) continue;
+      const r = this.roomAt(x, z, 0);
+      if (r && was && r !== was && !this.doorAt(was.id, r.id, x, z)) return (i - 1) / n;
+      if (r) was = r;
     }
     return 1;
+  }
+
+  /** Whether (x, z) is in the door between rooms `a` and `b` (or near enough: a line crosses it there). */
+  doorAt(a, b, x, z) {
+    return this.doors.some((d) => ((d.a === a && d.b === b) || (d.a === b && d.b === a)) && Math.hypot(d.p.x - x, d.p.z - z) < d.w / 2 + 0.35);
   }
 
   /** The way from room `from` to room `to`: the door points to go through, in order (breadth first). */
@@ -177,21 +202,23 @@ export class Boarding {
     // In her stations' order, not the order their bodies loaded in: `i` is each one's place in the fight's record.
     const order = (m) => { const k = this.L.stations.indexOf(m.spec); return k >= 0 ? k : this.L.stations.findIndex((s) => s.post === m.spec.post && s.at?.[0] === m.spec.at?.[0] && s.at?.[1] === m.spec.at?.[1]); };
     this.foes = (R.crew ?? []).filter((m) => m.spec?.hostile).sort((a, b) => order(a) - order(b)).map((m, i) => {
-      const d = { m, hp: FIGHT.foe.hp, alive: true, aware: false, wake: 0, cool: 0.5 + this.rand(), seen: null, sees: null, i };
+      const d = { m, hp: this.FOE.hp, alive: true, aware: false, wake: 0, cool: 0.5 + this.rand(), seen: null, sees: null, i };
       const hits = F?.down?.[i] ?? 0;
       if (hits >= PRIZE.fight.foeHp) this.down(d, true);
-      else d.hp -= (hits / PRIZE.fight.foeHp) * FIGHT.foe.hp;
+      else d.hp -= (hits / PRIZE.fight.foeHp) * this.FOE.hp;
       d.strapped = m.spec.pose === 'sitChair';
       m.lean?.add(this.rifleFor(m));
       return d;
     });
+    // Her hands: they do not fight, and give up when one of you sees them (or a shot is fired close by).
+    this.hands = (R.crew ?? []).filter((m) => m.spec?.surrender).map((m, i) => ({ m, up: false, i }));
     // The party: across into her airlock, side by side facing her inner door.
     const Lc = this.H?.L;
-    const crew = partyOf(Lc);
+    const crew = this.rec?.party ? marinesOf(this.rec.party) : partyOf(Lc);
     const lock = this.lock, cx = (lock.x[0] + lock.x[1]) / 2, cz = (lock.z[0] + lock.z[1]) / 2;
-    const spots = [[cx - 0.6, cz - 0.6], [cx - 0.6, cz + 0.6], [cx + 0.3, cz]];
+    const spots = crew.length <= 3 ? [[cx - 0.6, cz - 0.6], [cx - 0.6, cz + 0.6], [cx + 0.3, cz]] : this.grid(lock, crew.length);
     const ps = await Promise.all(crew.map(async (c, i) => {
-      const file = await fetchJson(`content/people/${c.id}.json`).catch(() => null);
+      const file = c.name ? { name: c.name, body: c.body } : await fetchJson(`content/people/${c.id}.json`).catch(() => null);
       const s = { room: lock.id, at: spots[i % spots.length], yaw: -Math.PI / 2, pose: 'idle', dept: c.dept, outfit: 'vac', post: c.post };
       const m = await placeCrew(this.C, s, file?.body ?? 30 + i).catch(() => null);
       if (!m) return null;
@@ -209,15 +236,66 @@ export class Boarding {
     for (const d of this.foes) if (d.alive && d.m.spec?.pose) d.m.stop?.(), d.m.play(d.m.spec.pose, 0); // their rounds of clips again, on those dice
     for (const d of [...this.foes, ...this.party]) d.m.mixer?.setTime?.(0); // and every clip from its start
     for (const p of this.party) if (p.hp <= 0) this.down(p, true);
+    this.stackUp();
     this.crew = this.party.map((p) => p.m); // ticked by main.mjs (crew.mjs `tickCrew`)
     this.ready = true;
     if (this.state === 'fight' && !this.foes.some((d) => d.alive)) this.state = 'clear';
+    if (this.state !== 'fight') for (const h of this.hands) this.giveUp(h, true);
     // Into the commander (or whoever the crossing named: main.mjs's `?possess=`), in her airlock.
     if (!this.G.q.has('possess')) {
       const e = this.entries().find((x) => this.party.find((p) => p.alive && p.m === x.m));
       if (e) this.G.possession.into(e, { now: true });
     }
-    this.say(this.state === 'taken' ? `Aboard ${this.the}. She is ours.` : `Across into ${this.the}'s lock. ${this.foes.filter((d) => d.alive).length} of her crew aboard: take her helm.`, 6);
+    const hands = this.hands.length ? `, and ${this.hands.length} hands who will not fight` : '';
+    this.say(this.state === 'taken' ? `Aboard ${this.the}. She is ours.` : `Across into ${this.the}'s lock. ${this.foes.filter((d) => d.alive).length} of her ${this.kiln ? 'wardens' : 'crew'} aboard${hands}: take her helm.`, 6);
+  }
+
+  /** `n` spots on a grid in room `r`, half a metre off its walls (a party bigger than three: the Shrike's marines). */
+  grid(r, n) {
+    const w = r.x[1] - r.x[0] - 1, d = r.z[1] - r.z[0] - 1;
+    const cols = Math.max(1, Math.round(Math.sqrt((n * w) / Math.max(d, 0.5)))), rows = Math.ceil(n / cols);
+    return Array.from({ length: n }, (_, i) => {
+      const a = i % cols, b = Math.floor(i / cols);
+      return [r.x[0] + 0.5 + (cols > 1 ? (w * a) / (cols - 1) : w / 2), r.z[0] + 0.5 + (rows > 1 ? (d * b) / (rows - 1) : d / 2)];
+    });
+  }
+
+  /** One of her hands gives up: arms in, curled where they float, out of the fight (they are prisoners now). */
+  giveUp(h, quiet = false) {
+    if (h.up) return;
+    h.up = true;
+    const m = h.m;
+    Object.assign(m, { route: null, once: false, arrived: true, go: null, settle: 0 });
+    try { m.play('floatBrace', 0.4); } catch { /* a body with no such clip stays as it is */ }
+    if (!quiet) this.say(`One of her hands gives up: ${this.hands.filter((x) => x.up).length} of ${this.hands.length} with their hands up.`, 3);
+  }
+
+  /** Whether boarder `p` is in the fight: standing, and through the collar (not waiting in it). */
+  in(p) {
+    return p.alive && !p.wait;
+  }
+
+  /** The stack (FIGHT.stack): all but the first few of a big party wait in the collar, out of sight and out of reach. */
+  stackUp() {
+    const up = this.party.filter((p) => p.alive);
+    if (this.party.length <= FIGHT.stack) return;
+    up.forEach((p, k) => {
+      p.wait = k >= FIGHT.stack;
+      p.m.root.visible = !p.wait;
+    });
+  }
+
+  /** The next one waiting in the collar comes through into her lock, by its door. Returns them, or null. */
+  reinforce() {
+    const p = this.party.find((x) => x.alive && x.wait);
+    if (!p) return null;
+    p.wait = false;
+    p.m.root.visible = true;
+    const dk = this.L.dock;
+    p.m.root.position.set(dk.at[0] - dk.out[0] * 0.8, this.I.floorY, dk.at[2] - dk.out[2] * 0.8);
+    Object.assign(p.m, { route: null, once: false, arrived: true, go: null });
+    p.cool = 0.6 + this.rand() * 0.4;
+    return p;
   }
 
   /** A rifle held across a body's chest (in their `lean`: the body's middle, facing -z). */
@@ -230,7 +308,7 @@ export class Boarding {
 
   /** The party on the roster (roster.mjs), as aboard the cutter: `officer:<id>`. */
   entries() {
-    return this.party.map((p) => ({ key: `officer:${p.id}`, m: p.m, name: p.name, dept: p.dept, job: `${p.post} · boarding party${p.alive ? '' : ' · down'}`, room: p.m.room?.id ?? this.lock.id, seg: null, person: p.id, seat: null, watch: 'Boarding' }));
+    return this.party.filter((p) => !p.wait).map((p) => ({ key: `officer:${p.id}`, m: p.m, name: p.name, dept: p.dept, job: `${p.post} · boarding party${p.alive ? '' : ' · down'}`, room: p.m.room?.id ?? this.lock.id, seg: null, person: p.id, seat: null, watch: 'Boarding' }));
   }
 
   /** The boarder you are in, or null. */
@@ -326,23 +404,24 @@ export class Boarding {
       this.youShoot(dt, f, mode);
       if ((this.lookT -= dt) <= 0) (this.lookT = FIGHT.look), this.look();
       for (const d of this.foes) if (d.alive) this.foe(d, dt);
-      for (const p of this.party) if (p.alive && !p.m.possessed) this.member(p, dt);
+      for (const p of this.party) if (this.in(p) && !p.m.possessed) this.member(p, dt);
       if (!this.foes.some((d) => d.alive)) {
         this.state = 'clear';
-        this.say(`${this.the[0].toUpperCase()}${this.the.slice(1)}'s crew are all down. Her helm: hold E there to take her.`, 6);
+        for (const h of this.hands) this.giveUp(h, true);
+        this.say(`${this.the[0].toUpperCase()}${this.the.slice(1)}'s ${this.kiln ? 'wardens' : 'crew'} are all down${this.hands.length ? ', and her hands have given up' : ''}. Her helm: hold E there to take her.`, 6);
       } else if (!this.party.some((p) => p.alive)) this.repelled();
     }
     if (this.state === 'clear') this.youShoot(dt, f, mode), this.seizeFrame(dt, f, mode);
     for (const d of this.foes) if (!d.alive) this.adrift(d.m, dt);
     for (const p of this.party) if (!p.alive && !p.m.possessed) this.adrift(p.m, dt);
-    if (this.overT != null && (this.overT -= dt) <= 0) (this.overT = null), this.back('The cutter\'s crew haul the party back across the collar.');
+    if (this.overT != null && (this.overT -= dt) <= 0) (this.overT = null), this.back(`${this.hostThe[0].toUpperCase()}${this.hostThe.slice(1)}'s crew haul the party back across.`);
     if ((this.saveT -= dt) <= 0) (this.saveT = FIGHT.save), this.save();
     this.draw(mode);
   }
 
   /** Every look round: who sees whom (for the defenders' and the party's next moves). */
   look() {
-    const marks = this.party.filter((p) => p.alive);
+    const marks = this.party.filter((p) => this.in(p));
     for (const d of this.foes) {
       if (!d.alive) continue;
       const h = this.head(d, _a.clone());
@@ -352,9 +431,9 @@ export class Boarding {
       for (const p of marks) {
         const e = this.head(p, new THREE.Vector3());
         const dd = e.distanceTo(h);
-        if (dd > FIGHT.foe.sight || dd > bd) continue;
+        if (dd > this.FOE.sight || dd > bd) continue;
         // Unaware, they see only ahead, or close by.
-        if (!d.aware && dd > FIGHT.foe.close && _b.subVectors(e, h).setY(0).normalize().dot(fwd) < FIGHT.foe.cone) continue;
+        if (!d.aware && dd > this.FOE.close && _b.subVectors(e, h).setY(0).normalize().dot(fwd) < this.FOE.cone) continue;
         if (this.clear(h, e) < 1) continue;
         (best = p), (bd = dd);
       }
@@ -374,17 +453,24 @@ export class Boarding {
       }
       p.sees = best;
     }
+    // Her hands: seen by one of you (you too), they give up.
+    for (const h of this.hands) {
+      if (h.up) continue;
+      const e = h.m.root.position.clone().addScaledVector(UP, FIGHT.mid);
+      if (marks.some((p) => { const a = this.head(p, new THREE.Vector3()); return a.distanceTo(e) < FIGHT.party.sight && this.clear(a, e) >= 1; })) this.giveUp(h);
+    }
   }
 
   alert(d) {
     if (d.aware) return;
     d.aware = true;
-    d.wake = d.strapped ? FIGHT.foe.unstrap : FIGHT.foe.wake;
+    d.wake = d.strapped ? this.FOE.unstrap : this.FOE.wake;
   }
 
   /** A shot heard: every one of her crew within `hear` m of it. */
   heard(at) {
-    for (const d of this.foes) if (d.alive && !d.aware && d.m.root.position.distanceTo(at) < FIGHT.foe.hear) this.alert(d);
+    for (const d of this.foes) if (d.alive && !d.aware && d.m.root.position.distanceTo(at) < this.FOE.hear) this.alert(d);
+    for (const h of this.hands) if (!h.up && h.m.root.position.distanceTo(at) < this.FOE.close * 2) this.giveUp(h);
   }
 
   /** One of her crew: wakes, goes door to door toward the last of you seen, and shoots from a hold. */
@@ -400,13 +486,15 @@ export class Boarding {
       const h = this.head(d, new THREE.Vector3()), e = this.mid(mark, new THREE.Vector3());
       m.root.rotation.y = Math.atan2(-(e.x - h.x), -(e.z - h.z));
       if (d.cool <= 0) {
-        d.cool = FIGHT.foe.every * (0.8 + 0.4 * this.rand());
-        this.fire(h.addScaledVector(UP, -0.3), e, FIGHT.foe.spread, FIGHT.foe.damage, 'foe', d);
+        d.cool = this.FOE.every * (0.8 + 0.4 * this.rand());
+        this.fire(h.addScaledVector(UP, -0.3), e, this.FOE.spread, this.FOE.damage, 'foe', d);
       }
       return;
     }
     // Lost sight: to the last place one of you was seen, door to door.
-    const goal = d.seen ?? this.mid(this.party.find((p) => p.alive) ?? this.party[0], new THREE.Vector3());
+    // Every other one of a Kiln ship's wardens holds his room: you go in and take it.
+    if (this.kiln && d.i % 2 === 0) return;
+    const goal = d.seen ?? this.mid(this.party.find((p) => this.in(p)) ?? this.party[0], new THREE.Vector3());
     const g0 = this.snap(goal.clone().setY(this.I.floorY));
     if (m.root.position.distanceTo(g0) < 2.6 && this.clear(m.root.position, g0) >= 1) return void (d.seen = null);
     const next = this.nextToward(m, goal, { short: 2.5, side: ((d.i % 3) - 1) * 0.4 });
@@ -459,7 +547,7 @@ export class Boarding {
     const k = this.clear(from, far);
     const end = from.clone().lerp(far, k);
     // The first body of the other side along it, before the wall.
-    const targets = side === 'foe' ? this.party.filter((p) => p.alive) : this.foes.filter((d) => d.alive);
+    const targets = side === 'foe' ? this.party.filter((p) => this.in(p)) : this.foes.filter((d) => d.alive);
     let hit = null, ht = Infinity;
     for (const x of targets) {
       const c = this.mid(x, new THREE.Vector3());
@@ -494,8 +582,10 @@ export class Boarding {
       // One of the party.
       const you = m.possessed;
       this.say(`${x.name} is down${you ? '' : ': out of this fight'}.`, 4);
+      const came = this.reinforce();
+      if (came && !you) this.say(`${x.name} is down. ${came.name} comes through the collar.`, 4);
       if (you) {
-        const next = this.party.find((p) => p.alive);
+        const next = this.party.find((p) => this.in(p));
         const e = next && this.entries().find((en) => en.m === next.m);
         if (e) setTimeout(() => this.G.possession.into(e, { now: true }), 600), this.say(`${x.name} is down. You are ${next.name}.`, 5);
       }
@@ -569,7 +659,7 @@ export class Boarding {
   repelled() {
     this.state = 'repelled';
     this.rec = setPrize({ state: 'repelled', fight: this.fight() });
-    this.say(`The party is down. Repelled: the cutter's crew are hauling them back across.`, 6);
+    this.say(`The party is down. Repelled: ${this.hostThe}'s crew are hauling them back across.`, 6);
     this.overT = 4;
   }
 
@@ -578,13 +668,13 @@ export class Boarding {
     if (this.state !== 'taken' || this.rec?.decide) return false;
     if (code === 'Digit1') {
       this.rec = setPrize({ decide: 'claim' });
-      this.say(`Claimed. Her prize crew are called across from the carrier: back aboard the cutter (E at her lock) and home.`, 7);
+      this.say(this.kiln ? `Claimed. Her prize crew are called across from the carrier: E at her lock, back to the map.` : `Claimed. Her prize crew are called across from the carrier: back aboard the cutter (E at her lock) and home.`, 7);
       return true;
     }
     if (code === 'Digit2') {
       this.rec = setPrize({ decide: 'scuttle', charges: 25 });
-      this.say('Charges set: 25 seconds. Back across to the cutter.', 4);
-      setTimeout(() => this.back('Charges set. The cutter casts off.'), 1200);
+      this.say(`Charges set: 25 seconds. Back across to ${this.hostThe}.`, 4);
+      setTimeout(() => this.back(`Charges set. ${this.hostThe[0].toUpperCase()}${this.hostThe.slice(1)} casts off.`), 1200);
       return true;
     }
     return false;
@@ -594,7 +684,7 @@ export class Boarding {
   helmRefused() {
     if (this.state === 'fight') return this.say(`Not while her crew are fighting: ${this.foes.filter((d) => d.alive).length} still up.`, 3), true;
     if (this.state === 'clear') return this.say('Hold E at her helm to take her.', 3), true;
-    if (this.state === 'taken') return this.say(`She is ours. ${this.rec?.decide ? 'Back aboard the cutter: E at her lock.' : '1: claim her · 2: scuttle her.'}`, 4), true;
+    if (this.state === 'taken') return this.say(`She is ours. ${this.rec?.decide ? `Back aboard ${this.hostThe}: E at her lock.` : '1: claim her · 2: scuttle her.'}`, 4), true;
     return false;
   }
 
@@ -602,15 +692,25 @@ export class Boarding {
   dockUse() {
     const dk = this.L.dock;
     const u = this.I.use('dock', '', dk.at[0] - dk.out[0] * 0.6, dk.at[2] - dk.out[2] * 0.6, () => this.back(), { r: 1.8 });
-    Object.defineProperty(u, 'label', { get: () => (this.state === 'fight' ? 'Back across to the cutter (the fight is not done)' : 'Back aboard the cutter') });
+    Object.defineProperty(u, 'label', { get: () => (this.state === 'fight' ? `Back across to ${this.hostThe} (the fight is not done)` : `Back aboard ${this.hostThe}`) });
   }
 
   /** Back across the collar into the cutter (her page, docked to this one). */
   back(line = 'Back across the collar.') {
     this.save();
+    // A Kiln ship: back to the carrier's map, where the Shrike (or the cutter) still lies against her (fleet.mjs keeps
+    // her, missions.mjs `fromPrize` takes the fight).
+    if (this.kiln) return goAboard(this.home ?? 'carrier', this.mapParams(), { line, secs: 0.8, title: 'THE MAP' });
     const out = this.cutterOut();
     const you = this.G.possession?.cur?.key ?? null;
     goAboard(this.hostId, { host: this.home ?? 'carrier', berth: this.from ?? 'berth-port', out, docked: 1, possess: you }, { line });
+  }
+
+  /** What going up to the carrier's map takes (main.mjs `prizeToMap`): a cutter docked to a prize comes back where she
+   *  lies, on the map's plan (`keep`); a Kiln ship's boarder never left the carrier's map (her `from` is her unit). */
+  mapParams() {
+    if (this.kiln) return { view: 'space', from: this.from, order: 'keep', ...(this.rec?.hostOut ? { out: this.rec.hostOut } : {}) };
+    return { view: 'space', from: `cutter-${this.from ?? 'berth-port'}`, out: this.cutterOut(), order: 'keep' };
   }
 
   /** Where the cutter docked to her is, in the carrier's frame, as the ten numbers a crossing carries (fleet.mjs
@@ -633,7 +733,7 @@ export class Boarding {
     return {
       t: 0, over: this.state === 'taken' ? 'taken' : this.state === 'repelled' ? 'repelled' : null, rs: this.rs, acc: 0,
       hits: this.party.map((p) => Math.round((1 - Math.max(0, p.hp) / FIGHT.party.hp) * F.partyHp)),
-      down: this.foes.map((d) => (d.alive ? Math.min(F.foeHp - 1, Math.round((1 - d.hp / FIGHT.foe.hp) * F.foeHp)) : F.foeHp))
+      down: this.foes.map((d) => (d.alive ? Math.min(F.foeHp - 1, Math.round((1 - d.hp / this.FOE.hp) * F.foeHp)) : F.foeHp))
     };
   }
 
@@ -672,12 +772,14 @@ export class Boarding {
   draw(mode) {
     const up = this.foes.filter((d) => d.alive).length;
     const head = this.state === 'taken' ? `<b style="color:#8ee08a">${this.name.toUpperCase()} · OURS</b>` : this.state === 'repelled' ? '<b style="color:#ff7a6a">REPELLED</b>' : `<b>BOARDING ${this.name.toUpperCase()}</b> · her crew ${up} of ${this.foes.length} up`;
-    const party = this.party.map((p) => `<span style="color:${p.alive ? (p.m.possessed ? '#ffd27a' : '#cfe6ee') : '#7a6a66'}">${p.name.split(' ').pop()} ${p.alive ? Math.max(0, Math.round(p.hp)) : 'down'}</span>`).join(' · ');
+    const waiting = this.party.filter((p) => p.alive && p.wait).length;
+    const party = this.party.filter((p) => !p.wait).map((p) => `<span style="color:${p.alive ? (p.m.possessed ? '#ffd27a' : '#cfe6ee') : '#7a6a66'}">${p.name.split(' ').pop()} ${p.alive ? Math.max(0, Math.round(p.hp)) : 'down'}</span>`).join(' · ') + (waiting ? ` <span style="color:#9aa">· ${waiting} in the collar</span>` : '');
     const W = this.G.walker, held = !!W.floater?.held;
     const aim = mode === 'walk' && this.state !== 'taken' ? `<div style="color:#9aa">${held ? 'holding on: steady aim' : W.vel.length() > 0.15 ? 'adrift: aim wanders, recoil pushes you' : 'still'} · mouse: fire</div>` : '';
     const seize = this.state === 'clear' ? `<div>Her helm: hold E there${this.seizing > 0 ? ` · ${Math.round(this.seizing * 100)}%` : ''}</div>` : '';
     const after = this.state === 'taken' ? `<div>${this.rec?.decide === 'claim' ? 'Claimed: back aboard the cutter (E at her lock)' : this.rec?.decide === 'scuttle' ? 'Charges set' : '1: claim her · 2: scuttle her'}</div>` : '';
-    const html = `${head}<div>Party: ${party}</div>${aim}${seize}${after}`;
+    const hands = this.hands.length ? `<div style="color:#9aa">Her hands: ${this.hands.filter((h) => h.up).length} of ${this.hands.length} with their hands up</div>` : '';
+    const html = `${head}<div>${this.rec?.party ? 'Marines' : 'Party'}: ${party}</div>${hands}${aim}${seize}${after}`;
     this.el.hidden = mode === 'space';
     if (html !== this.html) (this.el.innerHTML = html), (this.html = html);
   }

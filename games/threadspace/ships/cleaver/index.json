@@ -1,0 +1,49 @@
+{
+ "about": "The Cleaver: the Kiln Compact's frigate (design/HOT-WORK.md), a prize. Her layout is split into the files named in `layout` (each holds the top-level entries listed), joined at load in this order (src/core/ship.mjs `loadLayout`). tools/cleaver.mjs writes them and this file. She has no career, watch bill or voices of her own (career.json, watches.json, voices.json are optional). Do not edit them by hand.",
+ "layout": {
+  "ship": [
+   "about",
+   "name",
+   "class",
+   "version",
+   "length",
+   "mass",
+   "com",
+   "envelope",
+   "sections",
+   "hull",
+   "helm",
+   "couches",
+   "dock",
+   "spawn",
+   "thrusters",
+   "blurb",
+   "prize"
+  ],
+  "decks": [
+   "decks",
+   "compartments",
+   "doors",
+   "ladders"
+  ],
+  "mounts": [
+   "mounts"
+  ],
+  "stations": [
+   "stations",
+   "routes"
+  ],
+  "damage": [
+   "damage"
+  ],
+  "weapons": [
+   "weapons"
+  ],
+  "integrity": [
+   "integrity"
+  ],
+  "plant": [
+   "plant"
+  ]
+ }
+}

@@ -342,7 +342,9 @@ const scenarios = {
    *  recovery's grade. `clear` is the nearest her centre came to the pilot's keep-out boxes on the two goto legs;
    *  `contacts` must be 0. `?skill=` on the page flies it worse (0.25 is a hand's first week). */
   async pilot(c) {
-    for (let i = 0; i < 300 && !c.pilot; i++) await wait(200); // the host is fetched and built after the ship
+    // The host is fetched and built after the ship, and `bump` after the other berths' ships (a hold page does not run,
+    // so waiting changes nothing it measures).
+    for (let i = 0; i < 300 && !(c.pilot && c.bump); i++) await wait(200);
     const b = c.berth, P = c.pilot, B = c.bump, H = c.host, THREE = await import('three');
     const voyage = localStorage.getItem('threadspace.voyage'); // the launch notes her out: put back at the end
     const local = () => v3(H.frame.worldToLocal(c.C.obj.position.clone()));

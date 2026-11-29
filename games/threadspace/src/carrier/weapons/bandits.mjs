@@ -39,6 +39,7 @@ export const banditParts = {
     const R = this.raider, out = [];
     if (R && !R.gone && !R.dead && !R.target) out.push(R);
     for (const B of this.bandits) if (!B.gone && !B.dead) out.push(B);
+    for (const K of this.kiln?.targets() ?? []) out.push(K); // the Kiln Compact's ships (kiln.mjs), `kiln` set
     return out;
   },
 
@@ -466,6 +467,7 @@ export const banditParts = {
 
   /** A foe (the raider or a bandit) is hit. */
   foeHit(F, p, dmg, you = false, small = false) {
+    if (F.kiln) return F.kiln.hit(F, dmg, { at: p, you });
     if (F.kind === 'bandit') return this.banditHit(F, p, dmg, you, small);
     return this.raiderHit(p, dmg, you, small);
   }

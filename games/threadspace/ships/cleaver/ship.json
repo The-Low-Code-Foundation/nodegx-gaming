@@ -1,0 +1,264 @@
+{
+ "about": "The Cleaver as data, built by tools/cleaver.mjs: the Kiln Compact's frigate (design/HOT-WORK.md), a salvage-guild hull round one spinal mass driver. Metres, the ship's frame (x starboard, y up, -z the bow), the same frame as her outside on the map (src/carrier/kiln-ships.mjs `cleaver()`). One weightless deck over the mass driver; the wheelhouse rises from it into the bridge box (`hull.island`). `dock` is her breach point and docking port (to port), `prize` what taking her means. The entries the cutter's layout also has mean what they mean there.",
+ "name": "Cleaver",
+ "class": "frigate",
+ "version": 1,
+ "length": 50.2,
+ "mass": 2000000,
+ "com": [
+  0,
+  0,
+  0
+ ],
+ "envelope": {
+  "about": "Her outside with the radiators folded, the guns trained fore and aft and anything that runs in run in (a frigate's spin pods, her collar), in the ship's frame: `min` and `max` corners, and `size` [beam, height, length]. It has to fit a frigate mooring (ships/carrier/mounts.json `moorings`).",
+  "min": [
+   -8.6,
+   -6,
+   -38.8
+  ],
+  "max": [
+   8.6,
+   6.7,
+   29.7
+  ],
+  "size": [
+   17.1,
+   12.7,
+   68.5
+  ]
+ },
+ "sections": [
+  {
+   "id": "bow",
+   "type": "bow",
+   "z": [
+    -25.2,
+    -12
+   ],
+   "w": 12,
+   "h": 8,
+   "mass": 700000
+  },
+  {
+   "id": "midships",
+   "type": "midships",
+   "z": [
+    -12,
+    9.6
+   ],
+   "w": 13,
+   "h": 8.5,
+   "mass": 750000
+  },
+  {
+   "id": "stern",
+   "type": "stern",
+   "z": [
+    9.6,
+    25
+   ],
+   "w": 11,
+   "h": 7.5,
+   "mass": 550000
+  }
+ ],
+ "hull": {
+  "main": [
+   {
+    "z": -25.2,
+    "w": 8,
+    "h": 5,
+    "y": 0,
+    "c": 0.2
+   },
+   {
+    "z": -22.7,
+    "w": 11,
+    "h": 7.5,
+    "y": 0,
+    "c": 0.2
+   },
+   {
+    "z": -18,
+    "w": 12,
+    "h": 8,
+    "y": 0,
+    "c": 0.2
+   },
+   {
+    "z": 0,
+    "w": 13,
+    "h": 8.5,
+    "y": 0,
+    "c": 0.2
+   },
+   {
+    "z": 18,
+    "w": 10,
+    "h": 7,
+    "y": 0,
+    "c": 0.2
+   },
+   {
+    "z": 25,
+    "w": 8,
+    "h": 6,
+    "y": 0,
+    "c": 0.2
+   }
+  ],
+  "island": [
+   {
+    "z": -5,
+    "w": 5,
+    "h": 3.35,
+    "y": 5.025,
+    "c": 0.05
+   },
+   {
+    "z": 1,
+    "w": 5,
+    "h": 3.35,
+    "y": 5.025,
+    "c": 0.05
+   }
+  ]
+ },
+ "helm": {
+  "room": "wheelhouse",
+  "at": [
+   0,
+   -3.9
+  ],
+  "eye": [
+   0,
+   2.2,
+   -4.05
+  ]
+ },
+ "couches": {
+  "pilot": [
+   0,
+   -3.9
+  ],
+  "gunner": [
+   1.2,
+   -2.6
+  ],
+  "commander": [
+   -1.2,
+   -2.6
+  ]
+ },
+ "dock": {
+  "about": "Her docking and boarding port (her breach point): the outer door of `room` (the lock), in its `side` wall (w: port), centred at `at` [x, y, z] in the ship's frame (y is the middle of the door), `w` wide and `h` high, facing `out`. The skin there is at x = `skin`.",
+  "room": "lock",
+  "side": "w",
+  "at": [
+   -5.5,
+   2,
+   2.45
+  ],
+  "w": 1.2,
+  "h": 2.1,
+  "out": [
+   -1,
+   0,
+   0
+  ],
+  "skin": -6.3
+ },
+ "spawn": {
+  "deck": 1,
+  "at": [
+   0,
+   3.2
+  ],
+  "yaw": 0
+ },
+ "thrusters": {
+  "main": [
+   {
+    "at": [
+     0,
+     0,
+     25
+    ],
+    "r": 2.6,
+    "force": 4800000
+   }
+  ],
+  "rcsForce": 260000,
+  "rcsScale": 0.6,
+  "rcs": [
+   {
+    "at": [
+     -5.7,
+     3.6,
+     -14
+    ]
+   },
+   {
+    "at": [
+     -4.8,
+     3.2,
+     16
+    ]
+   },
+   {
+    "at": [
+     5.7,
+     3.6,
+     -14
+    ]
+   },
+   {
+    "at": [
+     4.8,
+     3.2,
+     16
+    ]
+   },
+   {
+    "at": [
+     -5.7,
+     -3.6,
+     -14
+    ]
+   },
+   {
+    "at": [
+     -4.8,
+     -3.2,
+     16
+    ]
+   },
+   {
+    "at": [
+     5.7,
+     -3.6,
+     -14
+    ]
+   },
+   {
+    "at": [
+     4.8,
+     -3.2,
+     16
+    ]
+   }
+  ]
+ },
+ "blurb": "A prize: the Kiln Compact's Cleaver, a 60 m salvage frigate built round one mass driver she aims by turning the whole ship. One weightless deck over the driver: the Wardens' post forward, the hands' berths and cookhouse, a wheelhouse rising into the bridge box amidships, her lock to port, the messdeck, the cutting shop and store, engine control aft. Six Wardens fight; sixteen hands give up.",
+ "prize": {
+  "about": "Taking her (src/core/prize.mjs): `crew` is the prize crew a claim sends across from the carrier's departments to fly her home, by department; `salvage` the resources scuttling her pays; `seize` the room whose helm is held (E, 2 s) to take her once her Wardens are down. Her stations with `hostile` are her Wardens (the defenders); those with `surrender` her hands, who give up.",
+  "crew": {
+   "flight": 1,
+   "engineering": 2,
+   "marines": 2
+  },
+  "salvage": 1400,
+  "seize": "wheelhouse"
+ }
+}

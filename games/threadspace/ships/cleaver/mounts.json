@@ -1,0 +1,66 @@
+{
+ "mounts": [
+  {
+   "id": "pdc-port",
+   "kind": "pdc",
+   "gun": "close",
+   "at": [
+    -6.1,
+    2.6,
+    6
+   ],
+   "up": [
+    -0.7071,
+    0.7071,
+    0
+   ],
+   "magazine": "pdc-mag",
+   "scale": 0.35
+  },
+  {
+   "id": "pdc-stbd",
+   "kind": "pdc",
+   "gun": "close",
+   "at": [
+    6.1,
+    2.6,
+    6
+   ],
+   "up": [
+    0.7071,
+    0.7071,
+    0
+   ],
+   "magazine": "pdc-mag",
+   "scale": 0.35
+  },
+  {
+   "id": "radiator-port",
+   "kind": "radiator",
+   "x": [
+    -10.8,
+    -5.85
+   ],
+   "y": 0,
+   "z": [
+    8.5,
+    19.5
+   ],
+   "fold": true
+  },
+  {
+   "id": "radiator-stbd",
+   "kind": "radiator",
+   "x": [
+    5.85,
+    10.8
+   ],
+   "y": 0,
+   "z": [
+    8.5,
+    19.5
+   ],
+   "fold": true
+  }
+ ]
+}

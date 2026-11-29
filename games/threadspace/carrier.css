@@ -375,7 +375,7 @@
    the person view), the briefing and the long burn. */
 #c-mission { position: absolute; z-index: 23; left: 16px; bottom: 48px; width: 250px; background: rgba(10, 12, 16, 0.9); border: 1px solid var(--line); border-top: 3px solid #ffc850; border-radius: 8px; padding: 8px 10px; font-size: 12px; color: var(--text); }
 #c-mission.person { bottom: auto; top: 52px; width: 230px; opacity: 0.92; }
-#c-mission[hidden], #c-brief[hidden], #c-burn[hidden] { display: none; }
+#c-mission[hidden], #c-brief[hidden], #c-burn[hidden], #c-debrief[hidden] { display: none; }
 #c-mission .mi-head { display: flex; align-items: baseline; gap: 6px; }
 #c-mission .mi-head b { font-size: 13px; }
 #c-mission .mi-head span { color: var(--muted); font-size: 11px; flex: 1; }
@@ -394,7 +394,7 @@
 .mi-alert { color: #ff7a5a; font-family: var(--mono); font-size: 11px; }
 .mi-note { color: var(--muted); font-size: 11px; margin: 6px 0; }
 #c-mission button.primary { margin-top: 4px; width: 100%; }
-#c-brief, #c-burn { position: absolute; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center; background: rgba(2, 4, 8, 0.55); }
+#c-brief, #c-burn, #c-debrief { position: absolute; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center; background: rgba(2, 4, 8, 0.55); }
 .mi-card { width: min(560px, calc(100% - 40px)); max-height: calc(100% - 60px); overflow-y: auto; background: rgba(10, 12, 16, 0.96); border: 1px solid var(--line); border-top: 3px solid #ffc850; border-radius: 10px; padding: 18px 22px; font-size: 13px; line-height: 1.5; color: var(--text); }
 .mi-card h2 { margin: 2px 0 8px; font-size: 22px; }
 .mi-card p { margin: 0 0 10px; }

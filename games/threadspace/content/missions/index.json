@@ -1,11 +1,11 @@
 {
   "about": {
     "what": "The missions (design/COMMAND.md phase 7): each a patch of space the carrier has burned into, with things to do there, and the long burn to the next. src/core/missions.mjs reads and runs them (its header is the format), src/carrier/missions.mjs puts them in the game, tools/check.mjs checks them and plays each one through.",
-    "order": "The missions in the order she meets them. The first is the opening: the game starts in it.",
+    "order": "The missions in the order she meets them. The first is the opening: the game starts in it (Hot Work, design/HOT-WORK.md D11; it burns to First light, the three views).",
     "costs": "What resources buy between missions and during them (src/carrier/missions.mjs): `repair` per second of a repair job's work (carrier-repair.mjs: a drone's or a damage control party's), at least `repairMin` a job; `ammo` per round of each magazine refilled at the burn; `fighter` and `cutter` to replace one lost; a recruit's cost is each burn's own (`burn.recruits.cost`).",
     "draft": "WORKING DRAFT: the names, words and numbers are placeholders for the story pass, like the career's and the crew's. Nobody and nowhere real."
   },
-  "order": ["first-light", "the-breakers", "the-lantern", "the-prize"],
+  "order": ["hot-work", "first-light", "the-breakers", "the-lantern", "the-prize"],
   "costs": {
     "repair": 0.5,
     "repairMin": 10,

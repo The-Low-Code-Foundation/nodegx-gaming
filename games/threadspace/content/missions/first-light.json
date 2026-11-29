@@ -2,7 +2,7 @@
   "id": "first-light",
   "name": "First light",
   "place": "Off Tarn Yard",
-  "brief": "She is clear of the yard's moorings with a new crew and an empty magazine of experience. Before the long burn out, learn how she is run: three views over one ship. The ship view opens her up deck by deck with every one of her people in it; the space map is the patch of space round her and every ship she has launched; and you can take control of any of her crew and do what they are doing. Zoom out of the ship view far enough and it becomes the space map; zoom in close on her and she opens again. Tab takes you into the person you were last in and back out. The yard has left a cargo pod adrift, and the survey office wants a look at an ice rock off the bow before she goes.",
+  "brief": "Three days from Hesper's Rock she lies off the yard's last buoy, with a crew that has fought once and learned little else about her. Before the long burn out, learn how she is run: three views over one ship. The ship view opens her up deck by deck with every one of her people in it; the space map is the patch of space round her and every ship she has launched; and you can take control of any of her crew and do what they are doing. Zoom out of the ship view far enough and it becomes the space map; zoom in close on her and she opens again. Tab takes you into the person you were last in and back out. The yard has left a cargo pod adrift, and the survey office wants a look at an ice rock off the bow before she goes.",
   "dock": true,
   "things": [
     { "id": "yard", "kind": "station", "name": "Tarn Yard", "at": [-900, -80, -1300], "dock": true },

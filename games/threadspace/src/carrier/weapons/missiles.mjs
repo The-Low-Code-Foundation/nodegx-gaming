@@ -81,6 +81,7 @@ export const missileParts = {
     out.push({ ref: 'carrier', pos: this.C.frame.localToWorld(_j.copy(this.com)), vel: this.body.vel, I: H.carrier.base + H.carrier.radiators * spread * (0.3 + (P?.heat ?? 0)) + H.carrier.drive * clamp((this.C.push ?? 0) / 2, 0, 1), side: 'ours' });
     for (const t of this.torps) if (!t.dead && t.t >= 0 && t.t < this.W.torpedo.burn) out.push({ ref: t, pos: t.pos, vel: t.vel, I: H.torpedo, side: t.side });
     for (const f of this.flares) if (!f.dead) out.push({ ref: f, pos: f.pos, vel: f.vel, I: f.I, side: 'flare' });
+    for (const K of this.kiln?.targets() ?? []) out.push({ ref: K, pos: K.obj.position, vel: K.body.vel, I: K.kiln.heat(K, H), side: 'theirs' });
     return out;
   },
 
@@ -316,6 +317,7 @@ export const missileParts = {
     const ref = h.ref;
     if (ref === this.fighter) this.fighterHit(p, dmg, 0, null, true); // a burst: fighter-damage.mjs spreads it
     else if (ref?.kind === 'bandit') this.banditHit(ref, p, dmg, you);
+    else if (ref?.kiln) ref.kiln.hit(ref, ref.kind === 'spark' || ref.kind === 'clinker' ? dmg : dmg * M.ship, { at: p, you });
     else if (ref === this.raider) {
       if (you && !ref.target) ref.byYou = (ref.byYou ?? 0) + 1;
       this.raiderHit(p, dmg * M.ship, you);
