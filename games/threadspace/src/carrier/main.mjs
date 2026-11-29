@@ -118,6 +118,7 @@ import { Kiln } from './kiln.mjs';
 import { SpaceMap } from './space-map.mjs';
 import { Missions } from './missions.mjs';
 import { Screen } from './screen.mjs';
+import { Skirmish } from './skirmish.mjs';
 import { loadMissions } from '../core/missions.mjs';
 import { glass as GLASS } from '../interiors.mjs';
 
@@ -811,6 +812,7 @@ function tick(dt, draw = true, real = dt) {
   contacts.frame(dt); // the CIC's picture of a raid seen coming, general quarters and time compression
   G.fleet?.frame(dt); // the space map's ships, cheaply: her flights and cutters flying their orders (fleet.mjs)
   G.kiln?.frame(dt); // the Kiln Compact's fleet, when there is one (kiln.mjs)
+  G.skirmish?.frame(dt, camera); // the cheap fight seen: tracers, hits, explosions, the cheap ships' turrets (skirmish.mjs)
   G.missions?.frame(dt, time); // the mission in this patch of space: its rules, raids, things and resources (missions.mjs)
   guns.fdmg?.frame(dt, { cockpit: mode === 'fighter' && !fading }); // her damage seen and heard: looks only
   repairs?.frame(dt, f, walker, mode); // the repair crews on the damaged fighters' pads; holds the one you are in
@@ -980,6 +982,7 @@ function tick(dt, draw = true, real = dt) {
   gas.setView(camera, renderer.domElement.height);
   carrierGas.setView(camera, renderer.domElement.height);
   blazes.setView(camera, renderer.domElement.height);
+  G.skirmish?.view(camera); // its tracers laid out facing this camera, its particles sent
   puffs.flush();
   // Your arms, on the camera as it is now (arms.mjs): what you wear, then where your hands are.
   // In someone (possess.mjs): their body, department and clothes; else yours.
@@ -1004,6 +1007,7 @@ function drawSpace(dt) {
   gas.setView(camera, renderer.domElement.height);
   carrierGas.setView(camera, renderer.domElement.height);
   blazes.setView(camera, renderer.domElement.height);
+  G.skirmish?.view(camera); // its tracers laid out facing this camera, its particles sent
   puffs.flush();
   arms.group.visible = false;
   view.draw({ mode: 'space', inside: false });
@@ -1025,6 +1029,7 @@ function drawCut(real) {
   gas.setView(camera, renderer.domElement.height);
   carrierGas.setView(camera, renderer.domElement.height);
   blazes.setView(camera, renderer.domElement.height);
+  G.skirmish?.view(camera); // its tracers laid out facing this camera, its particles sent
   puffs.flush();
   arms.group.visible = false;
   view.draw({ mode, inside: false });
@@ -1578,6 +1583,9 @@ G.space = window.__carrier.space = new SpaceMap(G, { fleet, contacts, possession
 // The Kiln Compact (kiln.mjs, design/HOT-WORK.md): an enemy fleet with places, states and minds of their own. Nothing
 // until one is spawned (the Hot Work mission, or `?kiln=1` for its layout), and never on a scripted check's page.
 const kiln = (G.kiln = window.__carrier.kiln = guns.kiln = new Kiln(G, { scene: world, ship, drive }));
+// The cheap fight seen (skirmish.mjs): fleet.mjs and kiln.mjs hand it each burst, kill and turret's aim. Looks only:
+// nothing in it runs until one of them calls it.
+G.skirmish = window.__carrier.skirmish = new Skirmish(G, { scene: world, puffs });
 if (q.get('kiln') === '1' && q.get('hold') !== '1' && !HOST_ID && SHIP_ID === 'carrier') kiln.spawn();
 // Her fleet across the crossings (fleet.mjs `save`, `load`): going aboard another ship notes what every flight, cutter
 // and frigate was doing, and her page puts it back as it loads (all but the one you went across in, whose own way back

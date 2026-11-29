@@ -67,7 +67,7 @@ const MODEL_PX = 9; // bigger than this on screen, a ship is her model; smaller,
 const TRAIL = { every: 0.5, n: 24 }; // a point of a ship's trail each half second of wall clock, two dozen kept
 const MARK = { turn: 'T', burn: 'B', coast: 'C', flip: 'F', brake: '▼', jets: 'J', there: '●' };
 const SPREAD = 400; // metres between the ships picked together, sent to one point (`spread`)
-const _p = new THREE.Vector3(), _f = new THREE.Vector3(), _v = new THREE.Vector3(), _w = new THREE.Vector3(), _ndc = new THREE.Vector3();
+const _p = new THREE.Vector3(), _f = new THREE.Vector3(), _v = new THREE.Vector3(), _w = new THREE.Vector3(), _ndc = new THREE.Vector3(), _v2 = new THREE.Vector3();
 
 export class SpaceMap {
   /** `G` the game in hand; `ctx`: `fleet`, `contacts`, `possession`, `roster`, `input`. */
@@ -816,6 +816,14 @@ export class SpaceMap {
     else if (step.move === 'attack' || step.move === 'strike') {
       const f = F.foe(step.foe);
       if (!f) return null;
+      // An attack is a chase, flown afresh every step against where she is now (tactics.mjs `chase`, `dogfight`), not
+      // a move to where she was: no flip and stop to draw, only the line to her as it stands.
+      if (!to) {
+        const p0 = lead?.s?.p ?? F.posOfUnit(u.id);
+        if (!p0) return null;
+        const d = p0.distanceTo(f.p), rel = lead?.s ? _v.copy(lead.s.v).sub(f.v).dot(_v2.copy(f.p).sub(p0).normalize()) : 0;
+        return { pts: [p0.clone(), f.p.clone()], marks: [], legs: {}, eta: rel > 1 ? d / rel : null, end: f.p.clone(), T: f.p.clone(), chase: true };
+      }
       T = f.p.clone();
       vT.copy(f.v);
     } else if (step.move === 'escort' || step.move === 'refuel') {
@@ -916,6 +924,7 @@ export class SpaceMap {
     const F = this.fleet, foes = F.foes(), running = this.pace > 0;
     this.sampleTrails(real, running, foes);
     this.drawTrails();
+    this.drawFight(); // the cheap fight (skirmish.mjs): where its tracers and blasts are too small to see from here
     // The raid's track: where it has been, the line it is flying in on, its time to weapons range.
     this.raid(foes, planeY);
     // Plans, under the ships: the one picked bright, the rest faint.
@@ -968,6 +977,73 @@ export class SpaceMap {
     this.scale();
     this.drawBar();
     if ((this.cardT -= real || 0.016) <= 0) (this.cardT = 0.25), this.drawCard(), this.drawOrders();
+  }
+
+  /** The fight drawn over the world where the world's own looks (skirmish.mjs) are too small to read from this far
+   *  out: each burst a short bright dash running from the shooter to the target over a faint line, a flash where its
+   *  hits land, and each blast a flash and a ring swelling out. Near enough that a cutter is more than a few pixels
+   *  (a third of `MODEL_PX`), the 3D tracers and fireballs speak for themselves and nothing is drawn. */
+  drawFight() {
+    const S = this.G.skirmish;
+    if (!S?.bursts.length && !S?.booms.length) return;
+    const g = this.g, { shots, booms } = S.overlay(), A = {}, B = {};
+    g.lineCap = 'round';
+    for (const s of shots) {
+      _f.addVectors(s.a, s.b).multiplyScalar(0.5);
+      if (this.px(_f, 30) >= MODEL_PX / 3) continue; // a cutter is a few pixels there: the 3D tracers read by themselves
+      const a = this.scr(s.a, A), b = this.scr(s.b, B);
+      if (!a.ok || !b.ok) continue;
+      const fly = Math.min(1, s.k * 1.25); // the rounds' way, the last of it the hits landing
+      g.globalAlpha = 0.08 * (1 - s.k);
+      g.strokeStyle = s.col;
+      g.lineWidth = 1;
+      g.beginPath();
+      g.moveTo(a.x, a.y);
+      g.lineTo(b.x, b.y);
+      g.stroke();
+      const h = fly, t = Math.max(0, fly - 0.3);
+      g.globalAlpha = 0.9 * (1 - 0.5 * s.k);
+      g.lineWidth = s.kind === 'turret' ? 2.2 : 1.5;
+      g.beginPath();
+      g.moveTo(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t);
+      g.lineTo(a.x + (b.x - a.x) * h, a.y + (b.y - a.y) * h);
+      g.stroke();
+      if (s.hit && fly >= 1) {
+        const f = (s.k - 0.8) / 0.2;
+        g.globalAlpha = Math.max(0, 1 - f);
+        g.fillStyle = '#fff2d0';
+        g.beginPath();
+        g.arc(b.x, b.y, 1.5 + 2.5 * (1 - f) * Math.min(3, s.hit), 0, Math.PI * 2);
+        g.fill();
+      }
+    }
+    for (const k of booms) {
+      if (this.px(k.p, k.size * 2) >= 6) continue; // the fireball itself is big enough to see
+      const s = this.scr(k.p, A);
+      if (!s.ok) continue;
+      const big = k.kind === 'big' ? 2 : k.kind === 'ship' ? 1.4 : 1;
+      if (k.k < 0.25) {
+        g.globalAlpha = 1 - k.k / 0.25;
+        g.fillStyle = '#fff4dc';
+        g.beginPath();
+        g.arc(s.x, s.y, (3 + 5 * big) * (1 - k.k * 2), 0, Math.PI * 2);
+        g.fill();
+      }
+      g.globalAlpha = (1 - k.k) * 0.85;
+      g.strokeStyle = '#ffb060';
+      g.lineWidth = 1.6;
+      g.beginPath();
+      g.arc(s.x, s.y, (4 + 22 * Math.sqrt(k.k)) * big, 0, Math.PI * 2);
+      g.stroke();
+      g.globalAlpha = (1 - k.k) * 0.5;
+      g.fillStyle = '#ff7a30';
+      g.beginPath();
+      g.arc(s.x, s.y, 2 + 2 * big, 0, Math.PI * 2);
+      g.fill();
+    }
+    g.globalAlpha = 1;
+    g.lineWidth = 1;
+    g.lineCap = 'butt';
   }
 
   /** A point of each ship's trail now and then, while time runs: ours out and theirs. */
@@ -1240,6 +1316,7 @@ export class SpaceMap {
     const g = this.g;
     g.strokeStyle = col;
     g.lineWidth = 1.4;
+    if (P.chase) g.setLineDash([7, 6]); // a chase: the line to her as she is now
     g.beginPath();
     let first = true;
     for (const p of P.pts) {
@@ -1252,6 +1329,7 @@ export class SpaceMap {
       first = false;
     }
     g.stroke();
+    g.setLineDash([]);
     g.lineWidth = 1;
     g.fillStyle = col;
     // A mark's words only where they read: not on the ship's own label at the start, nor on the mark before.

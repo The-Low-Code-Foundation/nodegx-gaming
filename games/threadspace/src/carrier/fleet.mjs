@@ -59,11 +59,12 @@ import { fetchJson } from '../core/ship.mjs';
 import { keepOut, route } from './pilot.mjs';
 import { Tankers } from './tankers.mjs';
 import { padSpec } from './craft.mjs';
+import { chase, dogfight, turnTo, hitChance, underGun, THREAT } from './tactics.mjs';
 
 export const WEAPONS = { hold: 'HOLD', tight: 'TIGHT', free: 'FREE', auto: 'AUTO' };
 export const WEAPONS_WHY = {
   hold: 'not a shot',
-  tight: 'only at what it was told to attack',
+  tight: 'at what it was told to attack, and at anything shooting at us',
   free: 'at any foe in reach',
   auto: 'fire control follows the raid by itself'
 };
@@ -82,7 +83,7 @@ const FLIGHT_SIZE = 3;
 const SLOTS = [[0, 0, 0], [-90, 10, 70], [90, -10, 70], [-180, 20, 140], [180, -20, 140]];
 /** Cheap guns: reach (m), rounds a second while firing, damage a hit, how often a burst is rolled (s). */
 const GUNS = {
-  fighter: { range: 1800, rate: 4.5, dmg: 3, every: 0.5, base: 0.65 },
+  fighter: { range: 1800, rate: 4.5, dmg: 3, every: 0.5, base: 0.65, speed: 1100, cone: 0.06, fixed: true }, // her chin guns: along her nose only
   skua: { range: 1800, rate: 5.5, dmg: 2.2, every: 0.5, base: 0.5 }, // her gunner's twin cannon (tools/skua.mjs `turret.gun`), aft only, rolled as any
 
   cutter: { range: 4200, rate: 1.2, dmg: 30, every: 1, base: 0.45 }, // her turret's reach and shell (cutter weapons.json `gun`)
@@ -96,6 +97,17 @@ const REARM = 25; // seconds on the pad to refuel and rearm a cheap fighter (a S
  *  opening on her and still fire, seconds between releases, and how many more than the part's hits to have in the air
  *  at once (her point defence takes one dart at a time: a lone Mattock seldom gets through, a salvo does). */
 const STRIKE = { stand: 0.8, opening: 40, gap: 1.2, spare: 2 };
+/** Fighting (tactics.mjs, design/TACTICS.md): how far round her a unit looks for the next foe once hers is down
+ *  (`next`), how near a foe must come before a unit with nothing to do takes it on by itself (`idle`; a flight on a
+ *  move only for one this close, `moving`; an escort for one this near what she escorts, `escort`), and a gunship's
+ *  station off her target as a share of her gun's reach (`stand`). A Kiln ship with guns on her bow (a Cleaver's
+ *  spinal, the Crucible's turrets) is taken from her quarter, out of their arc (`quarter`: the share aft). */
+const ENGAGE = { next: { flight: 9000, ship: 12000 }, idle: { flight: 7000, ship: 1500 }, moving: 3000, escort: 8000, stand: 0.7, quarter: 0.75, every: 1 };
+/** Wingmen: how fast the slots turn to a new course (rad/s), each one's beat behind the lead's turn (s), and how hard
+ *  they may push to keep their slot (× the drive). */
+const WING = { turn: 0.25, beat: 0.45, push: 1.25, gain: 0.25, far: 160 };
+/** Kiln and raid states that are no longer a threat (no drive, broken, gone home): an attack on one is done. */
+const SPENT = new Set(['adrift', 'broken', 'taken', 'racked', 'jumped', 'destroyed', 'gone', 'home']);
 const PUSH = 2.2; // m/s the cradle's arms reach (berth.mjs)
 const SLIP = 3; // m/s a frigate slides out off her mooring, and in to it
 const NEAR = { range: 900, speed: 20, ramp: 0.2 }; // a cutter near the carrier: 20 m/s inside 900 m, +0.2 m/s a metre past it
@@ -216,6 +228,7 @@ export class Fleet {
     this.byId = new Map();
     this.time = 0;
     this.vel = new WeakMap(); // a foe's last place, for its velocity
+    this.acc = new WeakMap(); // a foe's velocity a moment ago, for its acceleration (`track`)
     this.yours = null; // the craft you were in when you left her to the map (`swapOut`), to go back into
     this.bayMine = false; // the fleet opened the bay doors (and shuts them when it is done)
     this.log = [];
@@ -384,7 +397,47 @@ export class Fleet {
     for (const t of g.torps ?? []) if (!t.dead && !t.ours) out.push({ ref: t, id: null, kind: 'torpedo', name: 'Torpedo', p: t.pos, v: t.vel ?? ZERO });
     for (const m of g.missiles ?? []) if (!m.dead && !m.ours) out.push({ ref: m, id: null, kind: 'missile', name: 'Missile', p: m.pos, v: m.vel ?? ZERO });
     for (const f of this.G.kiln?.foes() ?? []) out.push(f); // the Kiln Compact's ships (kiln.mjs), `kiln: true`
+    for (const f of out) {
+      f.a = this.acc.get(f.ref)?.a ?? ZERO; // its acceleration, measured (`track`): a chase leads it
+      if (!f.nose && f.ref.obj && f.kind !== 'torpedo') f.nose = new THREE.Vector3(0, 0, -1).applyQuaternion(f.ref.obj.quaternion);
+    }
     return out;
+  }
+
+  /** Each foe's acceleration from its velocity a moment ago, smoothed (`foes()` hands it on as `a`). */
+  track(dt) {
+    for (const f of this.foes()) {
+      if (!f.ref || f.kind === 'torpedo' || f.kind === 'missile') continue;
+      const k = this.acc.get(f.ref);
+      if (!k) {
+        this.acc.set(f.ref, { v: f.v.clone(), a: new THREE.Vector3(), t: 0 });
+        continue;
+      }
+      if ((k.t += dt) < 0.25) continue;
+      const a = _c.copy(f.v).sub(k.v).multiplyScalar(1 / k.t);
+      k.a.lerp(a.clampLength(0, 60), 0.5);
+      k.v.copy(f.v);
+      k.t = 0;
+    }
+  }
+
+  /** Is foe `f` still a threat worth fighting: armed and under way (a torpedo or a missile is the point defence's)? */
+  hostile(f) {
+    if (!f || f.kind === 'torpedo' || f.kind === 'missile') return false;
+    if (f.kiln) return !SPENT.has(f.ref.state);
+    if (f.kind === 'bandit') return f.ref.state !== 'leave' && !f.ref.gone;
+    return !f.ref.gone && !f.ref.dead;
+  }
+
+  /** The nearest hostile foe to `p` inside `R` metres, or null; `not` passed over. */
+  nearestFoe(p, R, foes = this.foes(), not = null) {
+    let best = null, bd = R;
+    for (const f of foes) {
+      if (f.id == null || f.id === not || !this.hostile(f)) continue;
+      const d = f.p.distanceTo(p);
+      if (d < bd) (bd = d), (best = f);
+    }
+    return best;
   }
 
   foe(id) {
@@ -433,6 +486,8 @@ export class Fleet {
     if (step.move === 'strike' && !u.bombers) return null; // only bombers carry Mattocks
     const steps = needsOut && !u.crafts.some((c) => c.out) && !(then && u.plan.some((s) => s.move === 'launch')) && u.crafts.some((c) => c.state === 'parked') ? [{ move: 'launch', t: this.time }, step] : [step];
     if (step.move === 'escort' && step.of) step.off = this.escortOffset(u, step.of);
+    // An attack on a ship already spent (adrift, broken): to finish her off, so it is not "done" at once.
+    if (step.move === 'attack' && !this.hostile(this.foe(step.foe))) step.hulk = true;
     // A formation's move puts her in it; any other order given now takes her out (ordered alone, she flies alone).
     if (step.form) u.form = step.form;
     else if (!then) u.form = null;
@@ -731,6 +786,9 @@ export class Fleet {
       }
       const Gd = f.guide;
       f.t += dt;
+      const H = (f.noseHist ??= []); // the guide's nose a moment ago: each ship turns a beat behind (`groupFrame`)
+      if (!H.length || this.time - H[H.length - 1].t > 0.1) H.push({ t: this.time, n: Gd.nose.clone() });
+      while (H.length > 80) H.shift();
       if (f.phase === 'form') {
         Gd.p.addScaledVector(Gd.v, dt);
         const waiting = on.filter((g) => (g.step?.form === f.id ? g.locked !== f.id && !g.lead?.real : g.plan.some((s) => s.form === f.id)));
@@ -786,6 +844,7 @@ export class Fleet {
     const { G } = this;
     this.syncReal();
     for (const f of this.foes()) if (f.ref.obj) this.velOf(f.ref, f.p);
+    this.track(dt);
     const any = this.groups.some((g) => g.plan.length || g.crafts.some((c) => c.state !== 'parked' && c.state !== 'lost' && !c.real) || g.crafts.some((c) => !c.ready));
     if (!any && !this.carrier.plan.length) return;
     // The carrier: a finished plan is done with.
@@ -888,6 +947,15 @@ export class Fleet {
     }
     if (s?.move === 'recover') return this.recoverFrame(g, dt);
     if (s?.move === 'refuel') return this.tankers.refuelFrame(g, dt);
+    g.fighting = false;
+    if (this.autoEngage(g, dt)) s = g.step;
+    if (s?.move === 'attack') {
+      const F = this.attackTarget(g, s);
+      if (!F) return this.attackOver(g, s);
+      g.target = F;
+      if (g.kind === 'flight' && !g.bombers) return this.dogfightFrame(g, F, dt); // the one you fly, if she is one, is yours
+      if (!lead.real) return this.gunshipFrame(g, F, dt);
+    }
     const T = _a, vT = _b.set(0, 0, 0);
     let hold = false, form = null;
     if (!s || s.move === 'hold' || s.move === 'launch' || g.serving) {
@@ -903,8 +971,7 @@ export class Fleet {
         vT.copy(f.guide.v);
       } else T.copy(s.at);
     } else if (s.move === 'attack') {
-      const F = this.foe(s.foe);
-      if (!F) return this.next(g);
+      const F = g.target;
       const stand = g.kind === 'flight' ? 900 : 3000;
       T.copy(lead.pos(_c)).sub(F.p);
       if (T.lengthSq() < 1) T.set(1, 0, 0);
@@ -920,6 +987,18 @@ export class Fleet {
       vT.copy(F.v);
       g.target = F;
       this.strikeFire(g, A, F, dt);
+      if (!lead.real) {
+        // Chased, not flown to as a point: she runs, they follow. Inside the Mattock's reach the nose goes on the part
+        // (the lock wants it there), the drive helping when the change she needs is ahead of it.
+        const d = lead.s.p.distanceTo(A.at), K = this.G.L.skua.mattock;
+        const nose = d < K.range ? _c.copy(A.at).sub(lead.s.p).normalize().clone() : null;
+        chase(lead.s, g.mover.S, T, vT, F.a, dt, { nose });
+        g.note = `strike · ${PHASE_NAME[lead.s.ph] ?? lead.s.ph} · ${km(d)} from her ${A.part.name.toLowerCase()}${g.note ? ` · ${g.note.replace(/^strike: /, '')}` : ''}`;
+        this.place(lead);
+        lead.prop = Math.max(0, lead.prop - (lead.s.ph === 'burn' || lead.s.ph === 'brake' ? dt / 600 : dt / 6000));
+        this.tankers.burn(lead, g, lead.s.ph, dt);
+        return this.wingmen(g, dt, A.at);
+      }
     } else if (s.move === 'escort') {
       const of = this.posOfUnit(s.of, _c);
       if (!of) return this.next(g);
@@ -944,8 +1023,14 @@ export class Fleet {
       const Gd = form.guide;
       lead.s.p.copy(T);
       lead.s.v.copy(vT);
-      lead.s.nose.copy(Gd.nose);
-      lead.s.w = Gd.w;
+      // Her nose: the guide's, a beat behind the one before her in the formation, turned by her own hands.
+      const t = this.time - WING.beat * 1.4 * Math.max(0, form.members.indexOf(g.id)), H = form.noseHist ?? [];
+      let n = Gd.nose;
+      for (let i = H.length - 1; i >= 0; i--) if (H[i].t <= t) {
+        n = H[i].n;
+        break;
+      }
+      turnTo(lead.s, n, g.mover.S.alpha, dt);
       lead.s.ph = Gd.ph === 'plan' || Gd.ph === 'there' ? 'jets' : Gd.ph;
       g.note = form.phase === 'form' ? 'in her slot, waiting on the rest' : `in formation · ${PHASE_NAME[Gd.ph] ?? Gd.ph} · ${km(Gd.p.distanceTo(form.at))} to go`;
       this.place(lead);
@@ -972,20 +1057,196 @@ export class Fleet {
       lead.prop = Math.max(0, lead.prop - (lead.s.ph === 'burn' || lead.s.ph === 'brake' ? dt / 600 : lead.s.ph === 'jets' ? dt / 6000 : 0));
       this.tankers.burn(lead, g, lead.s.ph, dt);
     } else g.note = lead.kind === 'tanker' ? 'gone to your fighter with her hose' : 'flown by you';
-    // The wingmen: in their slots off the lead.
-    noseQuat(lead.s.nose, _q);
+    this.wingmen(g, dt, hold ? null : T);
+  }
+
+  /** The wingmen in their slots off the lead (`SLOTS`), each flown, not pinned: the slots are laid along the flight's
+   *  course (the way to where she is going, turning at `WING.turn`), not along the lead's nose, so a flip and burn does
+   *  not swing the whole flight round her like one ship; each wingman turns over by herself, a beat behind the one
+   *  before (`WING.beat`), and pushes to keep her slot as the lead burns or brakes. Off her slot (back from a fight)
+   *  she flies to it, nose the way she goes. `T` (world) is where the flight is going, or null (holding). */
+  wingmen(g, dt, T) {
+    const lead = g.lead;
+    if (!lead?.s) return;
+    const lv = lead.real ? this.G.fighter.body.vel : lead.s.v;
+    // The course: toward T while it is well off, else as it was.
+    g.course ??= noseQuat(lead.s.nose, new THREE.Quaternion());
+    if (T && _c.copy(T).sub(lead.s.p).lengthSq() > 400 * 400) g.course.rotateTowards(noseQuat(_c.normalize(), _q), WING.turn * dt);
+    // The lead's nose a moment ago, for each wingman's beat.
+    const H = (g.noseHist ??= []);
+    if (!H.length || this.time - H[H.length - 1].t > 0.1) H.push({ t: this.time, n: lead.s.nose.clone() });
+    while (H.length > 40) H.shift();
+    const S = g.mover.S, a = S.aMain * (S.thr ?? 1) * WING.push;
     let k = 1;
     for (const c of g.crafts) {
       if (c === lead || !c.out || c.real) continue;
-      const slot = SLOTS[Math.min(k++, SLOTS.length - 1)];
-      c.s ??= Mover.state(c.pos(), lead.s.v, lead.s.nose);
-      c.s.p.set(...slot).applyQuaternion(_q).add(lead.s.p);
-      c.s.v.copy(lead.real ? this.G.fighter.body.vel : lead.s.v);
-      c.s.nose.copy(lead.s.nose);
+      const kk = Math.min(k++, SLOTS.length - 1), slot = _a.set(...SLOTS[kk]).applyQuaternion(g.course).add(lead.s.p);
+      c.s ??= Mover.state(slot, lv, lead.s.nose);
+      if (c.df) c.df = null;
+      // Toward the slot, and moving as it moves: the push capped at what her drive can do.
+      const off = _b.copy(slot).sub(c.s.p), d = off.length();
+      const want = off.multiplyScalar(WING.gain).clampLength(0, d > 600 ? 220 : 90).add(lv);
+      const dv = want.sub(c.s.v);
+      c.s.v.add(dv.clampLength(0, a * dt));
+      c.s.p.addScaledVector(c.s.v, dt);
+      // Her nose: the lead's, a beat late; or, well off her slot, the way she is going to it.
+      let n = lead.s.nose;
+      if (d > WING.far) n = _c.copy(c.s.v).sub(lv).lengthSq() > 25 ? _c.normalize() : lead.s.nose;
+      else {
+        const t = this.time - WING.beat * kk;
+        for (let i = H.length - 1; i >= 0; i--) if (H[i].t <= t) {
+          n = H[i].n;
+          break;
+        }
+      }
+      turnTo(c.s, n, S.alpha, dt);
+      c.s.ph = d > WING.far ? 'rejoin' : lead.s.ph;
       c.prop = lead.prop;
       c.gas = lead.gas;
       this.place(c);
     }
+  }
+
+  // --- fighting (tactics.mjs, design/TACTICS.md) ---------------------------------------------------------------------
+
+  /** Takes on a foe that comes near a unit with nothing better to do (no orders, holding, escorting, or a flight on a
+   *  plain move with one very near), under weapons TIGHT or FREE: an attack put first in her plan (`auto`), which ends
+   *  when no foe is left near and gives her back the rest. Checked once a second. True if she took one on. */
+  autoEngage(g, dt) {
+    if (g.weapons === 'hold' || g.kind === 'tanker' || g.bingo || g.rider) return false;
+    const s = g.step, lead = g.lead;
+    if (!lead || lead.real || !lead.s) return false;
+    const flight = g.kind === 'flight', m = s?.move;
+    const idle = !s || m === 'hold' || m === 'escort' || (flight && m === 'move' && !s.form);
+    if (!idle) return false;
+    if ((g.engageT = (g.engageT ?? 0) - dt) > 0) return false;
+    g.engageT = ENGAGE.every;
+    const p = lead.pos(_c), reach = (GUNS[g.bombers ? 'skua' : g.kind]?.range ?? 2000);
+    let F = null;
+    if (m === 'escort') F = this.nearestFoe(this.posOfUnit(s.of, new THREE.Vector3()) ?? p, ENGAGE.escort) ?? this.nearestFoe(p, reach + ENGAGE.idle.ship);
+    else F = this.nearestFoe(p, flight ? (m === 'move' ? ENGAGE.moving : ENGAGE.idle.flight) : reach + ENGAGE.idle.ship);
+    if (!F) return false;
+    g.plan.unshift({ move: 'attack', foe: F.id, auto: true, t: this.time });
+    this.begin(g);
+    this.tankers.radio(g, `${F.name} closing. Engaging.`);
+    this.log.push({ t: Math.round(this.time), id: g.id, engage: F.id });
+    return true;
+  }
+
+  /** The foe an attack step is on now: hers while it is a threat; once it is down, adrift or gone, the nearest threat
+   *  left about the fight (`ENGAGE.next`), which the step takes on; null when there is none. */
+  attackTarget(g, s) {
+    const F = this.foe(s.foe);
+    if (F && (s.hulk || this.hostile(F))) return (s.lastAt = (s.lastAt ?? new THREE.Vector3()).copy(F.p)), F;
+    const lead = g.lead, R = ENGAGE.next[g.kind === 'flight' ? 'flight' : 'ship'];
+    const N = this.nearestFoe(lead.pos(_c), R) ?? (s.lastAt ? this.nearestFoe(s.lastAt, R) : null);
+    if (!N) return null;
+    const was = F ? `${F.name} ${F.kiln && F.ref.state === 'adrift' ? (F.kind === 'cleaver' || F.kind === 'crucible' ? 'is adrift, her drive out: she can be boarded' : 'is adrift') : 'is out of it'}` : 'Splash';
+    this.tankers.radio(g, `${was}. Engaging ${N.name}.`);
+    s.foe = N.id;
+    s.hulk = false;
+    for (const c of g.crafts) c.tgtId = null;
+    return N;
+  }
+
+  /** The attack is over, nothing left to fight: on with the rest of the plan (or holding), the flight forming up. */
+  attackOver(g, s) {
+    this.tankers.radio(g, s.auto ? 'Clear. Back to it.' : 'No more contacts. Holding.');
+    for (const c of g.crafts) (c.tgtId = null), (c.aimAt = null), c.df && (c.df = null);
+    g.target = null;
+    this.next(g);
+  }
+
+  /** The foes as a fighter sees them: their craft (each { p, v, nose, ref }) for her threats. */
+  threats(foes) {
+    return foes.filter((f) => this.hostile(f) && (f.kind === 'bandit' || f.kind === 'spark' || f.kind === 'clinker')).map((f) => ({ p: f.p, v: f.v, nose: f.nose, ref: f.ref }));
+  }
+
+  /** A flight of fighters in a fight: formation broken, each one flying her own fight (tactics.mjs `dogfight`) on her
+   *  own target: the lead on the one she was told, a wingman on whatever is on a flight-mate's tail, else on one of the
+   *  foe's own wingmen near it, else the lead's. Re-picked every few seconds and whenever she turns into a threat. */
+  dogfightFrame(g, F, dt) {
+    const foes = this.foes(), threats = this.threats(foes), S = g.mover.S, gun = GUNS.fighter;
+    g.fighting = true;
+    const mates = g.crafts.filter((c) => c.out && !c.real && c.s);
+    let n = 0;
+    for (const c of mates) {
+      let T = c.tgtId ? foes.find((f) => f.id === c.tgtId && this.hostile(f)) : null;
+      if (!T || this.time - (c.tgtT ?? -99) > 4) {
+        T = this.pickFor(c, g, F, foes, mates);
+        c.tgtId = T?.id ?? null;
+        c.tgtT = this.time;
+      }
+      T ??= F;
+      const r = dogfight(c.s, S, gun, T, threats, dt, this.rand);
+      if (r.retarget) {
+        const N = foes.find((f) => f.ref === r.retarget && this.hostile(f));
+        if (N) (c.tgtId = N.id), (c.tgtT = this.time);
+      }
+      c.df = r;
+      c.aimAt = T;
+      this.place(c);
+      c.prop = Math.max(0, c.prop - dt / 900);
+      this.tankers.burn(c, g, c.s.ph, dt);
+      if (r.onTarget) n++;
+    }
+    const L = g.lead;
+    g.note = `fighting · ${mates.length} engaged${n ? ` · ${n} on target` : ''} · ${km(L.s.p.distanceTo(F.p))} off the ${F.name.toLowerCase()}`;
+  }
+
+  /** What wingman (or lead) `c` of flight `g` goes for: see `dogfightFrame`. */
+  pickFor(c, g, F, foes, mates) {
+    if (c === g.lead) return F;
+    // On a flight-mate's tail: clear it.
+    for (const m of mates) {
+      if (m === c) continue;
+      const t = underGun(m.s, this.threats(foes));
+      if (t) {
+        const f = foes.find((x) => x.ref === t.ref);
+        if (f) return f;
+      }
+    }
+    // Another of theirs near the lead's target: take it, so two of ours are not on one while another goes free.
+    const k = mates.indexOf(c);
+    if (k % 2 === 0) {
+      const N = foes.filter((f) => f.id !== F.id && this.hostile(f) && f.p.distanceTo(F.p) < 5000 && (f.kind === 'spark' || f.kind === 'bandit' || f.kind === 'clinker'));
+      if (N.length) return N.sort((a, b) => a.p.distanceTo(c.s.p) - b.p.distanceTo(c.s.p))[0];
+    }
+    return F;
+  }
+
+  /** Where a gunship keeps station on her target: `ENGAGE.stand` of her gun's reach off it; a Kiln ship with her guns
+   *  on her bow from her quarter, on the side she is on (out of her spinal's line and her turrets' arc), else on the
+   *  line from it to her. Into `out`. */
+  stationOf(g, F, out) {
+    const lead = g.lead, gun = GUNS[g.bombers ? 'skua' : g.kind] ?? GUNS.cutter;
+    const stand = gun.range * ENGAGE.stand;
+    const off = _b.copy(lead.s.p).sub(F.p);
+    if (off.lengthSq() < 1) off.set(1, 0, 0);
+    if (F.kiln && (F.kind === 'cleaver' || F.kind === 'crucible') && F.nose) {
+      const n = F.nose, side = off.clone().addScaledVector(n, -off.dot(n));
+      if (side.lengthSq() < 1) side.set(n.z, 0, -n.x);
+      off.copy(side.normalize().multiplyScalar(Math.sqrt(1 - ENGAGE.quarter ** 2))).addScaledVector(n, -ENGAGE.quarter);
+    }
+    return out.copy(F.p).addScaledVector(off.normalize(), stand);
+  }
+
+  /** A cutter, a frigate or a flight of Skuas on an attack: the lead chases her station off the target (tactics.mjs
+   *  `chase`: a target that runs is run down, not stopped short of), her turrets firing all the while (`fight`); the
+   *  wingmen in their slots. */
+  gunshipFrame(g, F, dt) {
+    const lead = g.lead, G = this.G;
+    g.fighting = true;
+    const P = this.stationOf(g, F, new THREE.Vector3());
+    const near = g.kind !== 'flight' ? NEAR.speed + Math.max(0, lead.s.p.distanceTo(G.C.obj.position) - NEAR.range) * NEAR.ramp : Infinity;
+    const W = this.roundHer(g, lead.s.p, P, g.kind === 'flight' ? 15 : g.kind === 'frigate' ? 45 : 30, dt, null);
+    const d = chase(lead.s, g.mover.S, W ?? P, W ? G.body.vel : F.v, W ? ZERO : F.a, dt, { vMax: near });
+    const dF = lead.s.p.distanceTo(F.p);
+    g.note = `${PHASE_NAME[lead.s.ph] ?? lead.s.ph} · ${km(dF)} off the ${F.name.toLowerCase()}${d > 400 ? ` · ${km(d)} to her station` : ''}`;
+    this.place(lead);
+    lead.prop = Math.max(0, lead.prop - (lead.s.ph === 'burn' || lead.s.ph === 'brake' ? dt / 600 : dt / 6000));
+    this.tankers.burn(lead, g, lead.s.ph, dt);
+    this.wingmen(g, dt, F.p);
   }
 
   /** The next step of `g`'s plan. */
@@ -1239,34 +1500,64 @@ export class Fleet {
 
   fight(dt) {
     const foes = this.foes().filter((f) => f.kind === 'raider' || f.kind === 'bandit' || f.kiln);
-    if (!foes.length) return;
+    const FX = this.G.skirmish;
+    if (!foes.length) {
+      if (FX) for (const u of this.groups) for (const c of u.crafts) if ((c.kind === 'cutter' || c.kind === 'frigate') && c.out && !c.real) FX.aim(c.mesh, null, dt);
+      return;
+    }
     const g = this.G.guns;
     for (const u of this.groups) {
+      const told = u.step?.move === 'attack' || u.step?.move === 'strike' ? u.step.foe : null;
       for (const c of u.crafts) {
         if (!c.out || c.real || c.state === 'lost') continue;
         const p = c.pos(_a);
-        // Ours fire.
         const gun = GUNS[c.bomber ? 'skua' : c.kind];
-        if (u.weapons !== 'hold' && c.ammo > 0 && (c.gunT -= dt) <= 0) {
-          c.gunT = gun.every;
-          const told = u.step?.move === 'attack' ? u.step.foe : null;
-          let F = null, fd = Infinity;
-          for (const f of foes) {
-            if (u.weapons === 'tight' && f.id !== told) continue;
-            const d = f.p.distanceTo(p);
-            if (d < gun.range && d < fd) (F = f), (fd = d);
-          }
-          if (F) {
-            const rounds = Math.min(c.ammo, Math.max(1, Math.round(gun.rate * gun.every * (c.turrets ?? 1))));
-            c.ammo -= rounds;
-            // The pilot's (or the cutter's gunner's) training: `pilotK` (crew-life.mjs, phase 7), ×1 by default.
-            const chance = Math.min(0.9, (gun.base * (1 - fd / gun.range) + 0.08) * (F.kind === 'raider' || F.kind === 'crucible' || F.kind === 'cleaver' ? 1.6 : 1) * (this.pilotK?.(c) ?? 1));
-            let hits = 0;
-            for (let i = 0; i < rounds; i++) if (this.rand() < chance) hits++;
-            if (hits && F.kiln) F.ref.kiln.hit(F.ref, hits * gun.dmg, { from: p.clone() });
-            else if (hits) g.foeHit(F.ref, F.p.clone(), hits * gun.dmg, false, true);
+        const turrets = c.kind === 'cutter' || c.kind === 'frigate';
+        // What she may shoot at: HOLD nothing; TIGHT what she was told, her own target in a fight, and anything
+        // shooting at us near her (self-defence); FREE any foe in reach.
+        const may = (f) => u.weapons === 'free' || f.id === told || f.id === c.tgtId || (this.hostile(f) && f.p.distanceTo(p) < gun.range * 1.2);
+        let F = null, fd = Infinity;
+        if (u.weapons !== 'hold' && c.ammo > 0) {
+          if (gun.fixed) {
+            // Fixed guns fire along her nose: at her target while it is in her sights (tactics.mjs `dogfight`), else at
+            // a foe that happens to be in front of her.
+            if (c.df?.onTarget && c.aimAt) (F = c.aimAt), (fd = F.p.distanceTo(p));
+            else if (c.s) for (const f of foes) {
+              const d = f.p.distanceTo(p);
+              if (d < gun.range && d < fd && may(f) && _b.copy(f.p).sub(p).normalize().dot(c.s.nose) > Math.cos(gun.cone)) (F = f), (fd = d);
+            }
+          } else {
+            // A turret bears all round: the one she was told first, else the nearest she may.
+            const T = told && foes.find((f) => f.id === told);
+            if (T && T.p.distanceTo(p) < gun.range) (F = T), (fd = T.p.distanceTo(p));
+            else for (const f of foes) {
+              const d = f.p.distanceTo(p);
+              if (d < gun.range && d < fd && may(f)) (F = f), (fd = d);
+            }
           }
         }
+        // Her turrets train on it as she goes (skirmish.mjs), whether or not this is the moment they fire.
+        if (turrets && FX) FX.aim(c.mesh, F ? F.p : told ? foes.find((f) => f.id === told)?.p ?? null : null, dt);
+        if (!F || (c.gunT -= dt) > 0) continue;
+        c.gunT = gun.every;
+        const rounds = Math.min(c.ammo, Math.max(1, Math.round(gun.rate * gun.every * (c.turrets ?? 1))));
+        c.ammo -= rounds;
+        // The pilot's (or the cutter's gunner's) training: `pilotK` (crew-life.mjs, phase 7), ×1 by default. Worse
+        // across a fast-crossing line; a ship is a bigger target than a fighter.
+        const rh = _b.copy(F.p).sub(p).normalize(), vs = c.s?.v ?? c.v, rv = _c.copy(F.v).sub(vs);
+        const crossing = rv.addScaledVector(rh, -rv.dot(rh)).length();
+        const big = F.kind === 'raider' || F.kind === 'crucible' || F.kind === 'cleaver' ? 1.6 : 1;
+        const chance = Math.min(0.9, hitChance(gun.base, fd, gun.range, turrets ? crossing * 0.7 : crossing) * big * (this.pilotK?.(c) ?? 1));
+        let hits = 0;
+        for (let i = 0; i < rounds; i++) if (this.rand() < chance) hits++;
+        // The part a round meets is the one facing her (from astern, a Cleaver's drive).
+        const at = F.ref.K?.size ? F.p.clone().addScaledVector(rh, -Math.max(...F.ref.K.size) * 0.4) : F.p.clone();
+        // A big ship of theirs shot from abaft her beam: our gunners lay on her drive, to stop her for boarding
+        // (design/TACTICS.md "Taking a ship"), not on whatever part is nearest (her keel: she breaks up, no prize).
+        const U = F.ref, astern = F.kiln && (F.kind === 'cleaver' || F.kind === 'crucible') && F.nose && U.parts?.drive?.hp > 0 && rh.dot(F.nose) > Math.cos(1.3);
+        if (hits && F.kiln) U.kiln.hit(U, hits * gun.dmg, { from: p.clone(), at, part: astern ? 'drive' : null });
+        else if (hits) g.foeHit(F.ref, F.p.clone(), hits * gun.dmg, false, true);
+        FX?.shot({ from: gun.fixed && c.s ? _c.copy(p).addScaledVector(c.s.nose, 6) : p, to: F.p, vFrom: vs, vTo: F.v, kind: gun.fixed ? 'cannon' : 'turret', n: rounds, hit: hits, side: 'ours', mesh: turrets ? c.mesh : null, scale: c.kind === 'frigate' ? 1.6 : c.kind === 'cutter' ? 1 : 0.6 });
       }
     }
     // Theirs fire back: each of them once a second, at the nearest of ours in reach (the one you fly is the real
@@ -1292,6 +1583,7 @@ export class Fleet {
       const k = K.base * (1 - cd / K.range) * (c.kind !== 'fighter' ? 1.5 : f.kind === 'raider' ? 0.35 : 1);
       let hits = 0;
       for (let i = 0; i < Math.round(K.rate); i++) if (this.rand() < k) hits++;
+      this.G.skirmish?.shot({ from: f.p, to: c.pos(_b), vFrom: f.v, vTo: c.s?.v ?? c.v, kind: f.kind === 'raider' ? 'turret' : 'cannon', n: Math.round(K.rate), hit: hits, side: 'theirs', scale: f.kind === 'raider' ? 1.2 : 0.6 });
       if (!hits) continue;
       c.hull -= hits * K.dmg;
       if (c.hull <= 0) this.lose(c);
@@ -1303,8 +1595,8 @@ export class Fleet {
     c.state = 'lost';
     c.hull = 0;
     c.mesh.visible = false;
-    g.flash?.(p, c.kind === 'frigate' ? 70 : c.kind === 'cutter' ? 40 : 18, '#ffb050', 1);
-    g.flash?.(p, 8, '#ffffff', 0.25);
+    if (this.G.skirmish) this.G.skirmish.boom(p, { size: c.kind === 'frigate' ? 70 : c.kind === 'cutter' ? 40 : 18, v: c.s?.v ?? c.v, kind: c.kind === 'fighter' || c.kind === 'tanker' ? 'craft' : 'ship' });
+    else g.flash?.(p, c.kind === 'frigate' ? 70 : c.kind === 'cutter' ? 40 : 18, '#ffb050', 1), g.flash?.(p, 8, '#ffffff', 0.25);
     g.sfx?.play?.('boom', g.ear ? Math.min(900, g.ear.distanceTo(p) * 0.5) : 700, 25);
     this.G.say?.(`${c.name} is down.`);
     this.log.push({ t: Math.round(this.time), lost: c.id });

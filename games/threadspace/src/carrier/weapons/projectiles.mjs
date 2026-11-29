@@ -47,7 +47,8 @@ export const projectileParts = {
         const seg = prev.distanceTo(s.pos);
         for (const F of foes) if (!hit && !F.dead && F.obj.position.distanceTo(s.pos) < 200 + seg && this.hitsFoe(F, prev, s.pos, _b)) hit = F;
         if (hit) {
-          if (s.you && hit.kind !== 'bandit') hit.byYou = (hit.byYou ?? 0) + 1; // your own hits (the career counts them)
+          // Your own hits (the career counts them); a Kiln ship counts its own (kiln.mjs `hit`).
+          if (s.you && hit.kind !== 'bandit' && !hit.kiln) hit.byYou = (hit.byYou ?? 0) + 1;
           this.foeHit(hit, _b, s.dmg, s.you);
           s.life = 0;
         } else if (s.cannon && s.pos.distanceTo(centre) < 240 && this.ship.inHull(_b.copy(s.pos).applyMatrix4(this.inv))) {
@@ -92,6 +93,9 @@ export const projectileParts = {
   /** Does the segment a→b (world) pass through foe `R`'s ellipsoid (its `K.size` about its `centre`)? Where, in `out`. */
   hitsFoe(R, a, b, out) {
     const size = R.K.size, o = R.centre;
+    // A Kiln ship moves in kiln.mjs after the guns' frame, and its matrix is otherwise only made at the draw (several
+    // steps late under time compression): made now, so a round meets her where she is.
+    if (R.kiln) R.obj.updateWorldMatrix(true, false);
     const inv = _m.copy(R.obj.matrixWorld).invert();
     const A = _c.copy(a).applyMatrix4(inv), B = _d.copy(b).applyMatrix4(inv);
     for (const P of [A, B]) P.set((P.x - o.x) / size[0], (P.y - o.y) / size[1], (P.z - o.z) / size[2]);

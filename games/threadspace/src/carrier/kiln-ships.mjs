@@ -259,13 +259,22 @@ export function crucible({ racks = ['spark', 'spark', 'spark', 'clinker', 'spark
     }
     return { slot, kind: null, craft: null };
   });
-  // Turrets: a twin mount on the bow's back and one under it.
+  // Turrets: a twin mount on the bow's back and one under it. Named as a ship's hull.glb names hers (`turret-dorsal`,
+  // its `turret-dorsal-guns`), so skirmish.mjs trains the gunhouse (rotation.y) and lays the guns (rotation.x, about
+  // their trunnions); `muzzles` are the barrels' mouths in the guns' frame.
   g.userData.turrets = [];
   for (const s of [1, -1]) {
     const t = new THREE.Group();
+    t.name = s > 0 ? 'turret-dorsal' : 'turret-ventral';
     t.position.set(0, s * 13.6, -72);
     t.add(at(cyl(3, 3.4, 2, m.soot, 10), 0, 0, 0));
-    for (const x of [-0.9, 0.9]) t.add(at(cyl(0.3, 0.3, 7, m.black, 6), x, s * 0.6, -4, Math.PI / 2));
+    const guns = new THREE.Group();
+    guns.name = `${t.name}-guns`;
+    guns.position.set(0, s * 0.6, 0);
+    for (const x of [-0.9, 0.9]) guns.add(at(cyl(0.3, 0.3, 7, m.black, 6), x, 0, -4, Math.PI / 2));
+    guns.userData.muzzles = [[-0.9, 0, -7.5], [0.9, 0, -7.5]];
+    t.userData.recoil = 0.8; // metres the guns slam back
+    t.add(guns);
     g.add(t);
     g.userData.turrets.push(t);
   }

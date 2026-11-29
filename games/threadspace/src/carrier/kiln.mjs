@@ -20,6 +20,10 @@
 //   it home), else destroyed. A Clinker (`clinker`) runs at the carrier and lets its two slag torpedoes go at
 //   `release` m (the weapons' own torpedoes, `guns.torpedo(…, 'theirs', aim)`), then goes home to rearm.
 //
+// Every drive here pushes only along its ship's nose (`drive`): to slow down she turns over first, and backing away
+// with her nose on you is the jets' work, slow (design/TACTICS.md). A Spark fights by tactics.mjs's `dogfight`, as
+// our fighters do: gun runs, the pass and reversal, jinks and breaks, firing only with her nose on the lead.
+//
 // The cheap fight is the fleet's (fleet.mjs `fight`: ours fire at these through `hit`); theirs fire from here at our
 // cheap craft (`c.hull`, `fleet.lose`), at the fighter you fly (`guns.fighterHit`), and at the carrier
 // (`ship.hit`). Your own rounds and missiles reach them through `guns.foes()` and `guns.foeHit` (each unit has `obj`,
@@ -33,6 +37,7 @@ import { setThrust } from '../ships.mjs';
 import { mulberry, clamp } from '../util.mjs';
 import { Aims } from '../core/aims.mjs';
 import { HOT_WORK, KILN_CREW } from '../core/kiln-layout.mjs';
+import { dogfight, hitChance } from './tactics.mjs';
 
 export const KILN = {
   seen: 15000, // m: any of ours this close to a Kiln ship (not racked) and they have seen you
@@ -40,10 +45,10 @@ export const KILN = {
   flareK: 0.3,
   launchEvery: 6, // s between craft off the racks once they are alert
   crucible: { name: 'Ember Wife', hull: 4600, accel: 0.785, castOff: 180, jumpAt: 100000, gun: { range: 5000, every: 1.2, rate: 2, dmg: 40, base: 0.4, arc: -0.3 }, pdc: { range: 1500, every: 0.5, rate: 2, dmg: 3, base: 0.2 }, crew: KILN_CREW.crucible },
-  cleaver: { hull: 1000, accel: 2.4, turn: Math.PI / 40, jets: 0.25, stand: 4500, gun: { range: 7000, every: 9, dmg: 260, speed: 3000, cone: 0.03, base: 0.75, small: 0.08 }, pdc: { range: 1500, every: 0.5, rate: 2, dmg: 3, base: 0.2 }, armour: 0.25, armourCone: 0.6, crew: KILN_CREW.cleaver },
-  spark: { hull: 60, accel: 37, speed: 260, leash: 15000, guard: 3000, gas: 600, burn: 3.3, bingo: 0.15, gun: { range: 1600, every: 0.5, rate: 2, dmg: 3, base: 0.35 }, refuel: 60, crew: KILN_CREW.spark },
+  cleaver: { hull: 1000, accel: 2.4, turn: Math.PI / 40, jets: 0.25, stand: 3600, gun: { range: 7000, every: 9, dmg: 260, speed: 3000, cone: 0.03, base: 0.75, small: 0.08 }, pdc: { range: 1500, every: 0.5, rate: 2, dmg: 3, base: 0.2 }, armour: 0.25, armourCone: 0.6, crew: KILN_CREW.cleaver },
+  spark: { hull: 60, accel: 37, jets: 6, alpha: 1.5, speed: 260, leash: 15000, guard: 3000, gas: 600, burn: 3.3, bingo: 0.15, gun: { range: 1600, every: 0.5, rate: 2, dmg: 3, base: 0.35, speed: 1100, cone: 0.06 }, refuel: 60, crew: KILN_CREW.spark },
   armour: { frigate: 0.35 }, // what a hit on one of ours does, as a share, by kind (`damageOurs`)
-  clinker: { hull: 140, accel: 15, speed: 220, gas: 900, burn: 3, release: 3500, rearm: 120, crew: KILN_CREW.clinker }
+  clinker: { hull: 140, accel: 15, jets: 3, speed: 220, gas: 900, burn: 3, release: 3500, rearm: 120, crew: KILN_CREW.clinker }
 };
 
 /** Each kind's parts: `hp`, `torps` (torpedoes to wreck it), `does`. The hull is their sum. */
@@ -154,7 +159,7 @@ export class Kiln {
 
   /** For fleet.mjs `foes()`: the map's view of them. */
   foes() {
-    return this.live().map((u) => ({ ref: u, id: u.id, kind: u.kind, name: u.name, p: u.obj.position, v: u.body.vel, hull: Math.max(0, u.hull / u.K.hull), known: true, state: this.doing(u), kiln: true }));
+    return this.live().map((u) => ({ ref: u, id: u.id, kind: u.kind, name: u.name, p: u.obj.position, v: u.body.vel, nose: u.nose, hull: Math.max(0, u.hull / u.K.hull), known: true, state: this.doing(u), kiln: true }));
   }
 
   /** For the weapons (`guns.foes()`): every one a round can hit. Broken hulks and drifting craft still take rounds. */
@@ -186,7 +191,8 @@ export class Kiln {
     for (const g of G.fleet?.groups ?? [])
       for (const c of g.crafts) {
         if (c.state !== 'out' || c.lost) continue;
-        out.push({ c, kind: c.kind, name: c.name ?? g.name, p: c.pos(new THREE.Vector3()), v: c.real ? G.fighter?.body?.vel ?? c.v : c.s?.v ?? c.v, real: c.real });
+        const nose = c.real || !c.s ? new THREE.Vector3(0, 0, -1).applyQuaternion(c.mesh.getWorldQuaternion(_q2)) : c.s.nose;
+        out.push({ c, ref: c, kind: c.kind, name: c.name ?? g.name, p: c.pos(new THREE.Vector3()), v: c.real ? G.fighter?.body?.vel ?? c.v : c.s?.v ?? c.v, nose, real: c.real });
       }
     return out;
   }
@@ -282,6 +288,27 @@ export class Kiln {
     return l;
   }
 
+  /** Toward velocity `want` (world) the only way her drive can: along her nose, which turns (at `rate` rad/s) toward
+   *  `noseTo` (unit; null: the way the change she needs points, once it is more than her jets' work), the main drive
+   *  (`acc` m/s²) lit only while that change is ahead of the nose, her jets (`jets` m/s²) doing the rest. (Not
+   *  `drive`: that is the carrier's drive, `this.drive`.) */
+  push(u, want, acc, jets, noseTo, rate, dt) {
+    const dv = _a.subVectors(want, u.body.vel), need = dv.length();
+    const to = noseTo ?? (need > jets * 3 ? _b.copy(dv).multiplyScalar(1 / need) : null);
+    const off = to ? this.turn(u, to, rate, dt) : 0;
+    const along = dv.dot(u.nose);
+    let k = 0;
+    if (along > 0 && off < 0.3) {
+      const a = Math.min(acc, along / dt);
+      u.body.vel.addScaledVector(u.nose, a * dt);
+      dv.addScaledVector(u.nose, -a * dt);
+      k = a / acc;
+    }
+    u.body.vel.add(dv.clampLength(0, jets * dt));
+    this.thrust(u, k);
+    return off;
+  }
+
   crucibleFrame(u, dt, ours) {
     const K = KILN.crucible;
     if (u.state === 'castoff' && u.t > K.castOff && u.parts.drive.hp > 0) {
@@ -317,7 +344,9 @@ export class Kiln {
         // Both turrets are on her bow: they bear on what is forward of `K.gun.arc` (the cosine off her nose), not aft.
         const n = this.nearest(u.obj.position, ours, (o) => o.p.distanceTo(u.obj.position) < K.gun.range && _a.subVectors(o.p, u.obj.position).normalize().dot(u.nose) > K.gun.arc);
         if (up && n) this.shoot(u, n.o, n.d, { ...K.gun, rate: K.gun.rate * up }, n.o.kind === 'fighter' ? 0.35 : n.o.kind === 'frigate' ? 0.5 : 1);
+        u.aimAt = up && n ? n.o.p : null;
       }
+      this.G.skirmish?.aim(u.obj, u.aimAt ?? null, dt); // her turrets train on what they shoot at
       this.pdc(u, dt, ours, K.pdc);
     }
   }
@@ -389,11 +418,12 @@ export class Kiln {
       }
       const T = u.target;
       if (T) {
-        const r = _b.subVectors(T.p, u.obj.position), d = r.length(), dir = _c.copy(r).multiplyScalar(1 / Math.max(d, 1));
-        const off = this.turn(u, dir, K.turn, dt);
-        // Close to her standoff, at the speed her drive can stop from, nose on.
+        const r = _b.subVectors(T.p, u.obj.position), d = r.length(), dir = _c.copy(r).multiplyScalar(1 / Math.max(d, 1)).clone();
+        // Close to her standoff, at the speed her drive can stop from. In her gun's reach the nose stays on (her mass
+        // driver fires only along it), so her drive can only close: to back off she has her jets, which are slow.
         const want = _d.copy(T.v).addScaledVector(dir, clamp((d - K.stand) * 0.02, -60, 120));
-        this.steer(u, want, off < 0.3 ? K.accel : K.jets, dt);
+        this.push(u, want, K.accel, K.jets, d < K.gun.range * 1.15 ? dir : null, K.turn, dt);
+        const off = u.nose.angleTo(dir);
         // The mass driver: only along her nose.
         if (u.parts.gun.hp > 0 && (u.gunT -= dt) <= 0 && off < K.gun.cone && d < K.gun.range) {
           u.gunT = K.gun.every;
@@ -428,7 +458,7 @@ export class Kiln {
     for (const s of this.slugs) {
       s.mesh.position.addScaledVector(s.v, dt);
       if ((s.t -= dt) <= 0) {
-        if (s.hit) s.hit(), this.G.guns?.flash?.(s.mesh.position, 20, '#ffb050', 0.4);
+        if (s.hit) s.hit(), this.G.skirmish ? this.G.skirmish.hit(s.mesh.position, { size: 6 }) : this.G.guns?.flash?.(s.mesh.position, 20, '#ffb050', 0.4);
         s.mesh.removeFromParent();
         s.done = true;
       }
@@ -441,14 +471,17 @@ export class Kiln {
     if ((u.pdcT -= dt) > 0) return;
     u.pdcT = K.every;
     const n = this.nearest(u.obj.position, ours, (o) => !o.carrier && o.kind === 'fighter' && o.p.distanceTo(u.obj.position) < K.range);
-    if (n) this.shoot(u, n.o, n.d, K, 1);
+    if (n) this.shoot(u, n.o, n.d, K, 1, null, 'pdc');
   }
 
   /** A burst from `u` at ours `o`, `d` away: hits rolled and put on her. */
-  shoot(u, o, d, gun, k = 1) {
-    const chance = gun.base * (1 - d / gun.range) * k;
+  shoot(u, o, d, gun, k = 1, crossing = null, kind = null) {
+    const chance = crossing == null ? gun.base * (1 - d / gun.range) * k : hitChance(gun.base, d, gun.range, crossing) * k;
+    const n = Math.max(1, Math.round(gun.rate ?? 1));
     let hits = 0;
-    for (let i = 0; i < Math.max(1, Math.round(gun.rate ?? 1)); i++) if (this.rand() < chance) hits++;
+    for (let i = 0; i < n; i++) if (this.rand() < chance) hits++;
+    const big = u.kind === 'crucible' && kind !== 'pdc';
+    this.G.skirmish?.shot({ from: u.kind === 'spark' ? _c.copy(u.obj.position).addScaledVector(u.nose, 4) : u.obj.position, to: o.p, vFrom: u.body.vel, vTo: o.v, kind: kind ?? (big ? 'turret' : 'cannon'), n, hit: hits, side: 'theirs', mesh: big ? u.obj : null, scale: big ? 1.8 : 0.6 });
     if (hits) this.damageOurs(o, hits * gun.dmg, u);
   }
 
@@ -482,8 +515,8 @@ export class Kiln {
       u.patrolA += dt * (150 / R);
       const want = _b.set(Math.cos(u.patrolA) * R, 0, Math.sin(u.patrolA) * R).add(c).sub(u.obj.position).multiplyScalar(0.02).clampLength(0, 150);
       if (u.mother) want.add(u.mother.body.vel);
-      this.steer(u, want, K.accel * 0.3, dt);
-      if (u.body.vel.lengthSq() > 1) this.turn(u, _c.copy(u.body.vel).normalize(), 2, dt);
+      const vr = _c.copy(u.body.vel).sub(u.mother?.body.vel ?? _d.set(0, 0, 0));
+      this.push(u, want, K.accel * 0.3, K.jets, vr.lengthSq() > 1 ? vr.normalize().clone() : null, 2, dt);
       if (u.state === 'guard' && u.t > 2) ((u.t = 0), (u.target = this.prey(u, ours)) && (u.state = 'attack'));
       return;
     }
@@ -496,28 +529,33 @@ export class Kiln {
       if (!m || m.state === 'jumped' || m.state === 'broken') return ((u.state = 'adrift'), this.thrust(u, 0));
       const r = _b.subVectors(m.obj.position, u.obj.position).add(_c.set(0, -14, 40).applyQuaternion(m.obj.quaternion)), d = r.length();
       const want = _d.copy(m.body.vel).addScaledVector(r.normalize(), Math.min(K.speed, d * 0.05 + 2));
-      this.steer(u, want, K.accel * 0.5, dt);
-      this.turn(u, _c.subVectors(want, m.body.vel).normalize(), 2, dt);
+      this.push(u, want, K.accel * 0.5, K.jets, null, 2, dt);
       if (d < 60 && !this.dock(u)) u.state = 'guard';
       return;
     }
     // Attack: the nearest of ours inside her leash, fighters first; with none, back to guard her carrier.
+    // Looked at again every 4 s, but she keeps the one she is on unless another is much nearer: a fighter that
+    // swaps her target at every look never finishes a pass on any of them.
     if (!u.target || u.t > 4) {
       u.t = 0;
-      u.target = this.prey(u, ours);
+      const n = this.prey(u, ours), had = u.target && ours.find((o) => o.ref === u.target.ref && o.p.distanceTo(this.homeOf(u)) < KILN.spark.leash);
+      u.target = !had || !n || n.ref === had.ref || n.p.distanceTo(u.obj.position) < 0.6 * had.p.distanceTo(u.obj.position) ? n : had;
     }
     const T = u.target;
     if (!T) return void (u.state = 'guard');
-    const r = _b.subVectors(T.p, u.obj.position), d = r.length(), dir = _c.copy(r).multiplyScalar(1 / Math.max(1, d));
-    // Close fast; inside a kilometre, swing round her (a cheap dogfight).
-    const want = _d.copy(T.v);
-    if (d > 1200) want.addScaledVector(dir, K.speed);
-    else want.addScaledVector(dir, (d - 500) * 0.3).add(_a.crossVectors(dir, UP).normalize().multiplyScalar(120));
-    this.steer(u, want, K.accel, dt);
-    this.turn(u, dir, 3, dt);
-    if ((u.gunT -= dt) <= 0 && d < K.gun.range) {
+    // Our fighters' own fight (tactics.mjs): her drive along her nose, her guns where her nose is. Against the carrier
+    // she makes gun runs on her as on anything else.
+    const st = (u.st ??= { p: new THREE.Vector3(), v: u.body.vel, nose: u.nose, w: 0, ph: 'plan' });
+    st.p.copy(u.obj.position); // the fight steps her place too; this file moves her itself, after
+    const S = (this.sparkS ??= { aMain: K.accel, thr: 1, alpha: K.alpha, slack: 0.4, aJets: K.jets, vMax: 450, vJets: 30, hop: 200, tauP: 2, tol: 25 });
+    const threats = ours.filter((o) => o.kind === 'fighter' && o.nose).map((o) => ({ p: o.p, v: o.v, nose: o.nose, ref: o.ref }));
+    const f = dogfight(st, S, K.gun, T, threats, dt, this.rand);
+    if (f.retarget) u.target = ours.find((o) => o.ref === f.retarget) ?? u.target;
+    this.thrust(u, f.mode === 'break' ? 1 : 0.5);
+    if ((u.gunT -= dt) <= 0 && f.onTarget) {
       u.gunT = K.gun.every;
-      this.shoot(u, T, d, K.gun, T.carrier ? 0.6 : 1);
+      const rv = _a.copy(T.v).sub(u.body.vel), rh = _b.copy(T.p).sub(u.obj.position).normalize();
+      this.shoot(u, T, f.d, K.gun, T.carrier ? 1.4 : 1, rv.addScaledVector(rh, -rv.dot(rh)).length());
     }
   }
 
@@ -540,8 +578,7 @@ export class Kiln {
     if (u.state === 'strike') {
       const T = ours[0]; // the carrier
       const r = _b.subVectors(T.p, u.obj.position), d = r.length(), dir = _c.copy(r).multiplyScalar(1 / Math.max(1, d));
-      this.steer(u, _d.copy(T.v).addScaledVector(dir, K.speed), K.accel, dt);
-      this.turn(u, dir, 1, dt);
+      this.push(u, _d.copy(T.v).addScaledVector(dir, K.speed), K.accel, K.jets, null, 1, dt);
       if (d < K.release && u.torps > 0) {
         // Both slag torpedoes, the weapons' own, at a point in her.
         for (let i = 0; i < u.torps; i++) {
@@ -563,8 +600,7 @@ export class Kiln {
       const m = u.mother;
       if (!m || m.state === 'jumped' || m.state === 'broken') return ((u.state = 'adrift'), this.thrust(u, 0));
       const r = _b.subVectors(m.obj.position, u.obj.position).add(_c.set(0, -14, 40).applyQuaternion(m.obj.quaternion)), d = r.length();
-      this.steer(u, _d.copy(m.body.vel).addScaledVector(r.normalize(), Math.min(K.speed, d * 0.05 + 2)), K.accel * 0.5, dt);
-      this.turn(u, r, 1, dt);
+      this.push(u, _d.copy(m.body.vel).addScaledVector(r.normalize(), Math.min(K.speed, d * 0.05 + 2)), K.accel * 0.5, K.jets, null, 1, dt);
       if (d < 60) {
         for (const t of u.obj.userData.torps ?? []) t.visible = true;
         if (!this.dock(u)) u.state = 'adrift';
@@ -693,7 +729,9 @@ export class Kiln {
   destroyed(u, { quiet = false } = {}) {
     u.state = 'destroyed';
     u.obj.removeFromParent();
-    this.G.guns?.flash?.(u.obj.position, u.kind === 'crucible' ? 90 : u.kind === 'cleaver' ? 40 : 18, '#ffb050', 1);
+    const size = u.kind === 'crucible' ? 90 : u.kind === 'cleaver' ? 40 : 18;
+    if (this.G.skirmish) this.G.skirmish.boom(u.obj.position, { size, v: u.body.vel, kind: u.kind === 'crucible' ? 'big' : u.kind === 'cleaver' ? 'ship' : 'craft' });
+    else this.G.guns?.flash?.(u.obj.position, size, '#ffb050', 1);
     this.log.push({ t: Math.round(this.time), destroyed: u.id });
     if (!quiet) this.G.say?.(`Splash one ${NAMES[u.kind]}.`);
   }

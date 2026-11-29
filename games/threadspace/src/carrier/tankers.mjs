@@ -85,7 +85,7 @@ export class Tankers {
   /** `dt` seconds of a cheap fighter's jets, her mover in phase `ph` (fleet.mjs `groupFrame`, as her propellant burns). */
   burn(c, g, ph, dt) {
     if (c.kind !== 'fighter') return;
-    const kg = (g.engaged ? GAS.fight : GAS[ph] ?? GAS.cruise) * dt;
+    const kg = (g.engaged || g.fighting ? GAS.fight : GAS[ph] ?? GAS.cruise) * dt;
     const fromGas = Math.min(c.gas * this.T.rcs, kg);
     c.gas = Math.max(0, c.gas - fromGas / this.T.rcs);
     if (kg > fromGas) c.prop = Math.max(0, c.prop - ((kg - fromGas) * (this.FS.cross ?? 3)) / this.T.main);

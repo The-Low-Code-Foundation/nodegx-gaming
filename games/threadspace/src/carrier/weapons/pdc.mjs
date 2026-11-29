@@ -5,6 +5,34 @@ import { THREE, at, clamp, DEG, _a, _b, _c, _d, _e, _f, _g, _q, _m, Z, turn, lea
 import { LOOK, streakMatrix } from './tracers.mjs';
 
 const _col = new THREE.Color();
+const _ka = new THREE.Vector3(), _kp = new THREE.Vector3();
+
+/** The Kiln Compact's craft (kiln.mjs: `spark`, `clinker`) and ships (`cleaver`, `crucible`) the point defence can
+ *  fire at now: not racked, gone or destroyed (`targets()`), nor adrift or broken (prizes and hulks). Empty, and
+ *  nothing called, with no Kiln fleet. */
+const SMALL = { spark: true, clinker: true };
+function kilnOf(W) {
+  const k = W.kiln;
+  if (!k?.units?.length) return null;
+  const out = k.targets().filter((u) => u.state !== 'adrift' && u.state !== 'broken');
+  return out.length ? out : null;
+}
+
+/** A Kiln unit's acceleration (world), worked out from its velocity frame to frame (it has none of its own to read):
+ *  the flak's lead on a Spark swinging round her. Kept here, per unit, by the weapons' clock. */
+const ACC = new WeakMap();
+function kilnAcc(u, time) {
+  let e = ACC.get(u);
+  if (!e) ACC.set(u, (e = { v: u.body.vel.clone(), a: new THREE.Vector3(), t: time }));
+  const dt = time - e.t;
+  if (dt > 1e-4) {
+    _ka.subVectors(u.body.vel, e.v).multiplyScalar(1 / dt);
+    e.a.lerp(_ka, Math.min(1, dt * 6)); // eased: a jet's pop is not a turn
+    e.v.copy(u.body.vel);
+    e.t = time;
+  }
+  return e.a;
+}
 
 /** Mixed into `Weapons` (weapons.mjs). */
 export const pdcParts = {
@@ -21,8 +49,10 @@ export const pdcParts = {
   /** What point defence gun `g` would fire at now, inside its arc and reach: a close-in gun takes the nearest torpedo
    *  inbound or missile homing on her, then a bandit inside `fighterRange` (and the raider inside `raiderRange`, if it
    *  has one); a flak gun the nearest bandit, then a torpedo between `torpRange` (beyond the close-in guns), then the
-   *  raider. `P` is the gun's numbers (`pdc` or `flak`), `pivot` and `up` in the world. */
-  pdTarget(g, P, pivot, up, cosArc, R) {
+   *  raider. The Kiln Compact's Sparks and Clinkers (kiln.mjs) are taken as bandits are, and with no raider a flak gun
+   *  takes a Cleaver or the Crucible inside `raiderRange` as it would the raider (`K`, `kilnOf`: null with no Kiln
+   *  fleet). `P` is the gun's numbers (`pdc` or `flak`), `pivot` and `up` in the world. */
+  pdTarget(g, P, pivot, up, cosArc, R, K = null) {
     let best = null, bd = Infinity;
     const bears = (p, reach, near = 0) => {
       const d = p.distanceTo(pivot);
@@ -48,10 +78,20 @@ export const pdcParts = {
       const d = bears(R.obj.position, reach);
       if (d != null) best = R;
     };
+    const kiln = (reach, small) => {
+      if (!K || !reach) return;
+      for (const u of K) {
+        if (!SMALL[u.kind] !== !small) continue;
+        const d = bears(u.obj.position, reach);
+        if (d != null) (best = u), (bd = d);
+      }
+    };
     if (g.type === 'flak') {
       bandits(P.range);
+      kiln(P.range, true);
       if (!best && P.torpRange) torps(P.torpRange[1], P.torpRange[0]);
       if (!best) raider(P.raiderRange);
+      if (!best && !R) kiln(P.raiderRange, false);
       return best;
     }
     torps(P.range);
@@ -60,7 +100,7 @@ export const pdcParts = {
       const d = bears(t.pos, P.range);
       if (d != null) (best = t), (bd = d);
     }
-    if (!best) bandits(P.fighterRange ?? 0);
+    if (!best) bandits(P.fighterRange ?? 0), kiln(P.fighterRange ?? 0, true);
     if (!best) raider(P.raiderRange);
     return best;
   },
@@ -75,6 +115,7 @@ export const pdcParts = {
     const raiderLive = R && !R.gone && !R.dead && !R.target;
     const hot = this.plant?.hot;
     const toShip = _q.copy(this.C.obj.quaternion).invert(); // world to the ship's frame (C.frame only shifts it)
+    const KN = kilnOf(this);
     for (const g of this.pdcs) {
       const flak = g.type === 'flak';
       const P = flak ? this.W.flak : this.W.pdc;
@@ -88,10 +129,16 @@ export const pdcParts = {
       if (!this.ship.repair && g.hp < 100 && (!R || R.gone)) g.hp = Math.min(100, g.hp + dt * (this.W.pdc.repair ?? 0));
       const pivot = this.C.frame.localToWorld(_a.copy(g.pivot));
       const up = _b.copy(g.up).applyQuaternion(this.C.obj.quaternion);
-      const best = g.ok ? this.pdTarget(g, P, pivot, up, cosArc, raiderLive ? R : null) : null;
+      const best = g.ok ? this.pdTarget(g, P, pivot, up, cosArc, raiderLive ? R : null, KN) : null;
       g.target = best;
       let want = null, tof = 0;
-      if (best) {
+      if (best?.kiln) {
+        // A Kiln craft or ship: its place is its `obj`, its velocity `body.vel` (world), its acceleration as seen.
+        const r = _c.subVectors(best.obj.position, pivot);
+        const v = _d.copy(best.body.vel).sub(this.body.vel);
+        tof = leadAccel(r, v, _f.copy(kilnAcc(best, this.time)), P.speed, _g);
+        if (tof != null) want = _g.clone();
+      } else if (best) {
         const isT = best !== R;
         const r = _c.subVectors(isT ? best.pos : R.obj.position, pivot);
         const v = _d.copy(isT ? best.vel : _e.copy(R.v).add(this.body.vel)).sub(this.body.vel); // its rounds keep her velocity
@@ -136,7 +183,7 @@ export const pdcParts = {
   closeFire(g, P, pivot, want, best, dt) {
     g.spinV = 60;
     // A fighter is small and jinking: the fire control's track of one is rougher (`fighterSpread`).
-    const spread = best.kind === 'bandit' ? P.fighterSpread ?? P.spread : P.spread;
+    const spread = best.kind === 'bandit' || best.kiln ? P.fighterSpread ?? P.spread : P.spread;
     while (g.coolT <= 0) {
       g.coolT += 1 / P.rate;
       g.stock--;
@@ -203,6 +250,21 @@ export const pdcParts = {
       const d = B.pos.distanceTo(p);
       if (d < F.burst && this.rand() < (1 - d / F.burst) ** 2) this.banditHit(B, B.pos, F.damage, false, true, 'flak');
     }
+    // The Kiln's Sparks and Clinkers as the bandits; their Cleavers and the Crucible as the raider, by their hull's size.
+    const KN = kilnOf(this);
+    if (KN) {
+      for (const u of KN) {
+        if (SMALL[u.kind]) {
+          const d = u.obj.position.distanceTo(p);
+          if (d < F.burst && this.rand() < (1 - d / F.burst) ** 2) this.foeHit(u, u.obj.position, F.damage, false, true);
+          continue;
+        }
+        const s = u.K.size;
+        _f.copy(p);
+        u.obj.worldToLocal(_f).sub(u.centre);
+        if (Math.hypot(_f.x / (s[0] + F.burst), _f.y / (s[1] + F.burst), _f.z / (s[2] + F.burst)) < 1) this.foeHit(u, p, F.raiderDamage, false, true);
+      }
+    }
     for (const t of this.torps) if (!t.dead && t.side === 'theirs' && t.pos.distanceTo(p) < F.torpKill) this.killTorp(t, 'flak');
     for (const t of this.missiles) if (!t.dead && t.track === 'carrier' && t.pos.distanceTo(p) < F.torpKill) this.missileGone(t, true);
     const R = this.raider;
@@ -266,6 +328,7 @@ export const pdcParts = {
     const raiderLive = R && !R.gone && !R.dead && !R.target;
     const radius = this.W.pdc?.radius ?? 3;
     const M = this.roundMesh;
+    const KN = kilnOf(this);
     let n = 0;
     for (const r of this.pdRounds) {
       r.prev.copy(r.pos);
@@ -284,6 +347,19 @@ export const pdcParts = {
             if (_d.copy(r.prev).addScaledVector(ab, k).distanceTo(T.pos) < F.prox) {
               at = _d;
               break;
+            }
+          }
+          // A Kiln Spark or Clinker passing within `prox`, as a bandit.
+          if (!at && KN) {
+            for (const u of KN) {
+              if (!SMALL[u.kind]) continue;
+              const q = u.obj.position;
+              if (q.distanceTo(r.pos) > 80) continue;
+              const k = clamp(_c.subVectors(q, r.prev).dot(ab) / L2, 0, 1);
+              if (_d.copy(r.prev).addScaledVector(ab, k).distanceTo(q) < F.prox) {
+                at = _d;
+                break;
+              }
             }
           }
         }
@@ -312,6 +388,20 @@ export const pdcParts = {
           const k = clamp(ap.dot(ab) / Math.max(1e-9, ab.lengthSq()), 0, 1);
           if (ap.addScaledVector(ab, -k).length() < radius) {
             this.banditHit(B, _d.copy(r.prev).addScaledVector(ab, k), r.fdmg, false, true, 'close');
+            r.life = 0;
+            break;
+          }
+        }
+      }
+      if (r.life > 0 && r.side === 'ours' && r.fdmg && KN) {
+        // A burst that passes within `radius` of a Kiln Spark or Clinker, as of a bandit.
+        for (const u of KN) {
+          const q = u.obj.position;
+          if (!SMALL[u.kind] || q.distanceTo(r.pos) > 60) continue;
+          const ab = _b.subVectors(r.pos, r.prev), ap = _c.subVectors(q, r.prev);
+          const k = clamp(ap.dot(ab) / Math.max(1e-9, ab.lengthSq()), 0, 1);
+          if (ap.addScaledVector(ab, -k).length() < radius) {
+            this.foeHit(u, _kp.copy(r.prev).addScaledVector(ab, k), r.fdmg, false, true);
             r.life = 0;
             break;
           }

@@ -18,6 +18,7 @@ import { TurretCab } from '../turret-cab.mjs';
 const _g1 = new THREE.Vector3(), _g2 = new THREE.Vector3(), _g3 = new THREE.Vector3(), _g4 = new THREE.Vector3();
 const _gm1 = new THREE.Matrix4(), _gm2 = new THREE.Matrix4(), _gq = new THREE.Quaternion(), _ge = new THREE.Euler();
 const STATE_COL = { hold: '#ff5a4a', tight: '#ffc24a', free: '#7dffb0' };
+const _kv = new THREE.Vector3(), _ka = new THREE.Vector3(), _kb = new THREE.Vector3(), _kc = new THREE.Vector3(); // a Kiln ship's lay (kilnPick)
 const km = (d) => (d < 1000 ? `${Math.round(d)} m` : `${(d / 1000).toFixed(2)} km`);
 
 /** Mixed into `Weapons` (weapons.mjs). */
@@ -44,6 +45,9 @@ export const turretParts = {
     const fc = (this.fireControl ??= this.C.fireControl = new FireControl(this.C, this));
     fc.frame(dt);
     const crewsMay = fc.crewsMay(target);
+    // With no raider, the Kiln Compact's ships (kiln.mjs) when there are any: each crew picks its own (`kilnPick`).
+    const kilnUp = !target && this.kiln?.units?.length ? this.kiln.targets() : null;
+    const kilnOn = kilnUp?.length ? kilnUp : null;
     // Your cab: there while you are in the turret, seen unless you are looking through the sight's optics.
     if (this.cab) this.cab.show(mode === 'gun' && this.manned === this.cab.t, this.zoom === 0);
     for (const t of this.turrets) {
@@ -68,7 +72,9 @@ export const turretParts = {
         if (f.keys.has('ArrowDown')) t.wantElev = Math.max(G.elevation[0] * DEG, t.wantElev - dt * 0.3);
         t.wantTrain = Math.atan2(Math.sin(t.wantTrain), Math.cos(t.wantTrain));
       } else if (target && !t.unmanned) this.crewLay(t, target); // `unmanned`: nobody on the gun (crew-orders.mjs)
+      else if (kilnOn && !t.unmanned && (t.kilnAim = this.kilnPick(t, kilnOn, fc))) this.crewLay(t, t.kilnAim, _kv.subVectors(t.kilnAim.body.vel, this.body.vel));
       else {
+        t.kilnAim = null;
         t.layed = false;
         // One with a resting bearing (weapons.json `rest`) goes back to it with nothing to shoot at.
         if (t.spec.rest != null) (t.wantTrain = t.rest), (t.wantElev = 0);
@@ -103,26 +109,31 @@ export const turretParts = {
       t.cool[0] -= dt;
       t.cool[1] -= dt;
       t.house.updateMatrixWorld(true);
-      const wantsFire = you ? f.trigger && this.seated !== false : t.layed && crewsMay; // not while you climb in or out
+      // Not while you climb in or out; on a Kiln ship, as fire control allows for that one.
+      const wantsFire = you ? f.trigger && this.seated !== false : t.layed && (target || !t.kilnAim ? crewsMay : fc.crewsMay(t.kilnAim));
       if (you || wantsFire) t.fouled = !this.clear(t);
       if (wantsFire && !t.out && !t.fouled && t.ready > 0 && t.cool[t.barrel] <= 0) this.shoot(t, you);
     }
   },
 
-  /** The crew lays the guns on the raider: led for its motion, with the error of laying by hand. */
-  crewLay(t, R) {
+  /** The crew lays the guns on the raider (or `R` any foe with an `obj`, `vRel` its velocity past her: a Kiln ship): led
+   *  for its motion, with the error of laying by hand. */
+  crewLay(t, R, vRel = null) {
     const G = this.W.gun;
     const m = this.muzzle(t, 0, _a);
     const r = _b.subVectors(R.obj.position, m);
-    const v = _c.copy(R.v); // the shell inherits the carrier's motion; the raider's past her is what counts
+    const v = _c.copy(vRel ?? R.v); // the shell inherits the carrier's motion; the raider's past her is what counts
     const tt = intercept(r, v, G.shell);
     t.layed = false;
     t.bears = false;
-    if (tt == null || r.length() > G.range) return;
+    const dist = r.length();
+    if (tt == null || dist > G.range) return;
     const aim = r.addScaledVector(v, tt).normalize().transformDirection(this.inv);
     const k = this.time * 0.6 + t.phase;
     // `crewK`: the weapons department's training (crew-life.mjs, design/COMMAND.md phase 7), ×1 as she began.
-    const sp = G.crewSpread * (this.crewK ?? 1);
+    // A Kiln ship (`vRel`) is laid on far out, kilometres off, by the fire control director rather than by eye: the
+    // error is held to what it would be at the raider's passing range (about 700 m), not the same angle at 4 km.
+    const sp = G.crewSpread * (this.crewK ?? 1) * (vRel ? Math.min(1, 700 / Math.max(700, dist)) : 1);
     const errT = sp * (Math.sin(k) + 0.5 * Math.sin(k * 2.3)), errE = sp * (Math.sin(k * 1.3 + 2) + 0.5 * Math.sin(k * 3.1));
     const train = Math.atan2(-aim.x, -aim.z) + errT;
     const elev = Math.asin(clamp(t.s * aim.y, -1, 1)) + errE;
@@ -131,6 +142,45 @@ export const turretParts = {
     t.wantTrain = train;
     t.wantElev = elev;
     t.layed = Math.abs(turn(t.train, train)) < 0.02 && Math.abs(t.elev - elev) < 0.02;
+  },
+
+  /** What turret `t`'s crew lays on with no raider: a Kiln ship (`list`, kiln.mjs `targets()`) inside the guns' range
+   *  that the turret can bear on (its elevation and training stops; the firing cutout is `clear`'s, at the trigger).
+   *  Fire control's designated target if it is one of them; else the nearest Cleaver or Crucible; else the nearest
+   *  Spark or Clinker. A ship adrift or broken (a prize, or a hulk) only when designated. Picked again every second, or
+   *  as soon as the one it has will not do. Draws no random numbers. */
+  kilnPick(t, list, fc) {
+    const D = fc.designated?.ref;
+    const ok = (u) => list.includes(u) && this.kilnBears(t, u);
+    if (t.kilnAim && t.kilnAim !== D && D && ok(D)) return D; // a new designation is taken at once
+    if (t.kilnAim && this.time < (t.kilnAimT ?? 0) && ok(t.kilnAim)) return t.kilnAim;
+    t.kilnAimT = this.time + 1;
+    if (D?.kiln && ok(D)) return D;
+    let big = null, bd = Infinity, small = null, sd = Infinity;
+    const m = t.house.getWorldPosition(_ka);
+    for (const u of list) {
+      if (u.state === 'adrift' || u.state === 'broken') continue;
+      const d = u.obj.position.distanceTo(m);
+      const heavy = u.kind === 'cleaver' || u.kind === 'crucible';
+      if (heavy ? d >= bd : d >= sd) continue;
+      if (!this.kilnBears(t, u)) continue;
+      if (heavy) (big = u), (bd = d);
+      else (small = u), (sd = d);
+    }
+    return big ?? small;
+  },
+
+  /** Is Kiln ship `u` inside the guns' range, their elevation limits and outside their training stops from turret `t`? */
+  kilnBears(t, u) {
+    const G = this.W.gun;
+    const m = t.house.getWorldPosition(_kc);
+    const r = _kb.subVectors(u.obj.position, m);
+    if (r.length() > G.range) return false;
+    const aim = r.normalize().transformDirection(this.inv);
+    const elev = Math.asin(clamp(t.s * aim.y, -1, 1));
+    if (elev < G.elevation[0] * DEG || elev > G.elevation[1] * DEG) return false;
+    const S = t.stops, train = Math.atan2(-aim.x, -aim.z);
+    return !(S && train > S[0] && train < S[1]);
   },
 
   shoot(t, you) {
@@ -211,7 +261,7 @@ export const turretParts = {
     const t = this.manned;
     if (!t) return '';
     const R = this.raider;
-    const state = !R || R.gone ? 'no contacts' : R.dead ? 'target destroyed' : R.target ? `target sled · hits ${R.hits}` : 'raider in range';
+    const state = (!R || R.gone) && this.kiln?.units?.length && this.kiln.targets().length ? 'Kiln contacts' : !R || R.gone ? 'no contacts' : R.dead ? 'target destroyed' : R.target ? `target sled · hits ${R.hits}` : 'raider in range';
     return `${t.name} · ${state}`;
   },
 

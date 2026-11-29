@@ -23,7 +23,7 @@ import * as THREE from 'three';
 const _r = new THREE.Vector3(), _h = new THREE.Vector3(), _d = new THREE.Vector3(), _x = new THREE.Vector3(), _vr = new THREE.Vector3();
 const _p = new THREE.Vector3(), _n = new THREE.Vector3();
 
-export const PHASE_NAME = { plan: 'planning', jets: 'on the jets', turn: 'turning to burn', burn: 'burning', coast: 'coasting', flip: 'turning over', brake: 'braking', there: 'on station' };
+export const PHASE_NAME = { plan: 'planning', jets: 'on the jets', turn: 'turning to burn', burn: 'burning', coast: 'coasting', flip: 'turning over', brake: 'braking', there: 'on station', pursue: 'closing', gunrun: 'on a gun run', reverse: 'reversing onto her', break: 'breaking', rejoin: 'rejoining' };
 
 /** Rotates unit vector `n` toward unit vector `to` by at most `a` radians (in place). Returns the angle left. */
 export function slew(n, to, a) {
@@ -38,6 +38,8 @@ export function slew(n, to, a) {
   n.multiplyScalar(k).addScaledVector(_x, s).normalize();
   return ang - a;
 }
+
+const OWN = new Set(['plan', 'jets', 'there', 'turn', 'burn', 'coast', 'flip', 'brake']);
 
 /** Caps vector `v` at length `m` (in place). */
 const capLen = (v, m) => (v.lengthSq() > m * m ? v.setLength(m) : v);
@@ -69,6 +71,7 @@ export class Mover {
   step(s, T, vT, dt, { hold = false, vMax = Infinity } = {}) {
     const S = this.S, aB = S.aMain * S.thr;
     s.t += dt;
+    if (!OWN.has(s.ph)) s.ph = 'plan'; // fresh from a fight (tactics.mjs's phases): plan the move again
     const r = _r.copy(T).sub(s.p), d = r.length(), rh = _h.copy(r).multiplyScalar(1 / Math.max(d, 1e-6));
     const vr = _vr.copy(s.v).sub(vT), sp = vr.length(), vc = vr.dot(rh);
     if (s.ph === 'plan' || (hold && s.ph !== 'jets' && s.ph !== 'there')) s.ph = hold || d < S.hop || S.aMain < 0.2 ? 'jets' : 'turn';
