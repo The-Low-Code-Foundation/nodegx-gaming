@@ -440,7 +440,7 @@ export class Cockpit {
           g.lineWidth = 1.6;
           g.font = font(12, 600);
           g.textAlign = 'center';
-          g.fillText(M.locked ? `LOCKED · ${M.part?.short ?? ''}` : `LOCKING ${(Math.max(0, K.lock - M.t)).toFixed(1)}`, p.x, p.y - 42);
+          g.fillText(M.locked ? `LOCKED · ${M.part?.short ?? ''} · Q FIRE` : `LOCKING ${(Math.max(0, K.lock - M.t)).toFixed(1)}`, p.x, p.y - 42);
           g.font = font(11);
           if (M.part) g.fillText(`${M.part.name.toUpperCase()}${M.part.out ? ' · OUT' : ''}`, p.x, p.y + 44);
         }
@@ -448,7 +448,7 @@ export class Cockpit {
       g.font = font(12);
       g.textAlign = 'left';
       g.fillStyle = M?.locked ? RED : M ? AMBER : GREEN;
-      g.fillText(M ? `MATTOCK ${M.locked ? 'LOCK' : 'LOCKING'}  ${M.foe.name.toUpperCase()} ${(M.range / 1000).toFixed(1)} km` : `MATTOCK  nose on a ship inside ${K.range / 1000} km`, 24, H - 124);
+      g.fillText(M ? `MATTOCK ${M.locked ? 'LOCK · Q FIRE' : 'LOCKING · HOLD THE NOSE ON'}  ${M.foe.name.toUpperCase()} ${(M.range / 1000).toFixed(1)} km` : `MATTOCK  hold the nose on a ship inside ${K.range / 1000} km for ${K.lock} s, then Q`, 24, H - 124);
       g.font = font(13);
       const n = Mk.rails.filter(Boolean).length;
       g.fillStyle = n ? GREEN : AMBER;

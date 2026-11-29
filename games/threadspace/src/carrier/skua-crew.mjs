@@ -126,7 +126,9 @@ export class SkuaCrew {
   /** The ball and its guns where the train and elevation say. */
   poseBall() {
     const u = this.fi.obj.userData;
-    if (u.turret) u.turret.rotation.y = Math.PI + this.train;
+    // The whole rotation, not just y: the model exports the ball turned aft, which three.js reads back as x = z = π,
+    // and writing only y kept those flips, so the ball faced dead ahead at train 0 and could never bear aft.
+    if (u.turret) u.turret.rotation.set(0, Math.PI + this.train, 0);
     if (u.turretGuns) u.turretGuns.rotation.x = this.elev;
   }
 
