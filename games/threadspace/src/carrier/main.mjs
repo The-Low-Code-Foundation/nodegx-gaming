@@ -1064,6 +1064,15 @@ if (q.get('at') === 'helm') {
 if (q.get('view') === 'cutaway') setMode('cutaway');
 
 const startEl = document.getElementById('c-start');
+// "Start a new game" on the start screen: the voyage (missions, crew, fleet, prizes) and every ship's career are
+// forgotten, and the page opens on the first mission again. Shipyard designs and settings are kept.
+document.getElementById('c-newgame')?.addEventListener('click', (e) => {
+  e.preventDefault();
+  if (!confirm('Start a new game? This voyage, its missions and crew are forgotten. It cannot be undone.')) return;
+  globalThis.__newGame = true; // what saves as the page goes (pagehide) must not write this voyage back
+  for (const k of Object.keys(localStorage)) if (k === 'threadspace.voyage' || /^threadspace\.[^.]+\.career$/.test(k)) localStorage.removeItem(k);
+  location.href = location.pathname;
+});
 
 const boardBtn = document.getElementById('c-board');
 const againBtn = document.getElementById('c-again');

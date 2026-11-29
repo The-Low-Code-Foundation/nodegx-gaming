@@ -35,6 +35,7 @@ export function loadVoyage() {
 }
 
 export function saveVoyage(v) {
+  if (globalThis.__newGame) return; // "Start a new game" (main.mjs): nothing saves on the way out
   try {
     localStorage.setItem(KEY, JSON.stringify(v));
   } catch {
