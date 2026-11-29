@@ -73,7 +73,7 @@ export class Roster {
     } else {
       for (const m of R?.crew ?? []) {
         const s = m.spec;
-        if (!s || s.hostile) continue; // a prize's crew are not ours (boarding.mjs)
+        if (!s || s.hostile || s.surrender) continue; // a prize's crew are not ours (boarding.mjs)
         const k = G.L.stations.indexOf(s);
         const name = s.person ? (this.people.get(s.person)?.name ?? G.orders?.crew.find((c) => c.id === s.person)?.who ?? null) : null;
         add({ key: s.person ? `officer:${s.person}` : `post:${k}`, m, name, dept: s.dept ?? 'crew', job: s.post ?? 'Hand', room: s.room, seg: s.seg, person: s.person ?? null, seat: s.person ? this.crewSeat(s.person) : this.postSeat(s), watch: 'Stands her watch all the time' });

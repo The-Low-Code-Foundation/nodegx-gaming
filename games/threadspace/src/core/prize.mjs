@@ -81,6 +81,27 @@ export function dockPose(Lc, Lp, gap = PRIZE.gap) {
   const ra = rot(a.at);
   return { p: want.map((v, i) => v - ra[i]), yaw };
 }
+/** The breacher `Lf` (a frigate with a `collar`: the Shrike) breaching ship `Lp` at her dock (design/HOT-WORK.md): the
+ *  collar's mouth, run in, against her skin at her lock's outer door, pointing into her. { p, yaw }: the breacher's
+ *  origin in `Lp`'s frame and her turn about y (as dockPose's). */
+export function breachPose(Lf, Lp) {
+  const c = Lf?.collar, b = Lp?.dock;
+  if (!c || !b) return null;
+  // A heading is atan2(x, z); turning by `yaw` about y adds `yaw` to it. The collar's `dir` onto her `-out`.
+  const yaw = Math.atan2(-b.out[0], -b.out[2]) - Math.atan2(c.dir[0], c.dir[2]);
+  const co = Math.cos(yaw), si = Math.sin(yaw);
+  const rot = ([x, y, z]) => [x * co + z * si, y, -x * si + z * co];
+  const mouth = c.at.map((v, i) => v + c.dir[i] * c.len); // her collar's mouth, run in
+  const skin = b.at.map((v, i) => v + b.out[i] * (inFrom(b) + 0.2)); // a hand off her skin, at her door
+  const rm = rot(mouth);
+  return { p: skin.map((v, i) => v - rm[i]), yaw };
+}
+
+/** The Shrike's marines, `n` of them (design/HOT-WORK.md): a party that is not people in content/people/ (a frigate's
+ *  hands are her posts). Placeholder names for the story pass. */
+const MARINES = ['Sergeant Vey', 'Marine Ash', 'Marine Brand', 'Marine Cole', 'Marine Dace', 'Marine Eske', 'Marine Ford', 'Marine Gale', 'Marine Hale', 'Marine Irons', 'Marine Jory', 'Marine Kerr', 'Marine Lusk', 'Marine Marr'];
+export const marinesOf = (n) => Array.from({ length: n }, (_, i) => ({ id: `marine-${i + 1}`, name: MARINES[i] ?? `Marine ${i + 1}`, post: i ? 'Marine' : 'Marine sergeant', dept: 'crew', body: 40 + i }));
+
 /** How far dock `d`'s door stands in from her skin (`skin` is the coordinate of the skin on the axis `out` lies along). */
 const inFrom = (d) => {
   const k = d.out.findIndex((v) => Math.abs(v) > 0.5);

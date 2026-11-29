@@ -49,7 +49,7 @@ export class CrewOrders {
     const posts = G.L.class === 'frigate';
     this.crew = (G.L.stations ?? [])
       .map((s, k) => ({ s, k }))
-      .filter(({ s }) => s.post && !s.hostile && (s.person || posts))
+      .filter(({ s }) => s.post && !s.hostile && !s.surrender && (s.person || posts))
       .map(({ s, k }) => {
         const post = s.post;
         const job = /command|captain|cox/i.test(post) ? 'helm' : /gun/i.test(post) ? 'gun' : 'repair';
@@ -208,7 +208,7 @@ export class CrewOrders {
 
   draw(mode) {
     if (this.line) {
-      const show = mode !== 'cutaway';
+      const show = mode !== 'cutaway' && this.crew.length > 0; // a prize's page has none of ours
       this.line.hidden = !show;
       if (show) {
         // Something wrecked and nobody on repairs: say so, and how to put it right.

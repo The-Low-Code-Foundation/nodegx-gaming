@@ -229,11 +229,15 @@ export class Missions {
     if (this.st.clock != null && G.routine && this.st.clock > G.routine.t) G.routine.setTime(this.st.clock);
     this.build();
     this.fromHolds();
-    this.fromPrize();
+    this.debriefLoad ??= fetchJson('content/kiln/debrief.json').then((d) => (this.debriefText = d)).catch(() => null);
+    this.debriefEl = document.getElementById('c-debrief');
+    // A Kiln ship's boarding (her own page, boarding.mjs) comes in once her fleet is back: its claim or scuttle is
+    // done to her unit.
+    const kilnRec = !!loadVoyage().prize?.kiln;
+    if (!kilnRec) this.fromPrize();
     this.buildClaimed();
     this.kilnUp();
-    fetchJson('content/kiln/debrief.json').then((d) => (this.debriefText = d)).catch(() => null);
-    this.debriefEl = document.getElementById('c-debrief');
+    if (kilnRec) this.fromPrize();
     this.debriefEl?.addEventListener('pointerdown', (e) => e.target.closest('[data-do="close"]') && ((this.debriefEl.hidden = true), e.stopPropagation()));
     // Repairs are paid for out of the resources (carrier-repair.mjs `paid`).
     if (G.repair) G.repair.stores = (t) => this.spend(Math.max(this.costs.repairMin ?? 10, (this.costs.repair ?? 0.5) * (t.T ?? 0)), `repair: ${t.part?.name ?? t.name ?? 'a job'}`);
@@ -783,17 +787,22 @@ export class Missions {
     const id = rec.id, st = m.s.things[id];
     const o = this.meshes.get(id);
     if (o && rec.q) this.G.C.obj.updateMatrixWorld(true), o.quaternion.copy(this.G.C.frame.getWorldQuaternion(_qs)).multiply(new THREE.Quaternion().fromArray(rec.q)); // as the cutter's page left her
-    const by = rec.by ? `cutter-${rec.by.split('/')[1]}` : st.board?.by ?? null;
+    const by = rec.kiln ? rec.by : rec.by ? `cutter-${rec.by.split('/')[1]}` : st.board?.by ?? null;
     const T = m.thing(id);
-    const fight = rec.fight ?? st.board?.fight ?? new CheapBoarding({ party: 3, foes: T.crew ?? 6, seed: 7 }).s;
-    if (['docked', 'fight', 'taken', 'repelled', 'scuttled'].includes(rec.state) || rec.decide) st.board = { by, phase: 'fight', dockT: PRIZE.secs, fight, real: false };
+    let fight = rec.fight ?? st.board?.fight ?? new CheapBoarding({ party: 3, foes: T.crew ?? 6, seed: 7 }).s;
+    // The real fight's state has no odds of its own: the breach's (prize.mjs BREACH) go on with it on the map.
+    if (rec.kiln && rec.fight && st.board?.fight) fight = { ...rec.fight, ...(st.board.fight.k ? { k: st.board.fight.k } : {}), ...(st.board.fight.kf ? { kf: st.board.fight.kf } : {}) };
+    if (['docked', 'fight', 'taken', 'repelled', 'scuttled'].includes(rec.state) || rec.decide) st.board = { by, phase: 'fight', dockT: PRIZE.secs, fight, real: false, ...(rec.kiln && rec.breach ? { breach: true } : {}) };
     if (rec.state === 'taken' || rec.decide || rec.state === 'scuttled') m.boarded(id, 'taken', fight);
+    if (rec.kiln) { const a = m.debrief(id); if (a) this.act(a); } // taken on her page: the debrief before the claim
     else if (rec.state === 'repelled') m.boarded(id, 'repelled', fight);
     if (rec.state === 'scuttled' || rec.decide === 'scuttle') {
-      for (const a of m.decide(id, 'scuttle')) if (a.do !== 'scuttled') this.act(a);
+      for (const a of m.decide(id, 'scuttle')) if (a.do !== 'scuttled' || rec.kiln) this.act(a);
       this.note(`${this.capOf(id)} was scuttled: +${T.value ?? 0} resources.`, 6);
       setPrize(null);
     } else if (rec.decide === 'claim') this.decidePrize(id, 'claim');
+    // A Kiln ship's record is taken in once: the map's cheap fight goes on from it (a claim or a scuttle above is done).
+    if (rec.kiln) setPrize(null);
     this.save();
   }
 
@@ -874,6 +883,7 @@ export class Missions {
     if (b?.fight) {
       const c = new CheapBoarding({ state: b.fight });
       rows.push(`<div class="m-row"><span class="m-lbl">Boarding</span>wardens ${c.foesUp} of ${c.s.down.length} up · ${b.breach ? 'marines' : 'boarders'} ${c.partyUp} of ${c.s.hits.length} up</div>`);
+      if (b.phase === 'fight' && this.walkable(id)) rows.push(`<div class="m-row"><button class="small primary" data-do="kilnFight" title="Aboard her, in first person: in one of ${b.breach ? 'the marines' : 'the boarders'}, against her wardens">Go into the fight</button></div>`);
     }
     if (st?.ks === 'adrift' && !st.prize && (!b || b.phase === 'docking' || b.phase === 'repelled')) {
       const can = F.groups.filter((g) => (g.kind === 'frigate' && g.berth?.P?.L?.collar) || g.kind === 'cutter').filter((g) => g.crafts.some((c) => c.state !== 'lost'));
@@ -886,8 +896,34 @@ export class Missions {
     return rows.join('');
   }
 
+  /** Whether Kiln thing `id` has an inside to fight in (a ship folder: the Cleaver, tools/cleaver.mjs); the Ember Wife
+   *  is fought only as the cheap fight. */
+  walkable(id) {
+    return this.unitOf(id)?.kind === 'cleaver';
+  }
+
+  /** "Go into the fight" on a Kiln ship's card: her page (`?ship=cleaver`), the one boarding her against her lock (the
+   *  Shrike by her collar, `breach=1`), the fight as the map has it (boarding.mjs). Back on the map when it is done. */
+  kilnFight(id) {
+    const m = this.m, T = m.thing(id), b = m.boarding(id), k = this.unitOf(id), g = b && this.G.fleet?.unit(b.by);
+    if (!k || b?.phase !== 'fight' || !g?.berth) return this.note('Nobody is aboard her to fight with.');
+    const { C } = this.G;
+    C.obj.updateMatrixWorld(true);
+    const qi = C.frame.getWorldQuaternion(new THREE.Quaternion()).invert();
+    const p = C.frame.worldToLocal(k.obj.getWorldPosition(new THREE.Vector3()));
+    const q = qi.multiply(k.obj.getWorldQuaternion(new THREE.Quaternion()));
+    b.real = true;
+    this.save();
+    setPrize({
+      id, ship: 'cleaver', name: T.name, p: p.toArray(), q: q.toArray(), w: [0, 0, 0], by: g.id, kiln: true, breach: !!b.breach,
+      party: b.breach ? b.fight.hits.length : 0, state: 'fight', docked: true, fight: b.fight, decide: null
+    });
+    goAboard('cleaver', { host: g.berth.spec.ship, docked: 1, board: id, from: g.id, home: this.G.ship_id, ...(b.breach ? { breach: 1 } : {}) }, { line: `Across into ${this.theOf(id)}, through ${b.breach ? 'the Shrike\'s collar' : `${g.name.toLowerCase()}'s lock`}.` });
+  }
+
   /** The debrief (design/HOT-WORK.md D9): the marines' talk by how the fight went, her hands, the brig. */
   debriefCard(d) {
+    if (!this.debriefText && this.debriefLoad && !d.waited) return void this.debriefLoad.then(() => this.debriefCard({ ...d, waited: true }));
     const el = this.debriefEl, D = this.debriefText;
     if (!el) return this.note(`${d.name} taken: ${d.joined} of her ${d.hands} hands sign on, ${d.wardens} wardens to the brig.`, 8);
     const fill = (t) => String(t ?? '').replace(/\{(\w+)\}/g, (_, k) => (k === 'name' ? d.name.replace(/^the /i, 'The ') : d[k] ?? ''));
@@ -899,7 +935,7 @@ export class Missions {
       <div class="mi-line"><span>${d.breach ? 'Marines' : 'Boarders'}</span><i>${d.down ? `${d.down} down, with the surgeon` : 'none down'}</i><b>${d.boarders - d.down} of ${d.boarders}</b></div>
       <div class="mi-line"><span>Her hands</span><i>${esc(hands)}</i><b>${d.joined}</b></div>
       <div class="mi-line"><span>The brig</span><i>${esc(fill(D?.brig ?? '{wardens} wardens in the brig.'))}</i><b>${d.wardens}</b></div>
-      <div class="mi-note">Claim her (a prize crew from the departments) or scuttle her: her card on the map. The hands who signed on come aboard on the long burn.</div>
+      <div class="mi-note">${this.m?.s.things[d.thing]?.prize === 'claimed' ? 'She is claimed: her prize crew are aboard.' : this.m?.s.things[d.thing]?.prize ? 'She is scuttled.' : 'Claim her (a prize crew from the departments) or scuttle her: her card on the map.'} The hands who signed on come aboard on the long burn.</div>
       <button class="primary" data-do="close">Carry on</button></div>`;
     el.hidden = false;
   }

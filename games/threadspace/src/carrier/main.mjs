@@ -73,7 +73,7 @@ import { Upkeep } from './upkeep.mjs';
 import { setShip, goAboard, arrived, loadVoyage, saveVoyage, setPrize, onLeave } from '../core/voyage.mjs';
 import { Docking } from './docking.mjs';
 import { Boarding } from './boarding.mjs';
-import { dockPose } from '../core/prize.mjs';
+import { dockPose, breachPose } from '../core/prize.mjs';
 import { loadTrades, youOf, applyTrade, leadingHands } from '../core/trade.mjs';
 import { Things } from '../core/things.mjs';
 import { WhoYouAre } from './you.mjs';
@@ -1245,7 +1245,8 @@ if (HOST_ID) {
   H.obj.quaternion.copy(C.obj.quaternion);
   // `?docked=1` on a prize's page (boarding.mjs): the host is the cutter, docked to her port (prize.mjs `dockPose`).
   if (DOCKED) {
-    const pose = dockPose(HL, L), qy = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), pose.yaw);
+    // `&breach=1`: a breacher's collar against her lock (the Shrike on a Kiln ship, design/HOT-WORK.md), not a port.
+    const pose = (q.get('breach') === '1' && breachPose(HL, L)) || dockPose(HL, L), qy = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), pose.yaw);
     H.obj.position.copy(C.frame.localToWorld(new THREE.Vector3(...HL.com).applyQuaternion(qy).add(new THREE.Vector3(...pose.p))));
     H.obj.quaternion.copy(C.obj.quaternion).multiply(qy);
   }
@@ -1529,7 +1530,7 @@ function prizeToMap() {
   if (!B) return false;
   if (leaving) return true;
   B.save();
-  const params = { view: 'space', from: `cutter-${B.from ?? 'berth-port'}`, out: B.cutterOut(), order: 'keep' };
+  const params = B.mapParams();
   leaving = true;
   goAboard(B.home ?? 'carrier', params, { line: 'Up to the plot: the whole patch of space.', secs: 0.8, title: 'THE MAP' });
   return true;

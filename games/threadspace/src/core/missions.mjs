@@ -225,6 +225,17 @@ export class Mission {
     return this.s.things[id]?.board ?? null;
   }
 
+  /** Kiln ship `id`, taken: her hands surrender, her wardens who lived go to the brig, and the debrief says who signs
+   *  on (prize.mjs `debriefOf`). Once; the act, or null. */
+  debrief(id) {
+    const s = this.s, st = s.things[id], T = this.byThing.get(id);
+    if (!st || T?.kind !== 'kiln' || st.board?.phase !== 'taken' || st.debrief) return null;
+    st.debrief = { ...debriefOf(st.board.fight, st.hands ?? 0, st.lostHands ?? 0), by: st.board.by, breach: !!st.board.breach, name: T.name };
+    s.brig = (s.brig ?? 0) + st.debrief.wardens;
+    s.joined = (s.joined ?? 0) + st.debrief.joined;
+    return { do: 'debrief', thing: id, ...st.debrief };
+  }
+
   /** Prize `id` taken (her helm held) or the party thrown off, as the real fight on her own page ended
    *  (src/carrier/boarding.mjs, through the voyage): `over` 'taken' or 'repelled', `fight` its state (who is down). */
   boarded(id, over, fight = null) {
@@ -413,12 +424,7 @@ export class Mission {
         }
       }
       // Taken: a Kiln ship's hands surrender, her wardens who lived go to the brig, and the debrief says who signs on.
-      if (kiln && st.board?.phase === 'taken' && !st.debrief) {
-        st.debrief = { ...debriefOf(st.board.fight, st.hands ?? 0, st.lostHands ?? 0), by: st.board.by, breach: !!st.board.breach, name: T.name };
-        s.brig = (s.brig ?? 0) + st.debrief.wardens;
-        s.joined = (s.joined ?? 0) + st.debrief.joined;
-        acts.push({ do: 'debrief', thing: T.id, ...st.debrief });
-      }
+      if (kiln) { const a = this.debrief(T.id); if (a) acts.push(a); }
     }
     // Loads home: a craft back aboard (on her pad or cradle) hands hers over; one lost loses them.
     for (const [id, load] of Object.entries(s.carry)) {

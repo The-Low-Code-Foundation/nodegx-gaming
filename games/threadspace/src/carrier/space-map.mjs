@@ -739,9 +739,10 @@ export class SpaceMap {
       if (step) this.send(g, step);
       return;
     }
-    if (what === 'kilnPrize' || what === 'kilnDebrief') {
+    if (what === 'kilnPrize' || what === 'kilnDebrief' || what === 'kilnFight') {
       const M = this.G.missions, T = this.sel?.kind === 'foe' ? M?.thingOfUnit(this.sel.id) : null;
       if (!T) return;
+      if (what === 'kilnFight') return M.kilnFight(T.id);
       if (what === 'kilnPrize') M.decidePrize(T.id, d.how);
       else M.debriefCard(M.m.s.things[T.id].debrief);
       this.cardHtml = '';
