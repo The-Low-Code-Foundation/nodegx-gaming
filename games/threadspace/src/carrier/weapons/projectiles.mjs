@@ -57,7 +57,10 @@ export const projectileParts = {
         } else {
           // A shell or a cannon round that passes close to one of the raider's torpedoes kills it.
           const t = this.torpHit(prev, s.pos, 'theirs', s.cannon ? this.W.fighter.radius ?? 3 : 4);
+          // A Skua's turret round (skua-crew.mjs) can take a missile homing on her, as the point defence's do.
+          const mi = !t && s.turret && this.missiles?.length ? this.missileHitBy(prev, s.pos, 'ours', this.W.missile?.hitBy ?? 2) : null;
           if (t) (s.life = 0), this.killTorp(t, s.you ? 'you' : 'gun');
+          else if (mi) (s.life = 0), this.missileGone(mi, true);
         }
       } else if (s.flak || s.bandit) {
         // A shot at the fighter (the raider's flak, a bandit's cannon): a hit if its path this frame passes within her

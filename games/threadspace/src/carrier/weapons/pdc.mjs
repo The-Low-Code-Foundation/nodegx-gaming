@@ -233,11 +233,15 @@ export const pdcParts = {
    *  come within reach. */
   raiderPdc(R, dt) {
     const P = R.K.pdc;
-    const guns = R.obj.userData.turrets ?? [];
+    // A turret a Mattock has put out fires no more (weapons/mattocks.mjs): with both out, nothing.
+    const guns = R.aims ? (R.obj.userData.turrets ?? []).filter((t) => !t.out) : R.obj.userData.turrets ?? [];
+    if (R.aims && !guns.length) return;
     let best = null, bd = Infinity;
     for (const t of [...this.torps, ...this.missiles]) {
       if (t.dead || t.side !== 'ours') continue;
       const d = t.pos.distanceTo(R.obj.position);
+      // A Mattock is seen only in its last stretch (its `pdRange`): small, cold, and weaving.
+      if (t.mattock && d > t.mattock.K.pdRange) continue;
       if (d < P.range && d < bd) (best = t), (bd = d);
     }
     if (!best) return;

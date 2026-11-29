@@ -28,6 +28,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { weldTick, zapTick } from './hitfx.mjs';
 import { nearest, band } from './fighter-damage.mjs';
+import { objSpec, padGeom } from './craft.mjs';
 import { crewMember, removeCrew } from './crew.mjs';
 import { floatIn, footRestraint } from './floating.mjs';
 import { mulberry } from '../util.mjs';
@@ -238,7 +239,7 @@ export class Repairs {
     this.gy = y + 0.35;
     const top = y + 2.6;
     this.spurs = C.L.fighters.map((f) => {
-      const s = Math.sign(f.at[0] - gx) || 1, fx = f.at[0] + 1, b = C.boardAt ?? 4.6;
+      const s = Math.sign(f.at[0] - gx) || 1, fx = padGeom(C.L, f).frameX, b = C.boardAt ?? 4.6;
       return { s, z: f.at[1] - b, x0: gx + s * HW, x1: fx + s * 0.7, fx };
     });
     // The berths' spurs (a ramp beside the gangway up to a platform at the berthed ship's port) and their cradles.
@@ -328,7 +329,8 @@ export class Repairs {
 
   /** A job for the damaged fighter on pad `i`: one task per damaged part, in `order`. */
   start(i) {
-    const S = this.S, D = this.G.guns.fdmg, obj = this.C.fighters[i], st = D.of(obj);
+    const D = this.G.guns.fdmg, obj = this.C.fighters[i], st = D.of(obj);
+    const S = { ...this.S, ...(objSpec(this.C.L, obj).repair ?? {}) }; // a Skua's own times (craft.mjs)
     const order = (p) => S.order.indexOf(p.does) * 1000 - (1 - Math.max(0, p.hp) / p.max) * 100;
     const tasks = st.parts.filter((p) => p.hp < p.max - 1e-6 || p.holes.length).sort((a, b) => order(a) - order(b)).map((p) => {
       const lost = 1 - Math.max(0, p.hp) / p.max, holes = p.does === 'tank' ? p.holes.length : 0;
@@ -413,7 +415,7 @@ export class Repairs {
     job.done = true;
     D.mended(job.st, { glass: true });
     for (const d of job.st.decals) if (d.cell === 'hole' || d.cell === 'big') D.plate(d); // a hole no task reached
-    const prop = job.obj.userData.prop, tank = this.C.L.fighter.flight.tank;
+    const prop = job.obj.userData.prop, tank = objSpec(this.C.L, job.obj).flight.tank;
     if (prop) Object.assign(prop, tank);
     if (fi.obj === job.obj) fi.refuelT = 0;
     this.drawBoard(this.pads[job.i], true);
@@ -563,9 +565,9 @@ export class Repairs {
   fighterSolids() {
     const out = (this._fs ??= []);
     out.length = 0;
-    const parts = this.C.L.fighter.damage.parts;
     for (const obj of this.C.fighters) {
       if (!obj?.parent || obj.parent !== this.I.group) continue;
+      const parts = objSpec(this.C.L, obj).damage.parts;
       const u = obj.userData, key = `${obj.position.x},${obj.position.z},${obj.rotation.y},${u.folded ?? 0}`;
       if (u.repairKey !== key) {
         u.repairKey = key;
@@ -999,7 +1001,7 @@ export class Repairs {
   drawBoard(p, force = false) {
     const obj = this.C.fighters[p.i], st = obj?.userData.dmg, job = this.jobs.get(p.i);
     const D = this.G.guns.fdmg;
-    const rows = (st?.parts ?? (this._fresh ??= D.fresh().parts)).map((part) => {
+    const rows = (st?.parts ?? D.fresh(objSpec(this.C.L, obj)).parts).map((part) => {
       const t = job?.tasks.find((x) => x.part === part);
       const k = Math.max(0, part.hp) / part.max;
       let what = 'OK', left = '';

@@ -49,6 +49,7 @@ import * as THREE from 'three';
 import { MeshBVH } from '../../vendor/three-mesh-bvh/index.module.js';
 import { clamp } from '../util.mjs';
 import { cradleBox } from './sets/hangar.mjs';
+import { objSpec } from './craft.mjs';
 
 const _a = new THREE.Vector3();
 const _b = new THREE.Vector3();
@@ -252,7 +253,10 @@ export class Solids {
 
   /** A fighter parked on her pad (not the one you are flying): her balls, in her own frame. */
   parkedSolid(w, i) {
-    const balls = this.parkBalls, reach = this.parkReach;
+    // A Skua's pad (craft.mjs): her own balls.
+    const S = objSpec(this.C.L, w), own = S !== this.C.L.fighter && S?.collide?.spheres;
+    const balls = own ? own.map(([x, y, z, r]) => ({ at: new THREE.Vector3(x, y, z), r })) : this.parkBalls;
+    const reach = own ? Math.max(0, ...balls.map((b) => b.at.length() + b.r)) : this.parkReach;
     return {
       kind: 'parked', obj: w, name: `fighter ${i + 1}`, index: i, hull: false, scale: 1,
       prev: new THREE.Matrix4(), inv: new THREE.Matrix4(),
@@ -481,6 +485,13 @@ export class Collisions extends Collider {
   frame(dt) {
     const fi = this.fighter;
     if (!fi.flying || !fi.obj || dt <= 0) return void (this.prev = null);
+    // The craft she is (craft.mjs): a Skua's own balls and numbers while you fly one.
+    if (fi.S && this.craftS !== fi.S) {
+      this.craftS = fi.S;
+      this.S = fi.S.collide;
+      this.balls = fi.S.collide.spheres.map(([x, y, z, r]) => ({ at: new THREE.Vector3(x, y, z), r }));
+      this.reach = Math.max(...this.balls.map((b) => b.at.length() + b.r));
+    }
     const t0 = performance.now();
     const pos = fi.obj.position;
     const near = _a.copy(this.shape.centre).applyMatrix4(this.C.obj.matrixWorld).distanceTo(pos) < this.shape.radius + this.reach + 60;

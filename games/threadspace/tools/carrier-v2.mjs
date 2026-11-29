@@ -21,6 +21,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { splitLayout, loadLayout } from '../src/core/ship.mjs';
 import { check } from './check.mjs';
+import { skuaSpec, raiderAims } from './skua.mjs';
 
 const here = (p) => new URL('../' + p, import.meta.url);
 const CHECK_ONLY = process.argv.includes('--check');
@@ -713,6 +714,11 @@ const fighters = [];
     const port = i < per, k = port ? i : i - per;
     fighters.push({ at: [port ? -9 : 9, z0 + k * dz], yaw: port ? 1.5708 : -1.5708, side: port ? 'port' : 'starboard' });
   }
+  // Gold flight (the port side's three aft pads) is three Skuas, the two-seat torpedo bombers (tools/skua.mjs; design
+  // review D4, 28 November 2026). She is 15 m long to the fighter's 10, so her pad stands 2 m further outboard: her tail
+  // clears the gangway by 2.7 m and her nose stops 0.5 m short of the door's sill. 4.4 m wide with her radiators folded,
+  // she fits the 6.3 m pitch with 1.9 m between her and the next.
+  for (const k of [3, 4, 5]) if (fighters[k]?.side === 'port') Object.assign(fighters[k], { at: [-11, fighters[k].at[1]], craft: 'skua' });
 }
 
 // ---- berths: two medium ships, one each side of the gangway, aft of the fighters ----
@@ -996,6 +1002,11 @@ fighter.repair = {
   board: { w: 1.1, h: 0.78 }
 };
 
+// The Skua (tools/skua.mjs): Gold flight's torpedo bombers, from the fighter's entry as it is fitted to this hangar.
+const skua = skuaSpec(fighter);
+// Where a Skua's Mattock can be locked on the raider, and what hits on each part do (src/core/aims.mjs).
+weapons.raider.aims = raiderAims();
+
 const L = {
   about: 'The spin-drum carrier as data, built by tools/carrier-v2.mjs from design/carrier-v2.design.json (see design/SHIP-DESIGN.md and design/CARRIER-REBUILD.md). Metres, the ship\'s frame (x starboard, y up, -z the bow), the ship\'s axis at x = 0, y = 0. `compartments` are the fixed, weightless hull (grip shoes; down is -y); `drum` holds the spinning rooms, each in its own segment\'s frame. Do not edit by hand: change the design or the generator and run it again. The first carrier is archived in archive/carrier-v1/.',
   name: design.name, version: 2, length: T, mass: Math.round(M), com: [0, 0, r1(comZ)],
@@ -1003,7 +1014,7 @@ const L = {
   decks, hull, compartments: comps, doors, ladders, drum,
   helm: { at: [0, sz0 + 16], eye: [0, floorOf[1] + 1.75, sz0 + 16.2] },
   spawn: { deck: 2, at: [0, sz0 + 2], yaw: 0 },
-  thrusters, mounts, mooringsAbout, moorings, fighters, berthsAbout, berths, fighter,
+  thrusters, mounts, mooringsAbout, moorings, fighters, berthsAbout, berths, fighter, skua,
   stations, routes, damage, weapons, integrity, plant,
 };
 

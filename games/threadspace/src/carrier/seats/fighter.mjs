@@ -57,6 +57,7 @@ export class FighterSeat {
       return this.G.fleet?.climbUp(rider.craft);
     }
     cockpit.detach();
+    this.G.skua?.reset(); // a Skua: back to her pilot's seat next time (skua-crew.mjs)
     const s = fighter.leave();
     setMode('walk');
     walk.goDeck(deckOf('hangar') ?? 3, s.x, s.z, s.yaw);
@@ -67,6 +68,7 @@ export class FighterSeat {
     if (code === 'KeyV') fighter.view = fighter.view === 'cockpit' ? 'chase' : 'cockpit';
     else if (code === 'KeyM') fighter.toggleMouse();
     else if (code === 'KeyK') fighter.debugRefill(); // (with ?debug: T, Y, B and U are the target's now: targeting.mjs)
+    else if (code === 'KeyQ' && fighter.flying && fighter.skua) this.G.skua?.gunner ? this.G.say?.('The Mattocks are the pilot\'s: Tab forward to her seat.', 3) : this.G.guns.fireMattock(); // a Mattock at the locked part
     else if (code === 'KeyQ' && fighter.flying) this.G.guns.fireMissile(); // a heat-seeker off the rail
     else if (code === 'KeyG' && fighter.flying) this.G.guns.dropFlares(); // a pair of flares
     else if (code === 'Digit1' && fighter.flying) this.G.rescue?.call('tanker'); // run dry: the tanker comes to you
@@ -83,18 +85,40 @@ export class FighterSeat {
 
   /** The camera and her instruments. */
   frame(dt) {
+    const crew = this.G.skua;
+    if (crew?.gunner) {
+      // A Skua's gunner: the ball's cab and its sight (skua-crew.mjs); her pilot's screens are his.
+      crew.placeCamera(this.G.camera, dt);
+      this.G.camera.updateMatrixWorld();
+      crew.drawSight(this.G.camera);
+      return this.gunnerLine();
+    }
+    crew?.drawSight(null);
     this.G.fighter.placeCamera(this.G.camera, dt);
     this.instruments(dt);
+  }
+
+  /** In a Skua's turret: the line at the top and the prompt. */
+  gunnerLine() {
+    const { fighter, hud, cockpit, body } = this.G, crew = this.G.skua;
+    cockpit.hide();
+    hud.mode('fighter', 'skuaGunner');
+    hud.helmEl.hidden = true;
+    hud.where(`Skua · gunner · ${fighter.flying ? `the mouse lays the guns, click fires · pilot: ${crew.note || 'flying'}` : 'on the pad'} · Tab: the pilot's seat`);
+    if (fighter.phase === 'seated') hud.use({ key: 'Tab', label: 'Forward to the pilot\'s seat to launch' });
+    else if (fighter.flying && crew.note === 'coming home' && fighter.canLand(body.vel)) hud.use({ key: '', label: 'Your pilot is handing over to flight control' });
+    else hud.use(null);
   }
 
   instruments(dt) {
     const { L, C, fighter, hud, body, approach, cockpit, guns, camera, doors, blenderFighters } = this.G;
     const ph = fighter.phase;
-    hud.mode(fighter.flying ? 'fighter' : 'pad');
+    hud.mode(fighter.flying ? 'fighter' : 'pad', fighter.skua ? (fighter.flying ? 'skua' : 'skuaPad') : undefined);
     // From the cockpit the HUD and the screens carry it all; from behind her, the panel at the side does.
     hud.helmEl.hidden = !(fighter.flying && (fighter.view === 'chase' || !blenderFighters));
     const fl = fighter.flight, R = fighter.rider;
-    hud.where(fighter.flying ? `Fighter · ${fl.assistOn ? 'attitude hold: the mouse moves the aim' : 'hold off: your hand on the valves'} · mouse ${fighter.mouseMode}` : ph === 'landing' ? (R ? `Fighter · rising into the ${R.name}'s bay` : 'Fighter · on approach') : ph === 'wrecked' ? 'Fighter · breaking up' : R ? `Fighter · in the ${R.name}'s bay` : 'Fighter · in the hangar');
+    const kind = fighter.skua ? 'Skua' : 'Fighter';
+    hud.where(fighter.flying ? `${kind} · ${fl.assistOn ? 'attitude hold: the mouse moves the aim' : 'hold off: your hand on the valves'} · mouse ${fighter.mouseMode}` : ph === 'landing' ? (R ? `Fighter · rising into the ${R.name}'s bay` : `${kind} · on approach`) : ph === 'wrecked' ? `${kind} · breaking up` : R ? `Fighter · in the ${R.name}'s bay` : `${kind} · in the hangar`);
     const ref = R ? R.vel() : body.vel; // what "matched" means: her frigate's velocity, or the carrier's
     if (ph === 'seated' && R) {
       const why = R.why();
@@ -123,8 +147,9 @@ export class FighterSeat {
       fighter, carrier: R ? { vel: ref } : body, C, lane: R ? null : lane, approach: R ? null : approach, camera, aim, bayDist: dist, closing, entryDist, rider: R ? { name: R.name, why: R.why() } : null,
       cockpit: fighter.view === 'cockpit', bayOpen: R ? true : doors.openOn(L.fighters[fighter.index]?.side), pad: fighter.index + 1,
       tg: fighter.flying ? this.G.targeting : null, armed: fighter.flying && !!this.G.targeting?.list.some((c) => c.side === 'foe' && c.range < 6000), rounds: guns.rounds, roundsMax: L.weapons.fighter?.rounds,
-      missiles: guns.rails, flares: guns.myFlares, lock: fighter.flying ? guns.lock : null, lockName: guns.lockName(), seeing: guns.seeing, warn: fighter.flying ? guns.warn : null,
-      hull: guns.fhull != null ? guns.fhull / L.weapons.fighter.hull : 1, damage: guns.fdmg, jammed: guns.time - (guns.jammedT ?? -9) < 0.6,
+      missiles: fighter.skua ? null : guns.rails, flares: guns.myFlares, lock: fighter.flying && !fighter.skua ? guns.lock : null,
+      mattock: fighter.skua ? { lock: fighter.flying ? guns.mlock : null, K: fighter.S.mattock, ...guns.railsOf(fighter.obj) } : null, lockName: guns.lockName(), seeing: guns.seeing, warn: fighter.flying ? guns.warn : null,
+      hull: guns.fhull != null ? guns.fhull / (guns.fdmg?.hull ?? L.weapons.fighter.hull) : 1, damage: guns.fdmg, jammed: guns.time - (guns.jammedT ?? -9) < 0.6,
       rescue: fighter.flying ? this.G.rescue?.mark(RESCUE) : null
     });
   }

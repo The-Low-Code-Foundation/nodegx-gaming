@@ -247,7 +247,7 @@ export class Rescue {
     if (c.state === 'grab') return { key: '', label: `${n}'s line is on you: steadying your spin, ${fi.body.ang.length() < 0.1 ? 'nearly there' : `${Math.round(fi.body.ang.length() * 57.3)}°/s`}. Hands off.` };
     if (c.state === 'dock') return { key: '', label: `${n} closing to make fast:${rng}. ${c.grabbed || fi.disabled ? 'Hands off.' : 'Hold still.'}` };
     if (c.state === 'fuel') {
-      const P = fi.flight.prop, T = this.G.L.fighter.flight.tank;
+      const P = fi.flight.prop, T = fi.S.flight.tank;
       return { key: '', label: `Hose on: fuel ${Math.round((100 * P.main) / T.main)}%, jet gas ${Math.round((100 * P.rcs) / T.rcs)}%. Hold still.` };
     }
     if (c.state === 'tow') {
@@ -550,7 +550,7 @@ export class Rescue {
 
   /** The hose on: both tanks fill; too far off and it comes away. */
   fuelFrame(c, dt) {
-    const fi = this.G.fighter, K = c.K, P = fi.flight.prop, T = this.G.L.fighter.flight.tank;
+    const fi = this.G.fighter, K = c.K, P = fi.flight.prop, T = fi.S.flight.tank;
     const a = c.obj.localToWorld(_a.set(...K.hoseAt)), b = fi.obj.localToWorld(_b.set(...K.port));
     stretch(c.line, a, b);
     if (a.distanceTo(b) > K.hose) {

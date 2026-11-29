@@ -109,6 +109,17 @@ export class Flight {
     this.on = { ignite: null, cutoff: null }; // sound hooks
   }
 
+  /** Her mass changed (a Skua firing a Mattock, fighter.mjs `setMass`): the drive and every nozzle push her harder in
+   *  proportion, and her inertia falls with it (the torpedoes hang near her middle, so as a share of the whole). */
+  setMass(mass) {
+    const k = this.body.mass / mass;
+    if (!(k > 0) || k === 1) return;
+    this.body.mass = mass;
+    this.mainAcc *= k;
+    for (const n of this.noz) n.lin.multiplyScalar(k), n.ang.multiplyScalar(k);
+    this.harmed();
+  }
+
   /** What each command can do flat out, from the nozzles that still work (after `harm` changes). */
   harmed() {
     const B = this.harm?.blocks;

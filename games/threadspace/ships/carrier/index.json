@@ -10,6 +10,7 @@
     "damage": ["damage"],
     "weapons": ["weapons"],
     "integrity": ["integrity"],
-    "plant": ["plant"]
+    "plant": ["plant"],
+    "skua": ["skua"]
   }
 }

@@ -23,6 +23,7 @@ import * as THREE from 'three';
 import { crewMember, removeCrew } from './crew.mjs';
 import { floatIn } from './floating.mjs';
 import { berthSpurs } from './sets/hangar.mjs';
+import { padGeom } from './craft.mjs';
 
 /** The numbers: who does what (`own`: [kind, side] for this module's own people), how high a crate rides, the line's
  *  length, how long each job's work takes (s, [least, most]). */
@@ -88,7 +89,7 @@ export class HangarCrew {
     this.za = c.z[0] + 0.15;
     this.pads = C.L.fighters.map((f, i) => {
       const s = Math.sign(f.at[0] - gx) || 1, b = C.boardAt ?? 4.6;
-      return { i, s, fx: f.at[0], fz: f.at[1], sz: f.at[1] - b, x0: gx + s * HW, x1: f.at[0] + 1 + s * 0.7 };
+      return { i, s, fx: f.at[0], fz: f.at[1], sz: f.at[1] - b, x0: gx + s * HW, x1: padGeom(C.L, f).frameX + s * 0.7 };
     });
     // The forward bay, clear of everything: from the forward bulkhead to the first spur, less the netted crates.
     const firstSpur = Math.min(...this.pads.map((p) => p.sz));

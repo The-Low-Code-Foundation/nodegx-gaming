@@ -6,6 +6,7 @@ import { P, G, place } from './parts.mjs';
 import { poster } from './paper.mjs';
 import { hold, refillPoint } from '../weightless.mjs';
 import { parkCraft } from '../rescue-craft.mjs';
+import { padGeom } from '../craft.mjs';
 
 /** The hangar's dressing, after layout.mjs has put the fighters, the lanes, the bay door and the crates in. */
 export function dressHangar(C, I, c) {
@@ -16,8 +17,11 @@ export function dressHangar(C, I, c) {
   const onWall = (z, pad = 1) => !doorE.some((d) => z > d.from - pad && z < d.to + pad);
   // Painted boxes round each parking spot, and a walkway along the inboard wall.
   for (const f of C.L.fighters) {
-    const [fx, fz] = f.at;
-    for (const [w, d, ox, oz] of [[9.5, 0.12, 1.5, -4.2], [9.5, 0.12, 1.5, 4.2], [0.12, 8.5, 6.25, 0]]) I.group.add(at(box(w, 0.012, d, yellow), fx + ox, y + 0.008, fz + oz));
+    const [fx, fz] = f.at, pg = padGeom(C.L, f);
+    // A Skua's pad (craft.mjs) is painted to her length, the box's open end toward her door.
+    const boxes = pg.S === C.L.fighter ? [[9.5, 0.12, 1.5, -4.2], [9.5, 0.12, 1.5, 4.2], [0.12, 8.5, 6.25, 0]]
+      : [[2 * pg.lane + 1, 0.12, 0, -2.75], [2 * pg.lane + 1, 0.12, 0, 2.75], [0.12, 5.6, -pg.out * (pg.lane + 0.5), 0]];
+    for (const [w, d, ox, oz] of boxes) I.group.add(at(box(w, 0.012, d, yellow), fx + ox, y + 0.008, fz + oz));
   }
   I.group.add(at(box(0.12, 0.012, z2 - z1 - 2, deckPaint), x2 - 3.4, y + 0.008, (z1 + z2) / 2));
   // Tie-down rings in a grid.
@@ -124,8 +128,9 @@ function zeroG(C, I, c, { yellow }) {
   // (The last pad's chest stands closer in to her, clear of the berth aft of the pads.)
   const lastPad = padZ.at(-1);
   for (const f of C.L.fighters) {
-    const s = Math.sign(f.at[0]) || 1;
-    place(I, chest(), s * 4.2, f.at[1] + (C.L.berths?.length && f.at[1] === lastPad ? 3.4 : 5.4), s > 0 ? -Math.PI / 2 : Math.PI / 2);
+    // Behind a pad whose next pad holds a Skua (her tail reaches x ±3.5), the chest stands in, by the gangway.
+    const s = Math.sign(f.at[0]) || 1, next = C.L.fighters.find((g) => g.at[0] * s > 0 && g.at[1] > f.at[1] && g.at[1] < f.at[1] + 7), tuck = [f, next].some((g) => g && padGeom(C.L, g).S !== C.L.fighter);
+    place(I, chest(), s * (tuck ? 2.3 : 4.2), f.at[1] + (C.L.berths?.length && f.at[1] === lastPad ? 3.4 : 5.4), s > 0 ? -Math.PI / 2 : Math.PI / 2);
   }
   for (const b of C.L.berths ?? []) cradle(C, I, c, b, { yellow });
   gangway(C, I, c, { yellow, tether });
@@ -262,7 +267,7 @@ function gangway(C, I, c, { yellow, tether }) {
   // Each fighter's spur: from the gangway's side out to her grab frame (layout.mjs: at her x + 1, beside her flank),
   // `C.boardAt` forward of her centre (half way to the next pad), where E boards her.
   const spurs = C.L.fighters.map((f) => {
-    const s = Math.sign(f.at[0] - gx) || 1, fx = f.at[0] + 1, b = C.boardAt ?? 4.6;
+    const s = Math.sign(f.at[0] - gx) || 1, fx = padGeom(C.L, f).frameX, b = C.boardAt ?? 4.6;
     return { s, z: f.at[1] - b, x0: gx + s * HW, x1: fx + s * 0.7, fx, fz: f.at[1] - b + 0.6 };
   });
   const B = berthSpurs(C, c, gx, gy);
