@@ -70,13 +70,54 @@ rust, mismatched patch plates, hazard stripes, sodium lamps, open trusses, peopl
 1. **Targets in the cockpit** (D1): its own piece, see its session.
 2. **Gas and tankers** (D2, D3): its own piece.
 3. **The Skua** (D4, D5): its own piece. Its torpedo calls `kiln.torpedoHit(unit, part)`.
-4. **The breach and the crews**: the Shrike's ram mode (claws, 12 marines, a prize crew), the Wardens fought and the
-   hands surrendering (they join your crew sim afterwards: the debrief, D9), the brig, and her helm taken as phase 9's
-   boarding does.
-5. **The Hot Work mission**: `content/missions/hot-work.json` spawning this layout (`kiln.spawn`), the objectives
-   (claim the Cleavers, stop and claim the *Ember Wife*), the run to the jump point shown on the map, the debrief,
-   and making it the default start (D11). Needs the Kiln kept across a crossing: `kiln.save()`/`load()` exist but are
-   not yet put in the voyage's fleet note. (Time compression already holds at ×1 with a Kiln ship inside weapons range,
-   your fighter near one, or an alerted Cleaver within 30 km: contacts.mjs `hold`.)
+4. **The breach and the crews** and 5. **the Hot Work mission**: built (29 November 2026), below.
 6. Not yet: their drives seen from far off as the raider's are (a plume point), the Cleaver's slug as the weapons'
    own projectile (it is a cheap one of the Kiln's), Sparks dogfighting your fighter with a real `Flight`.
+
+## The breach and the mission (built, 29 November 2026)
+
+- **The mission** (`content/missions/hot-work.json`, first in `index.json`'s `order`, so the game opens on it, D11;
+  its burn goes on to *First light*). It names its fleet by `kiln: "hot-work"` (`src/core/kiln-layout.mjs`
+  `KILN_LAYOUTS`, plain data the headless rules read too) and each Kiln ship it cares about is a thing of kind `kiln`
+  with its `unit`. Objectives: find them (a scan, 15 km), take the *Ember Wife* (a `board` objective, `want: claim`),
+  and the two Cleavers (optional, either). The rules (`src/core/missions.mjs`) follow each Kiln ship's state through
+  `world.kiln(unit)` (`st.ks`: under way, adrift, gone), fail a board objective when she jumps or breaks up, and pay on
+  the claim. The fleet is kept in the mission's own save (`st.kiln`, kiln.mjs `save`/`load`), so it survives every
+  crossing. `tools/check.mjs` plays it through with a stand-in Kiln that is struck a minute after the hunt opens.
+- **The breach on the map** (D8): a Kiln ship adrift, the Shrike picked, right click her (or "Board with" on her card):
+  the Shrike comes in on her beam (a Crucible: her aft quarter, out of her bow turrets' arc), and under
+  `BREACH.still` m/s within `BREACH.reach` (`big` for the Crucible) for `BREACH.secs` s her collar is through.
+  Twelve marines (`BREACH.party`) fight her wardens as the cheap fight (`CheapBoarding` with the marines' odds,
+  `BREACH.k`). A cutter can board her too, with her crew of three. The Shrike is armoured against the Kiln's guns
+  (kiln.mjs `armour.frigate`) and the Crucible's turrets bear forward only.
+- **Into the fight** (a Cleaver; the *Ember Wife* is fought on the map only): "Go into the fight" on her card loads
+  her page, `carrier.html?ship=cleaver&host=shrike&docked=1&board=<thing>&from=frigate-shrike&home=carrier&breach=1`.
+  The Cleaver is `ships/cleaver/` (`node tools/cleaver.mjs`: 60 m, one deck, her lock to port, the wheelhouse; six
+  `hostile` Wardens and sixteen `surrender` hands). The Shrike lies with her collar's mouth at the Cleaver's lock
+  (prize.mjs `breachPose`). boarding.mjs, for a Kiln ship (`rec.kiln`):
+  - the party is the marines (`marinesOf(12)`, placeholder names), four at a time (`FIGHT.stack`): the rest wait in
+    the collar and come through as those ahead go down;
+  - her Wardens are armoured (`WARDEN`: seven of a marine's hits) and every other one holds his room;
+  - her hands give up when one of you sees them or a shot goes off close by, and all of them once the Wardens are down;
+  - sight goes from room to room only through a door (`clear`, `doorAt`: her rooms are built wall to wall);
+  - E at her lock, or zooming out, goes back to the carrier's map (`mapParams`), where the fight's state comes into
+    the mission (missions.mjs `fromPrize`) and the cheap fight goes on from it if it is not done.
+- **The breach flown by hand** (D8, `src/carrier/ram.mjs`): on the Shrike's own page (go into one of her crew from her
+  card on the map, then take her helm). The carrier's page leaves the Kiln ships adrift in the fleet note (kiln.mjs `near`, in her frame);
+  they are drawn here. Inside 400 m the collar runs out by itself and a card says how fast you are closing and what
+  that will do. Collar first into her hull: under `BREACH.ram.soft` (2 m/s) a clean catch, under `hard` (6) some
+  marines knocked about, under `wreck` (12) the Shrike's bow holed too (integrity.mjs `arrive` at the collar), and
+  at `wreck` or over the collar crumples: no breach, and the map's Shrike can breach nothing more this mission
+  (`s.collar`). Caught, she is clamped (`hold`), the fight is in the voyage's prize record, and E goes into a
+  Cleaver's fight (back to the map from there with the Shrike where she lies, `hostOut`).
+- **The debrief** (D9): when a Kiln ship is taken (on the map or on her page) the rules write `st.debrief`
+  (prize.mjs `debriefOf`: how hard it was from the marines' hurt and the wardens' fight, the wardens alive to the brig,
+  her hands who sign on, fewer the harder it was and the more of them died) and the card `#c-debrief` shows the
+  marines' talk (`content/kiln/debrief.json`, by `clean`, `hard`, `bloody`). The brig and those who sign on go into
+  the mission's state (`s.brig`, `s.joined`); the burn card lists them and the hands come aboard as recruits.
+- **Claimed**: a prize crew from the departments (missions.mjs `kilnCrew`), and she is off the board as a foe.
+
+What is not done: the brig is a count, not people in the Shrike's brig room; the Ember Wife has no inside (her fight
+is the cheap one only); the Kiln ships on the Shrike's page stand still and are only a box to the collar (no hull
+contact anywhere else, no guns); a wrecked collar is not mended; the marines' and debrief's words are placeholders for
+the story pass, and nothing of it is recorded.
