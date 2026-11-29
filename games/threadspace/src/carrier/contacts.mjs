@@ -194,6 +194,7 @@ export class Contacts {
     const reach = K?.weapons ?? 9000;
     for (const F of g.foes()) if (F.obj.position.distanceTo(c) < reach * 1.2) return `${F.label.toLowerCase()} inside weapons range`;
     if (this.track?.eta != null && this.track.eta < WARP.clear) return 'the raider is nearly in weapons range';
+    if (this.G.kiln?.alert && this.G.kiln.live().some((u) => u.kind === 'cleaver' && u.state === 'attack' && u.obj.position.distanceTo(c) < 30000)) return 'a Cleaver is coming about for us'; // kiln.mjs
     if (g.torps.some((t) => !t.dead) || g.missiles.some((m) => !m.dead)) return 'weapons in flight';
     const fi = g.fighter;
     if (fi?.flying && g.foes().some((F) => F.obj.position.distanceTo(fi.obj.position) < (g.W.bandit?.engage ?? 6000))) return 'your fighter is in a fight';

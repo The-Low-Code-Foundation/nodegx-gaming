@@ -121,7 +121,7 @@ export const fighterGunParts = {
     if (!F || !fi?.obj || !R) return null;
     const me = fi.obj.getWorldPosition(_a);
     const r = _b.subVectors(R.obj.position, me);
-    const v = R.kind === 'bandit' ? _c.copy(R.body.vel).sub(fi.body.vel) : _c.copy(R.v).add(this.body.vel).sub(fi.body.vel); // its velocity as she sees it
+    const v = R.kind === 'bandit' || R.kiln ? _c.copy(R.body.vel).sub(fi.body.vel) : _c.copy(R.v).add(this.body.vel).sub(fi.body.vel); // its velocity as she sees it
     const range = r.length();
     const tt = range < F.range * 1.5 ? intercept(r, v, F.shell) : null;
     out.point = R.obj.position;
@@ -131,7 +131,7 @@ export const fighterGunParts = {
     out.closing = range > 1 ? -r.dot(v) / range : 0;
     out.shield = null; // nobody has shields
     out.hull = R.target ? null : Math.max(0, R.hull) / R.K.hull;
-    out.bandit = R.kind === 'bandit';
+    out.bandit = R.kind === 'bandit' || R.kind === 'spark' || R.kind === 'clinker';
     out.count = this.contacts().length;
     out.hits = R.target ? R.hits : null;
     return out;

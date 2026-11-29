@@ -361,6 +361,7 @@ export class Fleet {
     });
     for (const t of g.torps ?? []) if (!t.dead && !t.ours) out.push({ ref: t, id: null, kind: 'torpedo', name: 'Torpedo', p: t.pos, v: t.vel ?? ZERO });
     for (const m of g.missiles ?? []) if (!m.dead && !m.ours) out.push({ ref: m, id: null, kind: 'missile', name: 'Missile', p: m.pos, v: m.vel ?? ZERO });
+    for (const f of this.G.kiln?.foes() ?? []) out.push(f); // the Kiln Compact's ships (kiln.mjs), `kiln: true`
     return out;
   }
 
@@ -1187,7 +1188,7 @@ export class Fleet {
   // --- fighting, cheaply ---------------------------------------------------------------------------------------------
 
   fight(dt) {
-    const foes = this.foes().filter((f) => f.kind === 'raider' || f.kind === 'bandit');
+    const foes = this.foes().filter((f) => f.kind === 'raider' || f.kind === 'bandit' || f.kiln);
     if (!foes.length) return;
     const g = this.G.guns;
     for (const u of this.groups) {
@@ -1209,10 +1210,11 @@ export class Fleet {
             const rounds = Math.min(c.ammo, Math.max(1, Math.round(gun.rate * gun.every * (c.turrets ?? 1))));
             c.ammo -= rounds;
             // The pilot's (or the cutter's gunner's) training: `pilotK` (crew-life.mjs, phase 7), ×1 by default.
-            const chance = Math.min(0.9, (gun.base * (1 - fd / gun.range) + 0.08) * (F.kind === 'raider' ? 1.6 : 1) * (this.pilotK?.(c) ?? 1));
+            const chance = Math.min(0.9, (gun.base * (1 - fd / gun.range) + 0.08) * (F.kind === 'raider' || F.kind === 'crucible' || F.kind === 'cleaver' ? 1.6 : 1) * (this.pilotK?.(c) ?? 1));
             let hits = 0;
             for (let i = 0; i < rounds; i++) if (this.rand() < chance) hits++;
-            if (hits) g.foeHit(F.ref, F.p.clone(), hits * gun.dmg, false, true);
+            if (hits && F.kiln) F.ref.kiln.hit(F.ref, hits * gun.dmg, { from: p.clone() });
+            else if (hits) g.foeHit(F.ref, F.p.clone(), hits * gun.dmg, false, true);
           }
         }
       }
@@ -1223,6 +1225,7 @@ export class Fleet {
     for (const u of this.groups) for (const c of u.crafts) if (c.out && !c.real && c.state !== 'lost') ours.push(c);
     const T = (this.foeT ??= new Map());
     for (const f of foes) {
+      if (f.kiln) continue; // the Kiln fire for themselves (kiln.mjs)
       const left = (T.get(f.id) ?? 0) - dt;
       if (left > 0) {
         T.set(f.id, left);
@@ -1705,7 +1708,7 @@ export class Fleet {
     if (!out) return g;
     const step = order === 'home' ? { move: 'recover' } : order === 'goto' && at ? { move: 'move', at: C_toWorld(this.G, at) } : { move: 'hold' };
     if (order === 'fight') {
-      const foe = this.foes().filter((f) => f.kind === 'raider' || f.kind === 'bandit').sort((a, b) => a.p.distanceTo(c.pos(_a)) - b.p.distanceTo(c.pos(_a)))[0];
+      const foe = this.foes().filter((f) => f.kind === 'raider' || f.kind === 'bandit' || f.kiln).sort((a, b) => a.p.distanceTo(c.pos(_a)) - b.p.distanceTo(c.pos(_a)))[0];
       if (foe) return this.order(id, { move: 'attack', foe: foe.id });
     }
     return this.order(id, step);

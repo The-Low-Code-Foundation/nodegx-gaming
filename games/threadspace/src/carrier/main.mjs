@@ -111,6 +111,7 @@ import { CrewLife } from './crew-life.mjs';
 import { CrewPanel } from './crew-panel.mjs';
 import { loadKinds } from '../core/crew/bought.mjs';
 import { Fleet } from './fleet.mjs';
+import { Kiln } from './kiln.mjs';
 import { SpaceMap } from './space-map.mjs';
 import { Missions } from './missions.mjs';
 import { Screen } from './screen.mjs';
@@ -791,6 +792,7 @@ function tick(dt, draw = true, real = dt) {
   guns.frame(dt, mode === 'gun' ? f : IDLE, mode, camera);
   contacts.frame(dt); // the CIC's picture of a raid seen coming, general quarters and time compression
   G.fleet?.frame(dt); // the space map's ships, cheaply: her flights and cutters flying their orders (fleet.mjs)
+  G.kiln?.frame(dt); // the Kiln Compact's fleet, when there is one (kiln.mjs)
   G.missions?.frame(dt, time); // the mission in this patch of space: its rules, raids, things and resources (missions.mjs)
   guns.fdmg?.frame(dt, { cockpit: mode === 'fighter' && !fading }); // her damage seen and heard: looks only
   repairs?.frame(dt, f, walker, mode); // the repair crews on the damaged fighters' pads; holds the one you are in
@@ -1538,6 +1540,10 @@ window.__carrier.roster = roster;
 // (space-map.mjs), the third view in the Tab cycle. Nothing in either runs until an order is given.
 const fleet = (G.fleet = window.__carrier.fleet = new Fleet(G, { people: PEOPLE }));
 G.space = window.__carrier.space = new SpaceMap(G, { fleet, contacts, possession, roster, input });
+// The Kiln Compact (kiln.mjs, design/HOT-WORK.md): an enemy fleet with places, states and minds of their own. Nothing
+// until one is spawned (the Hot Work mission, or `?kiln=1` for its layout), and never on a scripted check's page.
+const kiln = (G.kiln = window.__carrier.kiln = guns.kiln = new Kiln(G, { scene: world, ship, drive }));
+if (q.get('kiln') === '1' && q.get('hold') !== '1' && !HOST_ID && SHIP_ID === 'carrier') kiln.spawn();
 // Her fleet across the crossings (fleet.mjs `save`, `load`): going aboard another ship notes what every flight, cutter
 // and frigate was doing, and her page puts it back as it loads (all but the one you went across in, whose own way back
 // says where she is). A note older than `FLEET_KEEP` is a different sitting: the fleet starts on its pads. Not on a

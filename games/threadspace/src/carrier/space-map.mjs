@@ -62,7 +62,7 @@ const UNIT_KEY_LABEL = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-'];
 const COL = { ours: '#7dffb0', carrier: '#cfe8ff', foe: '#ff6a5a', unk: '#ffc24a', plan: '#7dd8ff', arm: '#ffd36a', grid: 'rgba(80, 140, 190, 0.28)', gridText: 'rgba(150, 190, 220, 0.55)', text: '#cfe8ff', muted: '#7d93a8' };
 const PACES = [0.25, 0.5, 1];
 const ZOOM = { min: 30, max: 4e5 }; // metres from the focus: a fighter's tail to the whole raid
-const RADIUS = { raider: 45, bandit: 8, torpedo: 3, missile: 2 }; // their half lengths, metres
+const RADIUS = { raider: 45, bandit: 8, torpedo: 3, missile: 2, crucible: 93, cleaver: 30, spark: 4, clinker: 7 }; // their half lengths, metres (the last four the Kiln's, kiln.mjs)
 const MODEL_PX = 9; // bigger than this on screen, a ship is her model; smaller, her icon and name
 const TRAIL = { every: 0.5, n: 24 }; // a point of a ship's trail each half second of wall clock, two dozen kept
 const MARK = { turn: 'T', burn: 'B', coast: 'C', flip: 'F', brake: '▼', jets: 'J', there: '●' };
@@ -902,7 +902,7 @@ export class SpaceMap {
       const rel = _v.copy(f.v).sub(cs.v);
       const closing = -rel.dot(_f.copy(f.p).sub(cs.p).normalize());
       const known = f.kind === 'bandit' || this.contacts.track?.known !== false;
-      this.blip(f.p, planeY, { kind: 'foe', id: f.id, col: known ? COL.foe : COL.unk, size: f.kind === 'raider' ? 7 : 4, shape: 'foe', label: known ? f.name.toUpperCase() : 'UNK DRIVE', sub: `${km(f.p.distanceTo(cs.p))} · ${closing >= 0 ? 'closing' : 'opening'} ${Math.round(Math.abs(closing))} m/s`, vel: rel, r: RADIUS[f.kind] ?? 10 });
+      this.blip(f.p, planeY, { kind: 'foe', id: f.id, col: known ? COL.foe : COL.unk, size: f.kind === 'crucible' ? 9 : f.kind === 'raider' || f.kind === 'cleaver' ? 7 : 4, shape: 'foe', label: known ? f.name.toUpperCase() : 'UNK DRIVE', sub: `${km(f.p.distanceTo(cs.p))} · ${closing >= 0 ? 'closing' : 'opening'} ${Math.round(Math.abs(closing))} m/s`, vel: rel, r: RADIUS[f.kind] ?? 10 });
     }
     this.drawPings(planeY);
     this.hover = this.mouse.in && !this.drag ? this.pick(this.mouse.x, this.mouse.y) : null;
@@ -1571,6 +1571,10 @@ export class SpaceMap {
     const lines = [`${km(f.p.distanceTo(cs.p))} from the carrier`, `${closing >= 0 ? 'closing' : 'opening'} ${Math.round(Math.abs(closing))} m/s`, f.hull != null ? `hull ${Math.round(f.hull * 100)}%` : null];
     if (f.kind === 'raider' && T) lines.push(T.eta != null ? `weapons range in ${clockOf(T.eta)}` : T.inRange ? 'in weapons range' : null, T.doing);
     if (f.kind === 'bandit' && f.state) lines.push(f.state === 'escort' ? 'riding with the raider' : f.state);
+    if (f.kiln) {
+      const u = f.ref, down = Object.entries(u.parts).filter(([, p]) => p.hp <= 0).map(([k]) => k.replace('-', ' '));
+      lines.push(f.state, down.length ? `out: ${down.join(', ')}` : null, u.kind === 'crucible' || u.kind === 'cleaver' ? `crew ${u.crew.wardens + u.crew.hands} aboard` : null);
+    }
     const groups = F.groups.filter((g) => g.crafts.some((c) => c.state !== 'lost'));
     return `${this.head(f.kind === 'raider' && T && !T.known ? 'UNK DRIVE' : f.name, esc(lines.filter(Boolean).join(' · ')), COL.foe)}
       <div class="m-row"><span class="m-lbl">Attack with</span>${groups.map((g) => `<button class="small" data-do="attackWith" data-id="${esc(g.id)}">${esc(g.short)}</button>`).join('')}</div>`;

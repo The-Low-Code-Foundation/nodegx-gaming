@@ -199,6 +199,19 @@ floor; read only, so every hash holds). The cutaway's
 levels carry a `key` and a `lens` ('side', 'wheel' or null) the camera's `fov` follows (main.mjs). PLAYABLE.md says what
 is out of step (the sleeve is still armour to `integrity.mjs`).
 
+**`design/HOT-WORK.md` (28 November 2026) is the next piece**: the play-test's four asks (targets from a cockpit, jet
+gas and tankers, the Skua bomber, one real mission) as decisions and a build order. Built so far (branch
+`threadspace/kiln`): **the Kiln Compact**, an enemy fleet with places, states and minds of their own
+(`src/carrier/kiln.mjs`, `G.kiln`, `guns.kiln`, `__carrier.kiln`; their looks are `kiln-ships.mjs`): the Crucible
+carrier *Ember Wife* (spinning hab cans, two rack beams of craft), two Cleaver frigates (a spinal mass driver aimed by
+turning), Sparks and Clinker bombers. Quiet until they see you (`raise`: 15 km, a hit, or her drive flare inside 25 km),
+then the racks launch, the Cleavers come about, the Clinkers strike with the weapons' torpedoes, and the carrier runs
+for a jump point. Every hit lands on a part (`PARTS`; `torpedoHit(u, part)` for a locked torpedo), and her crew are
+wardens and hands. They are in the fleet's cheap fight (fleet.mjs `foes`, `fight`: `kiln.hit`), the weapons' foes and
+heat sources (bandits.mjs `foes`/`foeHit`, missiles.mjs), the fighter's sight and the map's cards. Nothing runs until a
+fleet is spawned (`?kiln=1`, or `kiln.spawn(spec)`), so no scripted page sees it; it rolls its own dice and steps after
+`G.fleet.frame` in `tick`.
+
 **`design/COMMAND.md` (26 November 2026) is the plan now**: the player is the ship's command, not a deck hand, with
 three views over one simulation (the space map, Homeworld style; the ship opened up with its crew, Sims style; first
 person through any crew member's eyes, taking over what they do), missions in patches of space, and a crew you look
@@ -391,16 +404,32 @@ their names for now):
   with the gunhouse, its hoist and breech follow the guns, and `guns.gunner` feeds the sight (`turrets.mjs` `hud()`).
   E leaves by `startExit()` (0.8 s, wall clock); `leave()` is the immediate one for scripts. Zoomed, the cab is hidden
   and the view masked to the eyepiece.
-  The cab is an armoured gun house: the breech of each gun (cradle, recoil cylinders, a recoiling block that runs out
-  and back on a shot, the rammer tray and the shell on it), the hoist casing and a drum of ready rounds, the ready
-  racks, the gunlayer's seat with its elevating and training hand wheels (they turn as the gun lays), the sight head
-  and eyepieces on the yoke with the spade grips (`grips`: each one's point and axis in the yoke, for your hands,
-  arms.mjs), an instrument panel (TRAIN and ELEV dials, the needles live),
-  ribbed and bolted plate, cable looms, a caged dome lamp, red floods, and stencils (DANGER RECOIL, HOIST, READY USE)
-  on a small atlas. Its light is baked: vertex colours (ambient, the daylight through the vision blocks, the dome lamp,
-  the floods) on one unlit material, so it reads in any interior light and adds no lamp; `merge()` (not decor.mjs
-  `bake`, which drops colour) makes it about 30 meshes, the moving parts (`live()`) apart. Sizes go by `D` and `sc`
-  from the mount's scale, so the cutter's 0.15 mount gets a cramped cab and the carrier's a roomy one.
+  The cab is an armoured gun house: the breech of each gun (the barrel through a rubber gaiter on its bolted flange,
+  the cradle's lightened cheeks, recoil cylinders, a recoiling ring and a block that drops while the gun is back, the
+  tray with rollers and the round on it), the hoist casing with its grille and a drum of ready rounds, the taped guard
+  rail, the ready racks (turned rounds in clamps and a strap), an extinguisher, the gunlayer's couch (moulded shell,
+  channel-stitched cushions and bolsters, a four-point harness, the pedestal in its gaiter) with its elevating and
+  training hand wheels (they turn as the gun lays), the console (the GUNLAYER glass outboard, toggles, FIRE under a
+  flip cover), the sight head with eyepieces in rubber cups, the combiner glass's frame and the spade grips on the yoke
+  (`grips`: each one's point and axis in the yoke, for your hands, arms.mjs, unchanged), plate with rounded edges,
+  quilted spall liner on studs between the stiffeners, moulded bolted window frames with glass set back, T-section
+  roof beams, three-cable looms in P-clips, a caged dome lamp, hooded red floods, and stencils on an atlas.
+  No raw boxes: `rboxGeo` (every edge rounded, exact normals), `latheGeo`, `sweepGeo` (a section along a curve; `nrm`
+  holds a strap flat), `loftGeo` (superellipse rings: cushions; one measure round every ring so stitching runs
+  straight, `t0` puts the uv seam on the hidden side), `plateGeo`/`ringGeo` (bevelled extrusions with holes).
+  Surfaces: one canvas atlas made once in code (`R` stencils; `T` tiles: plate, paint, liner, pad, tread, metal, cast,
+  knurl, braid, web, grille, hazard, rubber, each a height turned into a normal map). A part's Lambert source material
+  names its tile, `tm` (metres a tile), `spec`, `shine`, `depth`, or `glow` for a lens; `relight` gives each vertex
+  its tile uv (box-projected, or along a lathe/sweep/loft), `cell` and `sh`. Its light is still baked: vertex colours
+  (ambient, the daylight through the vision blocks, the dome lamp, the floods, the displays' glow) on one unlit
+  material, so it reads in any interior light and adds no lamp; `shade()` adds a few lines to that MeshBasicMaterial
+  (onBeforeCompile): the tile repeated, the normal map's relief and highlights against the same four lamps per pixel
+  (tangents from screen derivatives), the lamps' places set each frame (`shadeFrame`). The glass displays (breech
+  display, GUNLAYER: the mount from above with its cutout, train and elevation; the repeater) are regions (`GL`) of
+  one canvas per cab, redrawn every 0.15 s only while seated. `merge()` (not decor.mjs `bake`, which drops colour and
+  the detail attributes) makes it about 25 to 35 meshes, the moving parts (`live()`) apart. Sizes go by `D` and `sc`
+  from the mount's scale, so the cutter's 0.15 mount gets a cramped cab and the carrier's a roomy one. Looks only: no
+  `Math.random`, no colliders or uses, so the scripted checks keep their hashes.
   The hatch: the climb comes up an open-topped trunk under a lid in the cab's deck (`lidK(p)`): the lid drops and
   slides under the deck plate before your head reaches it and shuts behind you as you sit (`setLid`); on the way out
   it opens first. While your eye is in the trunk (`setTrunk`) its walls are drawn last and over everything
@@ -574,7 +603,7 @@ once with the browser pane hidden): approach eb5d359c, raid 7d6a3f56, hull 770c5
 repair 328214f7, collide dc6e8043, bandits 0974511c (28 November 2026: the stern turret rests aft and has training stops, so it no longer swings through the tower; was f8e88841, which taking its `rest` and `stops` out still gives. Before that, 27 November 2026, the open sleeve: the bandits' runs and rounds meet the hull's new shape, gaps and all; was 490bede8; checked against the old hull.glb, which still gives 490bede8), missiles f1a55d3f, walk 5d7c4eee, float 69ebef46, brace: still
 fails while the straps are parked, career 74ca183d (28 November 2026: first run since the stern turret's `rest` and `stops`, and the same with this round's wall change taken out, so most likely the turret, which moved the raid it plays; not isolated further; was daf1506c), service 25acdda0, cutter 0a74c059 (28 November 2026: the hatch up into her dorsal turret moved off the crew space's doorway, so
 her turret climb starts from the other side of the passage; was b0943d0b; berth, recover, bump, pilot and eva kept
-theirs), berth b9ac3154, recover 704b044e, bump 82dbe9cd (27 November 2026, the open sleeve: the cutter's scrapes meet the hull's new shape; was 77d8b58e, which the old hull.glb still gives), pilot 2ad28144. The stern turret's `rest` and `stops` (28 November 2026) moved raid (was d5b8c156), helm (was a74f02f0), bandits and missiles (was a12d25c3); each goes back to its old hash with them taken out; approach, walk, float and cutter kept theirs. Flying the frigates' fighters yourself (28 November 2026: `fighter.rider`, the hatch) left approach, raid, helm, landing, repair, collide, bandits, missiles, walk, float, service and cutter as they were. Why they all moved: she is 59 m longer and
+theirs), berth b9ac3154, recover 704b044e, bump 82dbe9cd (27 November 2026, the open sleeve: the cutter's scrapes meet the hull's new shape; was 77d8b58e, which the old hull.glb still gives), pilot 2ad28144. The Kiln Compact (28 November 2026, design/HOT-WORK.md) left every hash as it was; its run found the `pilot` script racing the page (it read `__carrier.bump` before the other berths' ships were built, which a slow hidden pane loses), so it now waits for `bump` too, which cannot change what it measures. The stern turret's `rest` and `stops` (28 November 2026) moved raid (was d5b8c156), helm (was a74f02f0), bandits and missiles (was a12d25c3); each goes back to its old hash with them taken out; approach, walk, float and cutter kept theirs. Flying the frigates' fighters yourself (28 November 2026: `fighter.rider`, the hatch) left approach, raid, helm, landing, repair, collide, bandits, missiles, walk, float, service and cutter as they were. Why they all moved: she is 59 m longer and
 her origin is her middle, so every place in her frame forward of the hangar is 29.5 m further forward and everything
 aft 29.5 m further aft (where you start, the rooms, the doors, the spots); her mass, centre of mass and thrust are
 new (so every burn, turn and hit plays out differently); the hangar has twelve pads and four berths behind longer
