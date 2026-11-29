@@ -1,0 +1,27 @@
+{
+  "about": "The debrief after a Kiln ship is taken (design/HOT-WORK.md D9; src/carrier/missions.mjs `debriefCard`): the marines' talk, by how hard the fight was (prize.mjs `debriefOf` `word`: clean, hard or bloody), then what her hands did and who is in the brig. {name} is the ship, {down} the marines down, {boarders} how many went in, {wardens} her wardens taken alive, {killed} those dead, {hands} her hands, {joined} those who signed on, {refused} the rest. Subtitles only: nothing here is recorded. WORKING DRAFT: placeholder words for the story pass.",
+  "who": "Marine sergeant",
+  "talk": {
+    "clean": [
+      ["Sergeant", "{name} is ours. They never got their doors shut: we were through the collar and on their passage before the wardens had their rifles off the racks."],
+      ["Marine", "Their hands just sat down where they stood. Hands on their heads, most of them, before we said a word."],
+      ["Sergeant", "Nobody of ours hurt worth the name. Good drill, that."]
+    ],
+    "hard": [
+      ["Sergeant", "{name} is ours, but they made us pay for her deck by deck. {down} of mine are with the surgeon."],
+      ["Marine", "The wardens fell back to the hab spokes and held them. We had to burn them out of the second one."],
+      ["Sergeant", "Her hands kept their heads down through the worst of it. They have seen us fight now. Some of them will want to come with us. Some won't look at us."]
+    ],
+    "bloody": [
+      ["Sergeant", "{name} is ours. It cost {down} of the {boarders} I took across, and the decks are a mess."],
+      ["Marine", "They fought for every hatch. The hands were in the way of all of it."],
+      ["Sergeant", "Her people saw what we did to their wardens. Don't expect many of them to sign on after that."]
+    ]
+  },
+  "hands": {
+    "many": "{joined} of her {hands} hands have asked to sign on: cutters, riggers, a cook or two. They come aboard on the long burn.",
+    "few": "{joined} of her {hands} hands will sign on. The other {refused} want nothing to do with us; they stay aboard her under guard until the yard.",
+    "none": "Not one of her {hands} hands will sign on after that fight. They stay aboard her under guard until the yard."
+  },
+  "brig": "{wardens} of her wardens are alive and in the Shrike's brig; {killed} are dead."
+}

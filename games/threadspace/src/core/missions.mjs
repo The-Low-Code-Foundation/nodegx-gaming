@@ -17,7 +17,14 @@
 //                           `path` [to] and `speed` (m/s: a ship under way to `to` once started), `hull`, `hidden`
 //                           (not there until an event reveals it); a `prize` (a ship adrift to board and take, phase 9:
 //                           src/core/prize.mjs) has `ship` (her layout folder, ships/<id>/), `crew` (how many of her
-//                           crew are aboard to fight) and `value` (what scuttling her pays) }
+//                           crew are aboard to fight) and `value` (what scuttling her pays); a `kiln` (a ship of the
+//                           Kiln Compact's fleet, design/HOT-WORK.md) has `unit` (her id in the mission's `kiln`
+//                           layout, src/core/kiln-layout.mjs): she is where that fleet has her (`at` is only where she
+//                           starts), she is boarded only once she is adrift (her drive out), by a cutter or by the
+//                           Shrike's breach (prize.mjs `BREACH`), her wardens fight and her hands surrender, and she is
+//                           lost to you if she jumps, breaks up or is destroyed }
+//   kiln                    the Kiln fleet in this patch of space: a layout's key in src/core/kiln-layout.mjs
+//                           (`KILN_LAYOUTS`), spawned as the mission starts (src/carrier/kiln.mjs)
 //   objectives              in order: { id, kind, text, after: [objective ids], optional, reward, and by kind:
 //                             possess                                 go into someone (the person view)
 //                             view: 'cutaway' | 'space' | 'crew'      open the ship view, the space map, the crew panel
@@ -63,7 +70,9 @@ export const KINDS = {
   lifeboat: { take: true, ship: true },
   beacon: { scan: true },
   // A ship adrift with her crew aboard (design/COMMAND.md phase 9): docked with, boarded, taken, then claimed or scuttled.
-  prize: { scan: true, board: true }
+  prize: { scan: true, board: true },
+  // A ship of the Kiln's fleet (design/HOT-WORK.md): where their fleet has her; boarded once she is adrift.
+  kiln: { scan: true, board: true, kiln: true }
 };
 export const OBJECTIVES = ['possess', 'view', 'order', 'scan', 'salvage', 'rescue', 'escort', 'raid', 'board'];
 export const WANTS = ['claim', 'scuttle', 'either'];
@@ -82,7 +91,11 @@ export const EVA_REACH = 70;
 export const EVA_STILL = 2;
 export const EVA_SECS = 90;
 
-import { PRIZE, CheapBoarding } from './prize.mjs';
+import { PRIZE, BREACH, CheapBoarding, debriefOf } from './prize.mjs';
+import { KILN_LAYOUTS, KILN_CREW } from './kiln-layout.mjs';
+
+/** The states of a Kiln ship that lose her to you as a prize: she jumped, broke up, or was blown apart. */
+const KILN_GONE = ['jumped', 'broken', 'destroyed'];
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 const v3 = (a) => ({ x: a[0], y: a[1], z: a[2] });
@@ -122,6 +135,7 @@ export class Mission {
   posOf(id) {
     const T = this.byThing.get(id), st = this.s.things[id];
     if (!T) return null;
+    if (st?.at) return v3(st.at); // a Kiln ship: where their fleet last had her
     const a = v3(T.at);
     if (!T.path || !st) return a;
     const b = v3(T.path), k = st.k ?? 0;
@@ -131,6 +145,7 @@ export class Mission {
   /** Its velocity (m/s), { x, y, z }: zero unless it is under way. */
   velOf(id) {
     const T = this.byThing.get(id), st = this.s.things[id];
+    if (st?.vel) return v3(st.vel);
     if (!T?.path || st?.t0 == null || st.k >= 1 || st.hull <= 0) return { x: 0, y: 0, z: 0 };
     const a = v3(T.at), b = v3(T.path), L = dist(a, b) || 1, sp = T.speed ?? 20;
     return { x: ((b.x - a.x) / L) * sp, y: ((b.y - a.y) / L) * sp, z: ((b.z - a.z) / L) * sp };
@@ -164,7 +179,7 @@ export class Mission {
     if (O.kind === 'escort') return s.things[O.thing]?.k ?? 0;
     if (O.kind === 'board') {
       const b = s.things[O.thing]?.board;
-      return !b ? 0 : b.phase === 'docking' ? 0.25 * Math.min(1, b.dockT / PRIZE.secs) : b.phase === 'fight' ? 0.25 + 0.5 * this.fightK(O.thing) : b.phase === 'taken' ? 0.75 : 0;
+      return !b ? 0 : b.phase === 'docking' ? 0.25 * Math.min(1, b.dockT / (b.breach ? BREACH.secs : PRIZE.secs)) : b.phase === 'fight' ? 0.25 + 0.5 * this.fightK(O.thing) : b.phase === 'taken' ? 0.75 : 0;
     }
     return null;
   }
@@ -185,7 +200,8 @@ export class Mission {
     }
     if (O.kind === 'board') {
       const b = s.things[O.thing]?.board, st = s.things[O.thing];
-      const how = st?.prize ? st.prize : !b ? 'send a cutter to dock with her' : b.phase === 'docking' ? 'docking' : b.phase === 'fight' ? `boarding: ${this.foesDown(O.thing)} of her crew down` : b.phase === 'taken' ? 'taken: claim her or scuttle her' : 'repelled: dock again';
+      const T = this.byThing.get(O.thing), kiln = T?.kind === 'kiln';
+      const how = st?.prize ? st.prize : st?.end ? `lost: she ${st.end === 'jumped' ? 'jumped' : st.end === 'broken' ? 'broke up' : 'was destroyed'}` : kiln && st?.ks !== 'adrift' && !b ? 'stop her: her drive out (two Mattocks on it), then board her' : !b ? (kiln ? 'adrift: the Shrike to breach her, or a cutter to dock' : 'send a cutter to dock with her') : b.phase === 'docking' ? 'docking' : b.phase === 'fight' ? `boarding: ${this.foesDown(O.thing)} of her crew down` : b.phase === 'taken' ? 'taken: claim her or scuttle her' : 'repelled: dock again';
       return `${O.text} (${how})`;
     }
     return O.text;
@@ -229,7 +245,7 @@ export class Mission {
     st.prize = how === 'scuttle' ? 'scuttled' : 'claimed';
     st.gone = true;
     st.credited = true;
-    acts.push({ do: st.prize, thing: id, by: st.board.by });
+    acts.push({ do: st.prize, thing: id, by: st.board.by, unit: T.unit ?? null });
     if (st.prize === 'scuttled' && T.value) acts.push({ do: 'credit', n: T.value, why: `${T.name} stripped and scuttled` }), (this.s.got += T.value);
     return acts;
   }
@@ -271,6 +287,25 @@ export class Mission {
     const s = this.s, M = this.M, acts = [];
     s.t += dt;
     const ours = world.ours(), foes = world.foes();
+    // The Kiln's ships where their fleet has them (src/carrier/kiln.mjs, through `world.kiln(unit)`): her place, her
+    // velocity, what she is doing and who is aboard. One that jumps, breaks up or is blown apart is lost as a prize.
+    for (const T of M.things ?? []) {
+      if (T.kind !== 'kiln') continue;
+      const st = s.things[T.id], k = world.kiln?.(T.unit);
+      if (!k || st.prize || st.end) continue;
+      st.at = [k.p.x, k.p.y, k.p.z].map((n) => Math.round(n * 10) / 10);
+      st.vel = [k.v.x, k.v.y, k.v.z].map((n) => Math.round(n * 100) / 100);
+      st.ks = k.state;
+      st.kk = k.kind;
+      st.wardens = k.wardens;
+      st.hands = k.hands;
+      st.lostHands = k.lostHands ?? 0;
+      if (KILN_GONE.includes(k.state)) {
+        st.end = k.state;
+        st.gone = true;
+        acts.push({ do: 'escaped', thing: T.id, how: k.state });
+      }
+    }
     // What comes in and when. A raid waits while another is on: one raider at a time.
     (M.events ?? []).forEach((E, i) => {
       if (s.fired[i] != null) return;
@@ -336,20 +371,36 @@ export class Mission {
       if (!KINDS[T.kind]?.board || !this.here(T.id)) continue;
       const st = s.things[T.id];
       const b = st.board;
+      const kiln = T.kind === 'kiln';
       if (!b || b.phase === 'docking' || b.phase === 'repelled') {
+        // A Kiln ship is boarded only once she is adrift: under way, her guns up, nothing docks with her.
+        if (kiln && st.ks !== 'adrift') continue;
         const p = this.posOf(T.id), v = this.velOf(T.id);
-        const u = ours.find((x) => x.out && x.kind === 'cutter' && x.board === T.id && dist(x.p, p) < (T.reach ?? PRIZE.reach) && dist(x.v, v) < PRIZE.still);
+        const u = ours.find((x) => {
+          if (!x.out || x.board !== T.id || !(x.kind === 'cutter' || x.breach)) return false;
+          const reach = T.reach ?? (x.breach ? (T.big ? BREACH.big : BREACH.reach) : PRIZE.reach);
+          return dist(x.p, p) < reach && dist(x.v, v) < (x.breach ? BREACH.still : PRIZE.still);
+        });
         if (!u) {
           if (b?.phase === 'docking') b.dockT = Math.max(0, b.dockT - dt);
           continue;
         }
+        const breach = !!u.breach, secs = breach ? BREACH.secs : PRIZE.secs;
         st.board = { by: u.id, phase: 'docking', dockT: (b?.phase === 'docking' && b.by === u.id ? b.dockT : 0) + dt, fight: b?.fight ?? null, real: false };
-        if (st.board.dockT >= PRIZE.secs) {
+        if (breach) st.board.breach = true;
+        if (st.board.dockT >= secs) {
           st.board.phase = 'fight';
-          st.board.fight ??= new CheapBoarding({ party: T.party ?? 3, foes: T.crew ?? 6, seed: seedOf(T.id) }).s;
-          if (b?.phase === 'repelled') st.board.fight.hits = st.board.fight.hits.map(() => 0); // a fresh party: the hurt stay aboard the cutter
+          const foes = kiln ? st.wardens ?? KILN_CREW[st.kk]?.wardens ?? 6 : T.crew ?? 6;
+          const party = u.party ?? (breach ? BREACH.party : T.party ?? 3);
+          const fresh = !st.board.fight || b?.fight?.hits?.length !== party;
+          if (fresh) {
+            const was = st.board.fight;
+            st.board.fight = new CheapBoarding({ party, foes, seed: seedOf(T.id), ...(breach ? { k: BREACH.k, kf: BREACH.kf } : {}) }).s;
+            if (was?.down?.length === foes) st.board.fight.down = was.down.slice(); // her crew already down stay down
+          }
+          else if (b?.phase === 'repelled') st.board.fight.hits = st.board.fight.hits.map(() => 0); // a fresh party: the hurt stay aboard
           st.board.fight.over = null;
-          acts.push({ do: 'docked', thing: T.id, by: u.id });
+          acts.push({ do: 'docked', thing: T.id, by: u.id, breach });
         }
         continue;
       }
@@ -360,6 +411,13 @@ export class Mission {
           if (over === 'repelled') b.dockT = 0;
           acts.push({ do: over === 'taken' ? 'boarded' : 'repelled', thing: T.id, by: b.by });
         }
+      }
+      // Taken: a Kiln ship's hands surrender, her wardens who lived go to the brig, and the debrief says who signs on.
+      if (kiln && st.board?.phase === 'taken' && !st.debrief) {
+        st.debrief = { ...debriefOf(st.board.fight, st.hands ?? 0, st.lostHands ?? 0), by: st.board.by, breach: !!st.board.breach, name: T.name };
+        s.brig = (s.brig ?? 0) + st.debrief.wardens;
+        s.joined = (s.joined ?? 0) + st.debrief.joined;
+        acts.push({ do: 'debrief', thing: T.id, ...st.debrief });
       }
     }
     // Loads home: a craft back aboard (on her pad or cradle) hands hers over; one lost loses them.
@@ -405,7 +463,7 @@ export class Mission {
       } else if (O.kind === 'board') {
         const how = s.things[O.thing]?.prize, want = O.want ?? 'either';
         ok = !!how && (want === 'either' || how === `${want === 'claim' ? 'claimed' : 'scuttled'}`);
-        bad = !!how && !ok;
+        bad = (!!how && !ok) || (!how && !!s.things[O.thing]?.end);
       }
       if (ok) {
         s.done[O.id] = s.t;
@@ -442,6 +500,11 @@ export function checkMission(M, at, ids) {
     if (T.path && K && !K.ship) out.push(`${w}: a ${T.kind} does not move`);
     if (T.kind === 'rocks' && !(T.radius > 0 && T.count > 0)) out.push(`${w}: a field wants radius and count`);
     if (T.kind === 'prize' && (!/^[a-z0-9-]+$/.test(T.ship ?? '') || !(T.crew > 0))) out.push(`${w}: a prize wants ship (a layout folder's id) and crew (over 0)`);
+    if (T.kind === 'kiln') {
+      const lay = KILN_LAYOUTS[M.kiln];
+      if (!lay) out.push(`${w}: a Kiln ship wants the mission's kiln to name a layout (${Object.keys(KILN_LAYOUTS).join(', ')})`);
+      else if (!lay.ships.some((u) => u.id === T.unit && (u.kind === 'crucible' || u.kind === 'cleaver'))) out.push(`${w}: unit "${T.unit}" is not a Crucible or Cleaver of the ${M.kiln} layout`);
+    }
   }
   for (const [i, E] of (M.events ?? []).entries()) {
     if (E.do === 'raid' && E.id) raids.add(E.id);
@@ -474,7 +537,7 @@ export function checkMission(M, at, ids) {
     if (O.kind === 'raid' && !raids.has(O.event)) out.push(`${w}: event "${O.event}" is not a raid here`);
     if (O.kind === 'board') {
       const T = M.things.find((x) => x.id === O.thing);
-      if (!T || !KINDS[T.kind]?.board) out.push(`${w}: "${O.thing}" is not a ship to board (kind prize)`);
+      if (!T || !KINDS[T.kind]?.board) out.push(`${w}: "${O.thing}" is not a ship to board (kind prize or kiln)`);
       if (O.want && !WANTS.includes(O.want)) out.push(`${w}: want "${O.want}" (${WANTS.join(', ')})`);
     }
     if (O.reward != null && !(O.reward >= 0)) out.push(`${w}: reward ${O.reward}`);
@@ -485,6 +548,7 @@ export function checkMission(M, at, ids) {
   else if (B.to != null && !ids.includes(B.to)) out.push(`${at}: burn.to "${B.to}" is not a mission`);
   else if (B.to === M.id) out.push(`${at}: burns to itself`);
   if (B?.recruits && !(B.recruits.come >= 0 && B.recruits.cost >= 0)) out.push(`${at}: burn.recruits wants come and cost`);
+  if (M.kiln != null && !KILN_LAYOUTS[M.kiln]) out.push(`${at}: kiln "${M.kiln}" is not a layout (${Object.keys(KILN_LAYOUTS).join(', ')})`);
   return out;
 }
 
@@ -494,10 +558,20 @@ export function checkMission(M, at, ids) {
 export function playThrough(M, { maxT = 3600, dt = 1 } = {}) {
   const m = new Mission(M), problems = [];
   const craft = { fighter: { id: 'red-1', kind: 'fighter', p: { x: 0, y: 0, z: 0 }, v: { x: 0, y: 0, z: 0 }, out: false, parked: true }, cutter: { id: 'cutter-1', kind: 'cutter', p: { x: 0, y: 0, z: 0 }, v: { x: 0, y: 0, z: 0 }, out: false, parked: true } };
+  craft.frigate = { id: 'frigate-shrike', kind: 'frigate', breach: true, party: BREACH.party, p: { x: 0, y: 0, z: 0 }, v: { x: 0, y: 0, z: 0 }, out: false, parked: true };
   const carrier = { id: 'carrier', kind: 'carrier', p: { x: 0, y: 0, z: 0 }, v: { x: 0, y: 0, z: 0 }, out: true };
   let raidUntil = -1;
+  // The Kiln, as a player who does what it asks finds them: where the layout put them, and adrift once struck (a
+  // minute after the board objective opens, the time two Mattocks take to get there).
+  const lay = KILN_LAYOUTS[M.kiln], struck = {};
+  const kilnOf = (unit) => {
+    const u = lay?.ships.find((x) => x.id === unit);
+    if (!u) return null;
+    const c = KILN_CREW[u.kind];
+    return { kind: u.kind, p: v3(u.at), v: { x: 0, y: 0, z: 0 }, state: struck[unit] != null && m.s.t > struck[unit] ? 'adrift' : u.state, wardens: c.wardens, hands: c.hands };
+  };
   const world = {
-    ours: () => [carrier, craft.fighter, craft.cutter], foes: () => [], get raidOn() { return m.s.t < raidUntil; },
+    ours: () => [carrier, craft.fighter, craft.cutter, craft.frigate], foes: () => [], get raidOn() { return m.s.t < raidUntil; }, kiln: kilnOf,
     views: new Set(VIEWS), possessed: true, ordered: new Set(['any', 'launch', 'move', 'attack', 'escort', 'salvage'])
   };
   const send = (u, id) => {
@@ -526,8 +600,12 @@ export function playThrough(M, { maxT = 3600, dt = 1 } = {}) {
       if (O.kind === 'scan' && m.here(O.thing) && !craft.fighter.out && !m.s.carry[craft.fighter.id]?.length) send(craft.fighter, O.thing), (craft.fighter.target = O.thing), (craft.fighter.scan = O.id);
       if (O.kind === 'escort') Object.assign(carrier, { p: m.posOf(O.thing) });
       if (O.kind === 'board' && m.here(O.thing)) {
-        // A cutter sent to dock with her and board; taken, she is claimed (or scuttled, if that is what is wanted).
-        const u = craft.cutter;
+        // A cutter sent to dock with her and board (a Kiln ship: struck first, then the Shrike to breach her); taken,
+        // she is claimed (or scuttled, if that is what is wanted).
+        const kiln = m.thing(O.thing).kind === 'kiln';
+        if (kiln) struck[m.thing(O.thing).unit] ??= m.s.t + 60;
+        if (kiln && m.s.things[O.thing].ks !== 'adrift') continue;
+        const u = kiln ? craft.frigate : craft.cutter;
         if (!u.out && !m.s.carry[u.id]?.length) send(u, O.thing), (u.target = O.thing), (u.board = O.thing);
         if (m.boarding(O.thing)?.phase === 'taken') m.decide(O.thing, O.want === 'scuttle' ? 'scuttle' : 'claim');
       }

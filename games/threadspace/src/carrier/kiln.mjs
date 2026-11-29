@@ -31,16 +31,19 @@ import * as THREE from 'three';
 import { crucible, cleaver, spark, clinker } from './kiln-ships.mjs';
 import { setThrust } from '../ships.mjs';
 import { mulberry, clamp } from '../util.mjs';
+import { Aims } from '../core/aims.mjs';
+import { HOT_WORK, KILN_CREW } from '../core/kiln-layout.mjs';
 
 export const KILN = {
   seen: 15000, // m: any of ours this close to a Kiln ship (not racked) and they have seen you
   flare: 25000, // m: the carrier's drive lit over `flareK` of full this close to the Crucible and they see the flare
   flareK: 0.3,
   launchEvery: 6, // s between craft off the racks once they are alert
-  crucible: { name: 'Ember Wife', hull: 4600, accel: 0.785, castOff: 180, jumpAt: 100000, gun: { range: 5000, every: 1.2, rate: 2, dmg: 40, base: 0.4 }, pdc: { range: 1500, every: 0.5, rate: 2, dmg: 3, base: 0.2 }, crew: { wardens: 28, hands: 132 } },
-  cleaver: { hull: 1000, accel: 2.4, turn: Math.PI / 40, jets: 0.25, stand: 4500, gun: { range: 7000, every: 9, dmg: 260, speed: 3000, cone: 0.03, base: 0.75, small: 0.08 }, pdc: { range: 1500, every: 0.5, rate: 2, dmg: 3, base: 0.2 }, armour: 0.25, armourCone: 0.6, crew: { wardens: 6, hands: 16 } },
-  spark: { hull: 60, accel: 37, speed: 260, leash: 15000, guard: 3000, gas: 600, burn: 3.3, bingo: 0.15, gun: { range: 1600, every: 0.5, rate: 2, dmg: 3, base: 0.35 }, refuel: 60, crew: { wardens: 1, hands: 0 } },
-  clinker: { hull: 140, accel: 15, speed: 220, gas: 900, burn: 3, release: 3500, rearm: 120, crew: { wardens: 0, hands: 2 } }
+  crucible: { name: 'Ember Wife', hull: 4600, accel: 0.785, castOff: 180, jumpAt: 100000, gun: { range: 5000, every: 1.2, rate: 2, dmg: 40, base: 0.4, arc: -0.3 }, pdc: { range: 1500, every: 0.5, rate: 2, dmg: 3, base: 0.2 }, crew: KILN_CREW.crucible },
+  cleaver: { hull: 1000, accel: 2.4, turn: Math.PI / 40, jets: 0.25, stand: 4500, gun: { range: 7000, every: 9, dmg: 260, speed: 3000, cone: 0.03, base: 0.75, small: 0.08 }, pdc: { range: 1500, every: 0.5, rate: 2, dmg: 3, base: 0.2 }, armour: 0.25, armourCone: 0.6, crew: KILN_CREW.cleaver },
+  spark: { hull: 60, accel: 37, speed: 260, leash: 15000, guard: 3000, gas: 600, burn: 3.3, bingo: 0.15, gun: { range: 1600, every: 0.5, rate: 2, dmg: 3, base: 0.35 }, refuel: 60, crew: KILN_CREW.spark },
+  armour: { frigate: 0.35 }, // what a hit on one of ours does, as a share, by kind (`damageOurs`)
+  clinker: { hull: 140, accel: 15, speed: 220, gas: 900, burn: 3, release: 3500, rearm: 120, crew: KILN_CREW.clinker }
 };
 
 /** Each kind's parts: `hp`, `torps` (torpedoes to wreck it), `does`. The hull is their sum. */
@@ -50,6 +53,14 @@ export const PARTS = {
   spark: { body: { hp: 60, torps: 1, does: 'keel' } },
   clinker: { body: { hp: 140, torps: 1, does: 'keel' } }
 };
+/** What the Skua's Mattock sight calls each part (core/aims.mjs `name`, `short`), what it is to the aims' rules (`does`)
+ *  and how near the pip must pass (`r`, metres). */
+const AIM_NAMES = {
+  drive: ['Drive', 'DRV', 'drive'], gun: ['Mass driver', 'GUN', 'turret'], bridge: ['Bridge', 'BRG', 'bridge'], keel: ['Keel', 'KEEL', 'hull'],
+  'turret-d': ['Dorsal turret', 'TUR D', 'turret'], 'turret-v': ['Ventral turret', 'TUR V', 'turret'], 'rack-port': ['Port rack', 'RACK P', 'racks'],
+  'rack-stbd': ['Starboard rack', 'RACK S', 'racks'], hub: ['Hub', 'HUB', 'bridge'], spine: ['Spine', 'SPINE', 'hull'], bow: ['Bow', 'BOW', 'bridge']
+};
+
 /** How many torpedoes anywhere disable a Cleaver (drive and gun out). */
 const CLEAVER_DISABLE = 2;
 const NAMES = { crucible: 'Crucible', cleaver: 'Cleaver', spark: 'Spark', clinker: 'Clinker' };
@@ -61,25 +72,8 @@ const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3
 const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion();
 const UP = new THREE.Vector3(0, 1, 0);
 
-/** The Hot Work layout (design/HOT-WORK.md), world metres with the carrier at the origin, nose −z: Hesper's Rock 42 km
- *  off at bearing 020 to starboard. The mission's file can give its own. */
-export const HOT_WORK = (() => {
-  const rock = new THREE.Vector3(Math.sin(0.35) * 42000, 0, -Math.cos(0.35) * 42000);
-  const toUs = rock.clone().multiplyScalar(-1).normalize();
-  const away = toUs.clone().multiplyScalar(-1);
-  const side = new THREE.Vector3(-away.z, 0, away.x);
-  const v = (p) => p.toArray().map((n) => Math.round(n));
-  return {
-    rock: v(rock),
-    ships: [
-      { kind: 'crucible', id: 'ember-wife', name: 'Ember Wife', at: v(rock.clone().addScaledVector(side, 180)), nose: v(away.clone().multiplyScalar(1000)), state: 'moored' },
-      { kind: 'cleaver', id: 'cleaver-a', name: 'Cleaver A', at: v(rock.clone().addScaledVector(toUs, 6000)), nose: v(toUs.clone().multiplyScalar(1000)), state: 'picket' },
-      { kind: 'cleaver', id: 'cleaver-b', name: 'Cleaver B', at: v(rock.clone().addScaledVector(side, -600).addScaledVector(toUs, 400)), nose: v(side.clone().multiplyScalar(1000)), state: 'cutting' },
-      { kind: 'spark', id: 'spark-p1', name: 'Spark 1', at: v(rock.clone().addScaledVector(side, 8000)), state: 'patrol' },
-      { kind: 'spark', id: 'spark-p2', name: 'Spark 2', at: v(rock.clone().addScaledVector(side, -8000)), state: 'patrol' }
-    ]
-  };
-})();
+/** The Hot Work layout (design/HOT-WORK.md): src/core/kiln-layout.mjs, plain data the mission rules read too. */
+export { HOT_WORK };
 
 export class Kiln {
   /** `G` the game in hand (main.mjs): `C`, `body`, `fleet`, `guns`, `fighter`, `say`. `scene` where their meshes go,
@@ -109,6 +103,7 @@ export class Kiln {
   }
 
   clear() {
+    if (this.G.guns?.aimTargets) this.G.guns.aimTargets = this.G.guns.aimTargets.filter((f) => !f.kilnUnit);
     for (const u of this.units) u.obj.removeFromParent();
     for (const s of this.slugs) s.mesh.removeFromParent();
     this.units = [];
@@ -130,6 +125,7 @@ export class Kiln {
     u.noseStart = n.clone();
     if (kind === 'crucible') u.racks = obj.userData.racks.map((r, i) => ({ ...r, side: i < 4 ? 'rack-port' : 'rack-stbd', i, refuelT: 0 }));
     this.units.push(u);
+    if (kind === 'crucible' || kind === 'cleaver') (this.G.guns.aimTargets ??= []).push(this.aimTarget(u));
     return u;
   }
 
@@ -153,7 +149,7 @@ export class Kiln {
 
   /** Units in the world (not racked, not gone). */
   live() {
-    return this.units.filter((u) => u.state !== 'racked' && u.state !== 'jumped' && u.state !== 'gone' && u.state !== 'destroyed');
+    return this.units.filter((u) => u.state !== 'racked' && u.state !== 'jumped' && u.state !== 'gone' && u.state !== 'destroyed' && u.state !== 'taken');
   }
 
   /** For fleet.mjs `foes()`: the map's view of them. */
@@ -294,6 +290,8 @@ export class Kiln {
       this.G.say?.(`The ${u.name} has cast off and is burning for her jump point.`);
       this.log.push({ t: Math.round(this.time), run: u.id });
     }
+    // Her drive out before she has run (moored once they are alert, or casting off) leaves her adrift as surely.
+    if ((u.state === 'castoff' || (u.state === 'moored' && this.alert)) && u.parts.drive.hp <= 0) u.state = 'run';
     if (u.state === 'run') {
       if (u.parts.drive.hp <= 0) (u.state = 'adrift'), this.thrust(u, 0), this.G.say?.(`The ${u.name}'s drive is out. She's adrift.`), this.G.C?.bus?.emit('kiln-adrift', { id: u.id });
       else {
@@ -310,13 +308,15 @@ export class Kiln {
       if (r) (this.launch(u, r), (this.launchT = KILN.launchEvery));
     }
     for (const r of u.racks) if (r.refuelT > 0 && (r.refuelT -= dt) <= 0) r.refuelT = 0;
-    // Her guns: the turrets at the nearest ship of ours in reach, the close-in guns at craft.
-    if (this.alert) {
+    // Her guns: the turrets at the nearest ship of ours in reach, the close-in guns at craft. Boarded (`boarded`, set by
+    // the mission when the Shrike's collar or a cutter is through), her gunners are fighting for their decks instead.
+    if (this.alert && !u.boarded) {
       if ((u.gunT -= dt) <= 0) {
         u.gunT = K.gun.every;
         const up = ['turret-d', 'turret-v'].filter((k) => u.parts[k].hp > 0).length;
-        const n = this.nearest(u.obj.position, ours, (o) => o.p.distanceTo(u.obj.position) < K.gun.range);
-        if (up && n) this.shoot(u, n.o, n.d, { ...K.gun, rate: K.gun.rate * up }, n.o.kind === 'fighter' ? 0.35 : 1);
+        // Both turrets are on her bow: they bear on what is forward of `K.gun.arc` (the cosine off her nose), not aft.
+        const n = this.nearest(u.obj.position, ours, (o) => o.p.distanceTo(u.obj.position) < K.gun.range && _a.subVectors(o.p, u.obj.position).normalize().dot(u.nose) > K.gun.arc);
+        if (up && n) this.shoot(u, n.o, n.d, { ...K.gun, rate: K.gun.rate * up }, n.o.kind === 'fighter' ? 0.35 : n.o.kind === 'frigate' ? 0.5 : 1);
       }
       this.pdc(u, dt, ours, K.pdc);
     }
@@ -401,7 +401,7 @@ export class Kiln {
         }
       }
     } else this.thrust(u, 0);
-    if (this.alert) this.pdc(u, dt, ours, K.pdc);
+    if (this.alert && !u.boarded) this.pdc(u, dt, ours, K.pdc);
   }
 
   /** A Cleaver's slug: seen flying, its hit worked out now, put on her target when it gets there. */
@@ -467,7 +467,8 @@ export class Kiln {
     if (o.real) return G.guns?.fighterHit?.(o.p.clone(), dmg, false, _b.subVectors(o.p, by.obj.position).normalize().clone());
     const c = o.c;
     if (!c || c.state === 'lost') return;
-    c.hull -= dmg;
+    // A frigate is armoured (the Shrike and the Heron: plate made to go up against a hull): she takes `frigate` of it.
+    c.hull -= dmg * (c.kind === 'frigate' ? KILN.armour.frigate : 1);
     if (c.hull <= 0) G.fleet?.lose(c);
   }
 
@@ -621,6 +622,24 @@ export class Kiln {
     this.G.guns?.flash?.(this.aimWorld(u, part, new THREE.Vector3()), u.kind === 'crucible' ? 40 : 25, '#ffb050', 0.6);
   }
 
+  /** `u` as a ship the Skua's Mattocks can lock (weapons/mattocks.mjs `aimTargets`): her parts as aim points, each
+   *  `torps` hits to put out. The warhead's hit goes through `torpedoHit`, so her parts, crew and states are this
+   *  file's as for any torpedo; the aims' own count only draws the sight. */
+  aimTarget(u) {
+    const at = u.obj.userData.aims ?? {}, big = u.kind === 'crucible';
+    const points = Object.entries(u.parts).filter(([k]) => at[k]).map(([k, P]) => {
+      const [name, short, does] = AIM_NAMES[k] ?? [k, k.toUpperCase(), 'hull'];
+      return { id: k, name, short, does, at: at[k], r: big ? 9 : 4, hits: P.torps };
+    });
+    const live = () => !['destroyed', 'jumped', 'gone', 'broken', 'taken', 'racked'].includes(u.state);
+    return {
+      key: u.id, name: u.name, obj: u.obj, aims: new Aims({ disable: 2, points }), size: Math.max(...u.K.size), kilnUnit: u,
+      vel: (o) => o.copy(u.body.vel), live,
+      hit: () => {}, // the hull's share is in `torpedoHit`
+      out: (part, res, at, you) => this.torpedoHit(u, part?.id ?? null, { you: !!you })
+    };
+  }
+
   /** Where part `k` of `u` is in the world. */
   aimWorld(u, k, out) {
     const a = u.obj.userData.aims?.[k];
@@ -671,12 +690,12 @@ export class Kiln {
     if (P.does === 'drive') this.G.say?.(`${u.name}: drive out.`);
   }
 
-  destroyed(u) {
+  destroyed(u, { quiet = false } = {}) {
     u.state = 'destroyed';
     u.obj.removeFromParent();
-    this.G.guns?.flash?.(u.obj.position, 18, '#ffb050', 1);
+    this.G.guns?.flash?.(u.obj.position, u.kind === 'crucible' ? 90 : u.kind === 'cleaver' ? 40 : 18, '#ffb050', 1);
     this.log.push({ t: Math.round(this.time), destroyed: u.id });
-    this.G.say?.(`Splash one ${NAMES[u.kind]}.`);
+    if (!quiet) this.G.say?.(`Splash one ${NAMES[u.kind]}.`);
   }
 
   // --- across a crossing -----------------------------------------------------------------------------------------------
@@ -688,7 +707,7 @@ export class Kiln {
       alert: this.alert, why: this.why, time: this.time, home: this.home?.toArray() ?? null,
       units: this.units.map((u) => ({
         kind: u.kind, id: u.id, name: u.name, state: u.state, t: u.t, at: u.obj.position.toArray(), nose: u.nose.toArray(), vel: u.body.vel.toArray(),
-        parts: Object.fromEntries(Object.entries(u.parts).map(([k, p]) => [k, [p.hp, p.torpsTaken]])), crew: u.crew, lost: u.lost, gas: u.gas, torps: u.torps, torpHits: u.torpHits,
+        parts: Object.fromEntries(Object.entries(u.parts).map(([k, p]) => [k, [p.hp, p.torpsTaken]])), crew: u.crew, lost: u.lost, gas: u.gas, torps: u.torps, torpHits: u.torpHits, boarded: !!u.boarded,
         jumpPoint: u.jumpPoint?.toArray() ?? null, station: u.station?.toArray() ?? null, mother: u.mother?.id ?? null,
         racks: u.racks?.map((r) => (r.craft ? { kind: r.kind, unit: this.units.find((x) => x.obj === r.craft)?.id ?? null, refuelT: r.refuelT } : null)) ?? null
       }))
@@ -705,7 +724,7 @@ export class Kiln {
       if (d.state === 'racked') continue; // a racked craft is rebuilt on its slot by its carrier
       const racks = d.racks?.map((r) => r?.kind ?? null);
       const u = this.add({ kind: d.kind, id: d.id, name: d.name, at: d.at, nose: d.nose, state: d.state, vel: d.vel, racks });
-      Object.assign(u, { t: d.t, crew: d.crew, lost: d.lost, gas: d.gas, torps: d.torps, torpHits: d.torpHits });
+      Object.assign(u, { t: d.t, crew: d.crew, lost: d.lost, gas: d.gas, torps: d.torps, torpHits: d.torpHits, boarded: !!d.boarded });
       for (const [k, [hp, n]] of Object.entries(d.parts)) if (u.parts[k]) (u.parts[k].hp = hp), (u.parts[k].torpsTaken = n);
       u.hull = Object.values(u.parts).reduce((a, p) => a + p.hp, 0);
       if (d.jumpPoint) u.jumpPoint = new THREE.Vector3(...d.jumpPoint);

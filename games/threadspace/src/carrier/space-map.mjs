@@ -580,7 +580,8 @@ export class SpaceMap {
     const it = this.pick(x, y, { not: u.id });
     // A mission's thing (missions.mjs): salvage it, survey it, escort it, or go near it.
     if (it?.kind === 'thing') return this.orderAll((g) => this.G.missions?.orderFor(g, it.id.slice(2)) ?? null, shift);
-    if (it?.kind === 'foe') return this.orderAll((g) => (g.kind !== 'carrier' ? { move: 'attack', foe: it.id } : null), shift);
+    // A Kiln ship adrift that a mission wants (missions.mjs `foeOrder`): the Shrike breaches her, a cutter docks.
+    if (it?.kind === 'foe') return this.orderAll((g) => this.G.missions?.foeOrder?.(g, it.id) ?? (g.kind !== 'carrier' ? { move: 'attack', foe: it.id } : null), shift);
     if (it) return this.orderAll((g) => (g.kind !== 'carrier' && g.id !== it.id ? { move: 'escort', of: it.id } : null), shift);
     const at = this.planeAt(x, y, new THREE.Vector3(), this.where(u.id)?.y);
     if (at) this.moveAll(at, shift);
@@ -729,6 +730,21 @@ export class SpaceMap {
     if (what === 'attackWith') {
       const g = F.unit(d.id);
       if (g && this.sel?.kind === 'foe') this.send(g, { move: 'attack', foe: this.sel.id });
+      return;
+    }
+    // A Kiln ship (missions.mjs `kilnRows`): board her with the Shrike or a cutter; once taken, claim or scuttle her.
+    if (what === 'boardWith') {
+      const g = F.unit(d.id), T = this.sel?.kind === 'foe' ? this.G.missions?.thingOfUnit(this.sel.id) : null;
+      const step = g && T ? this.G.missions.kilnOrder(g, T.id) : null;
+      if (step) this.send(g, step);
+      return;
+    }
+    if (what === 'kilnPrize' || what === 'kilnDebrief') {
+      const M = this.G.missions, T = this.sel?.kind === 'foe' ? M?.thingOfUnit(this.sel.id) : null;
+      if (!T) return;
+      if (what === 'kilnPrize') M.decidePrize(T.id, d.how);
+      else M.debriefCard(M.m.s.things[T.id].debrief);
+      this.cardHtml = '';
       return;
     }
     if (what === 'thingWith') {
@@ -1626,6 +1642,7 @@ export class SpaceMap {
     const groups = F.groups.filter((g) => g.crafts.some((c) => c.state !== 'lost'));
     return `${this.head(f.kind === 'raider' && T && !T.known ? 'UNK DRIVE' : f.name, esc(lines.filter(Boolean).join(' · ')), COL.foe)}
       <div class="m-row"><span class="m-lbl">Attack with</span>${groups.map((g) => `<button class="small" data-do="attackWith" data-id="${esc(g.id)}">${esc(g.short)}</button>`).join('')}</div>
+      ${f.kiln ? this.G.missions?.kilnRows?.(f) ?? '' : ''}
       ${this.partsOf(f.id) && groups.some((g) => g.bombers) ? `<div class="m-row"><span class="m-lbl">Strike with</span>${groups.filter((g) => g.bombers).map((g) => `<button class="small" data-do="strikeWith" data-id="${esc(g.id)}" title="Pick the part next">${esc(g.short)}</button>`).join('')}</div>` : ''}`;
   }
 

@@ -1,0 +1,29 @@
+{
+  "id": "hot-work",
+  "name": "Hot Work",
+  "place": "Hesper's Rock",
+  "brief": "Forty-two kilometres off, bearing 020, a salvage guild of the Kiln Compact is cutting up a hulk at Hesper's Rock. Their carrier, the Ember Wife, lies moored to it with two Cleavers, frigates built round one big gun, and Sparks on patrol. They have not seen us yet. When they do, the Ember Wife will cast off and run for her jump point, about twelve minutes out, and everything on her racks will come at us. She is worth more taken than gone. Find them; stop her before she jumps (Gold flight's Mattocks on her drive leave her adrift); then send the Shrike to breach her: twelve marines through her hull against her wardens. Her hands will not fight. The Cleavers are prizes too, if you can stop them.",
+  "kiln": "hot-work",
+  "things": [
+    { "id": "ember-wife", "kind": "kiln", "unit": "ember-wife", "name": "The Ember Wife", "at": [14571, 0, -39392], "value": 3000, "big": true },
+    { "id": "cleaver-a", "kind": "kiln", "unit": "cleaver-a", "name": "Cleaver A", "at": [12344, 0, -33817], "value": 700 },
+    { "id": "cleaver-b", "kind": "kiln", "unit": "cleaver-b", "name": "Cleaver B", "at": [13701, 0, -39284], "value": 700 },
+    { "id": "hulk", "kind": "derelict", "name": "The hulk at Hesper's Rock", "at": [14400, -120, -39500], "value": 600, "take": "cutter", "secs": 30, "reach": 400 }
+  ],
+  "objectives": [
+    { "id": "find", "kind": "scan", "thing": "ember-wife", "reach": 15000, "secs": 5, "reward": 200, "text": "Find the Kiln at Hesper's Rock, 42 km off at bearing 020: one of ours within 15 km of their carrier." },
+    { "id": "stop", "kind": "board", "thing": "ember-wife", "after": ["find"], "want": "claim", "reward": 1500, "text": "Take the Ember Wife before she jumps: Gold's Mattocks on her drive (Strike, her drive), then the Shrike on her to breach her, and claim her." },
+    { "id": "cleaver-a", "kind": "board", "thing": "cleaver-a", "after": ["find"], "optional": true, "want": "either", "reward": 400, "text": "Cleaver A: stop her (two Mattocks anywhere) and board her, or let her go." },
+    { "id": "cleaver-b", "kind": "board", "thing": "cleaver-b", "after": ["find"], "optional": true, "want": "either", "reward": 400, "text": "Cleaver B: stop her and board her, or let her go." }
+  ],
+  "events": [
+    { "at": 5, "do": "say", "text": "CIC: the Kiln are at Hesper's Rock, 42 km, bearing 020. Nothing of theirs is looking our way yet. Keep the drive gentle inside 25 km: a hard burn they will see." },
+    { "after": "find", "do": "say", "text": "CIC: we have them. The Ember Wife, two Cleavers, Sparks out. The moment they see us she runs: stop her drive and she is ours to board." }
+  ],
+  "burn": {
+    "to": "first-light",
+    "days": 3,
+    "text": "Three days on the drive back to the yard's last buoy, with whatever we took from the Kiln in tow and their wardens in the Shrike's brig.",
+    "recruits": { "come": 2, "from": "volunteers among the crew of the prizes' escorts", "cost": 120 }
+  }
+}

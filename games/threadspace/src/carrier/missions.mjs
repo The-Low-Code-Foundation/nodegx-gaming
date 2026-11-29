@@ -29,6 +29,13 @@
 // - **The cards**: the tracker (`#c-mission`: the mission, its objectives with their progress, the resources, and the
 //   long burn's button once it is done), the briefing (`#c-brief`) and the burn (`#c-burn`).
 //
+// - **The Kiln** (design/HOT-WORK.md): a mission with `kiln` spawns that fleet (src/carrier/kiln.mjs) and keeps it in
+//   its state (`st.kiln`, `Kiln.save`). A `kiln` thing is one of their ships: the rules follow her through `world.kiln`;
+//   her own mesh and blip are the fleet's (the thing's mesh is only her marker lamp). Once her drive is out she is
+//   boarded from her card on the map or a right click: the Shrike breaches her (a frigate with a collar: 12 marines,
+//   prize.mjs `BREACH`), or a cutter docks with her. Taken, her hands surrender and the debrief card (`#c-debrief`,
+//   content/kiln/debrief.json) says how it went, who is in the brig (`m.s.brig`) and how many hands sign on
+//   (`m.s.joined`, recruits on the long burn).
 // - **Prizes** (design/COMMAND.md phase 9, src/core/prize.mjs): a `prize` thing is her own layout built (`ships`, loaded
 //   by main.mjs), tumbling slowly. A cutter picked and a right click on her: she flies to her port and holds there
 //   (`board`, a fleet `salvage` step with `why: 'board'`); the rules dock her and fight the boarding cheaply. Her card
@@ -49,7 +56,9 @@
 import * as THREE from 'three';
 import { Mission, KINDS, freshState, EVA_SECS } from '../core/missions.mjs';
 import { loadVoyage, saveVoyage, setPrize, goAboard } from '../core/voyage.mjs';
-import { PRIZE, CheapBoarding, dockPose, crewFor, takeCrew, placeFor } from '../core/prize.mjs';
+import { PRIZE, BREACH, CheapBoarding, dockPose, crewFor, takeCrew, placeFor } from '../core/prize.mjs';
+import { KILN_LAYOUTS } from '../core/kiln-layout.mjs';
+import { fetchJson } from '../core/ship.mjs';
 import { buildCarrier } from './layout.mjs';
 import { hullBlast } from './hitfx.mjs';
 import { lootMesh } from './eva.mjs';
@@ -222,6 +231,10 @@ export class Missions {
     this.fromHolds();
     this.fromPrize();
     this.buildClaimed();
+    this.kilnUp();
+    fetchJson('content/kiln/debrief.json').then((d) => (this.debriefText = d)).catch(() => null);
+    this.debriefEl = document.getElementById('c-debrief');
+    this.debriefEl?.addEventListener('pointerdown', (e) => e.target.closest('[data-do="close"]') && ((this.debriefEl.hidden = true), e.stopPropagation()));
     // Repairs are paid for out of the resources (carrier-repair.mjs `paid`).
     if (G.repair) G.repair.stores = (t) => this.spend(Math.max(this.costs.repairMin ?? 10, (this.costs.repair ?? 0.5) * (t.T ?? 0)), `repair: ${t.part?.name ?? t.name ?? 'a job'}`);
     // Recruits come on the long burn now, not on R.
@@ -363,13 +376,17 @@ export class Missions {
           for (const c of g.crafts) {
             const p = c.pos(new THREE.Vector3());
             const v = c.real && G.fighter?.body ? G.fighter.body.vel : c.out && c.s ? c.s.v : G.body.vel;
-            const st = g.step;
-            out.push({ id: c.id, kind: c.kind, p, v, out: c.out, parked: c.state === 'parked', lost: c.state === 'lost', board: st?.move === 'salvage' && st.why === 'board' ? st.thing : null });
+            const st = g.step, breach = g.kind === 'frigate' && !!g.berth?.P?.L?.collar;
+            out.push({ id: c.id, kind: c.kind, p, v, out: c.out, parked: c.state === 'parked', lost: c.state === 'lost', board: st?.move === 'salvage' && st.why === 'board' ? st.thing : null, ...(breach ? { breach, party: BREACH.party } : {}) });
           }
         }
         return out;
       },
       foes: () => (F?.foes() ?? []).filter((f) => f.kind === 'raider' || f.kind === 'bandit').map((f) => ({ kind: f.kind, p: f.p })),
+      kiln: (unit) => {
+        const u = G.kiln?.units.find((x) => x.id === unit);
+        return u ? { kind: u.kind, p: u.obj.position, v: u.body.vel, state: u.state, wardens: u.crew.wardens, hands: u.crew.hands, lostHands: u.lost.hands } : null;
+      },
       raidOn: this.raidOn(),
       views: this.views,
       possessed: !!G.possession?.cur,
@@ -428,10 +445,14 @@ export class Missions {
     else if (a.do === 'lost') this.note(`${this.m.thing(a.thing)?.name} is lost with ${G.fleet?.craft(a.by)?.name ?? a.by}.`, 6);
     else if (a.do === 'survivors') this.note(`${a.n} survivors aboard. They will want work: they come to the jobs board on the long burn.`, 6);
     else if (a.do === 'sunk') this.note(`The ${this.m.thing(a.thing)?.name ?? 'ship'} is gone.`, 6);
-    else if (a.do === 'docked') this.note(`${G.fleet?.craft(a.by)?.name ?? 'The cutter'} is docked with ${this.theOf(a.thing)}: her crew are going across. (Her card: join the fight.)`, 6);
+    else if (a.do === 'docked' && a.breach) (this.unitOf(a.thing) && (this.unitOf(a.thing).boarded = true), this.note(`The Shrike's collar is through ${this.theOf(a.thing)}'s hull: twelve marines are going in.`, 6));
+    else if (a.do === 'docked') (this.unitOf(a.thing) && (this.unitOf(a.thing).boarded = true), this.note(`${G.fleet?.craft(a.by)?.name ?? 'The cutter'} is docked with ${this.theOf(a.thing)}: her crew are going across. (Her card: join the fight.)`, 6));
+    else if (a.do === 'escaped') this.note(`${this.capOf(a.thing)} ${a.how === 'jumped' ? 'has jumped: she is gone' : a.how === 'broken' ? 'has broken up: no prize now' : 'is destroyed'}.`, 7);
+    else if (a.do === 'debrief') (this.log.push({ t: this.m.s.t, what: `debrief ${a.thing}: ${a.word}, ${a.down} down, ${a.joined} of ${a.hands} join` }), this.debriefCard(a));
     else if (a.do === 'boarded') this.note(`${this.capOf(a.thing)} is taken. Claim her or scuttle her: her card on the map.`, 7);
     else if (a.do === 'repelled') this.note(`The boarders are thrown back off ${this.theOf(a.thing)}. The cutter docks again and her crew go back in.`, 6);
-    else if (a.do === 'claimed') this.note(`${this.capOf(a.thing)} is claimed: her prize crew are aboard.`, 6);
+    else if (a.do === 'claimed') (this.note(`${this.capOf(a.thing)} is claimed: her prize crew are aboard.`, 6), this.unitOf(a.thing) && (this.unitOf(a.thing).state = 'taken'));
+    else if (a.do === 'scuttled' && this.unitOf(a.thing)) (this.note(`${this.capOf(a.thing)} is stripped and scuttled.`, 6), G.kiln.destroyed(this.unitOf(a.thing), { quiet: true }));
     else if (a.do === 'scuttled') this.blowMesh(a.thing);
     this.cardHtml = null;
   }
@@ -469,6 +490,12 @@ export class Missions {
     for (const { rec, o } of this.claimed) map.blip(o.position, planeY, { kind: 'mark', id: `prize:${rec.id}`, col: MARK.ship, size: 5, shape: 'ring', label: rec.name, sub: `prize · ${rec.place?.kind === 'mooring' ? 'moored' : rec.place?.kind ?? ''}` });
     const C0 = this.G.C.obj.position;
     for (const T of this.M.things ?? []) {
+      if (T.kind === 'kiln') {
+        // Her blip is the fleet's foe (fleet.mjs `foes`, kiln.mjs); claimed, she is ours: a prize ring where she drifts.
+        const u = this.G.kiln?.units.find((x) => x.id === T.unit);
+        if (u?.state === 'taken') map.blip(u.obj.position, planeY, { kind: 'mark', id: `prize:${T.id}`, col: MARK.ship, size: 6, shape: 'ring', label: T.name, sub: 'prize · her prize crew aboard' });
+        continue;
+      }
       if (!this.m.here(T.id) && !(T.path && this.m.s.things[T.id]?.shown)) continue;
       const p = this.posOfThing(T.id), kind = this.markOf(T.id);
       const sub = [km(p.distanceTo(C0)), this.wantText(T.id)].filter(Boolean).join(' · ');
@@ -481,7 +508,7 @@ export class Missions {
     const m = this.m, T = m.thing(id), st = m.s.things[id];
     const O = (this.M.objectives ?? []).find((o) => m.open(o) && (o.thing === id || o.things?.includes(id)));
     if (st?.gone && !st.credited) return 'aboard: bring her home';
-    if (T.kind === 'prize') return this.boardText(id);
+    if (T.kind === 'prize' || (T.kind === 'kiln' && !(O?.kind === 'scan'))) return this.boardText(id);
     if (O?.kind === 'scan') return `survey: ${Math.round(m.progress(O) * 100)}%`;
     if (O?.kind === 'escort') return `escort · hull ${Math.round(st.hull)}%`;
     if (m.wanted(id) && T.take === 'eva') return `a space walk from a cutter${m.s.work[id] ? ` · ${Math.round((m.s.work[id] / (T.secs ?? EVA_SECS)) * 100)}%` : ''}`;
@@ -502,6 +529,7 @@ export class Missions {
       return p.clone().add(off.setLength(d));
     };
     if (u.kind === 'carrier') return { move: 'move', at: near(Math.max(1500, (T.radius ?? 0) + 1500)) };
+    if (T.kind === 'kiln') return this.kilnOrder(u, id);
     if (T.kind === 'prize' && !m.s.things[id]?.prize && !(this.M.objectives ?? []).some((O) => O.kind === 'scan' && O.thing === id && m.open(O))) {
       // A ship adrift to board: a cutter to her port (prize.mjs `dockPose`), where the rules dock her.
       if (u.kind !== 'cutter') return this.note(`${this.capOf(id)}: boarding her wants a cutter.`), null;
@@ -590,9 +618,12 @@ export class Missions {
   boardText(id) {
     const m = this.m, st = m.s.things[id], b = st?.board;
     if (st?.prize) return st.prize;
+    if (st?.end) return st.end === 'jumped' ? 'jumped: gone' : st.end === 'broken' ? 'broken up' : 'destroyed';
     if ((this.M.objectives ?? []).some((O) => O.kind === 'scan' && O.thing === id && m.open(O))) return 'survey her first';
-    if (!b) return 'a cutter to dock with her';
-    if (b.phase === 'docking') return `docking · ${Math.round((b.dockT / PRIZE.secs) * 100)}%`;
+    const kiln = m.thing(id).kind === 'kiln';
+    if (kiln && !b && st?.ks !== 'adrift') return st?.ks === 'run' ? 'running for her jump point: stop her drive' : 'stop her drive, then board her';
+    if (!b) return kiln ? 'adrift: the Shrike to breach her' : 'a cutter to dock with her';
+    if (b.phase === 'docking') return `${b.breach ? 'breaching' : 'docking'} · ${Math.round((b.dockT / (b.breach ? BREACH.secs : PRIZE.secs)) * 100)}%`;
     if (b.phase === 'fight') return `boarding · her crew ${m.foesDown(id)} down`;
     if (b.phase === 'taken') return 'taken: claim or scuttle';
     return 'repelled: docking again';
@@ -666,12 +697,13 @@ export class Missions {
     if (how === 'claim') {
       const Lp = this.ships[T.ship];
       const sim = this.G.crew?.sim;
-      if (sim && Lp) {
-        const got = takeCrew(sim, crewFor(Lp).need, `the prize crew of ${this.theOf(id)}`);
+      const need = T.kind === 'kiln' ? this.kilnCrew(id) : Lp ? crewFor(Lp).need : null;
+      if (sim && need) {
+        const got = takeCrew(sim, need, `the prize crew of ${this.theOf(id)}`);
         if (!got.ok) return this.note(`Not enough hands for her prize crew: short in ${got.short.join(', ')}.`, 6);
       }
       for (const a of m.decide(id, 'claim')) this.act(a);
-      this.claim(id);
+      if (T.kind !== 'kiln') this.claim(id);
     } else for (const a of m.decide(id, 'scuttle')) this.act(a);
     this.save();
   }
@@ -765,10 +797,117 @@ export class Missions {
     this.save();
   }
 
+  // --- the Kiln (design/HOT-WORK.md) ---------------------------------------------------------------------------------
+
+  /** The Kiln's fleet for this mission: put back as it was kept, or spawned fresh from its layout; none, cleared. */
+  kilnUp() {
+    const K = this.G.kiln;
+    if (!K) return;
+    if (!this.M.kiln || !KILN_LAYOUTS[this.M.kiln]) {
+      if (this.st.kilnOwn) K.clear(), (this.st.kilnOwn = false);
+      return;
+    }
+    if (this.st.kiln?.units?.length) K.load(this.st.kiln);
+    else K.spawn(KILN_LAYOUTS[this.M.kiln]);
+    this.st.kilnOwn = true;
+    // Ships boarded or taken stay that way.
+    for (const T of this.M.things ?? []) {
+      const u = T.kind === 'kiln' && this.unitOf(T.id), st = this.m.s.things[T.id];
+      if (u && st?.board && st.board.phase !== 'docking') u.boarded = true;
+      if (u && st?.prize === 'claimed') u.state = 'taken';
+    }
+  }
+
+  /** The Kiln unit thing `id` is, or null. */
+  unitOf(id) {
+    const T = this.m?.thing(id);
+    return T?.kind === 'kiln' ? this.G.kiln?.units.find((u) => u.id === T.unit) ?? null : null;
+  }
+
+  /** The mission thing that is Kiln unit `unitId`, or null. */
+  thingOfUnit(unitId) {
+    return (this.M?.things ?? []).find((T) => T.kind === 'kiln' && T.unit === unitId) ?? null;
+  }
+
+  /** The prize crew a Kiln ship needs, by department. */
+  kilnCrew(id) {
+    return this.unitOf(id)?.kind === 'crucible' ? { flight: 2, engineering: 3, supply: 2, marines: 4 } : { flight: 1, engineering: 1, marines: 2 };
+  }
+
+  /** The order for unit `u` at Kiln thing `id`: under way, an attack (a strike for bombers, from her card); adrift, the
+   *  Shrike to breach her (her nose to the hull on the side she comes from) or a cutter to dock. */
+  kilnOrder(u, id) {
+    const m = this.m, T = m.thing(id), st = m.s.things[id], k = this.unitOf(id);
+    if (!k || st?.end || st?.prize) return null;
+    const breach = u.kind === 'frigate' && !!u.berth?.P?.L?.collar;
+    if (st?.ks !== 'adrift' || st?.board?.phase === 'taken') return st?.board?.phase === 'taken' ? null : { move: 'attack', foe: k.id };
+    if (!breach && u.kind !== 'cutter') return this.note(`${this.capOf(id)} is adrift: boarding her wants the Shrike (or a cutter).`), null;
+    const from = this.G.fleet.posOfUnit(u.id) ?? this.G.C.obj.position.clone();
+    const off = from.clone().sub(k.obj.position);
+    if (off.lengthSq() < 1) off.set(1, 0, 0);
+    // A Crucible's turrets are on her bow: come in on her aft quarter, on the side you come from, out of their arc.
+    if (k.kind === 'crucible') {
+      const n = k.nose, side = off.clone().addScaledVector(n, -off.dot(n));
+      if (side.lengthSq() < 1) side.set(n.z, 0, -n.x);
+      off.copy(side.normalize().multiplyScalar(0.8)).addScaledVector(n, -0.6);
+    }
+    // Her beam's half and a little: the Shrike's nose (her collar) at the hull, her centre this far off.
+    const beam = Math.max(k.K.size[0], k.K.size[1]);
+    return { move: 'salvage', thing: id, why: 'board', off: off.setLength(beam + (breach ? 38 : 18)) };
+  }
+
+  /** A right click on Kiln foe `foeId` with unit `g` picked (space-map.mjs): the boarding order if she is a mission's
+   *  ship adrift, else null (the map's attack). */
+  foeOrder(g, foeId) {
+    const T = this.thingOfUnit(foeId);
+    if (!T || !this.m) return null;
+    const st = this.m.s.things[T.id];
+    return st?.ks === 'adrift' && (g.kind === 'frigate' || g.kind === 'cutter') ? this.kilnOrder(g, T.id) : null;
+  }
+
+  /** A Kiln foe's card's own rows (space-map.mjs `foeCard`): the boarding, Breach with, Claim and Scuttle. */
+  kilnRows(f) {
+    const T = this.thingOfUnit(f.id);
+    if (!T || !this.m) return '';
+    const m = this.m, id = T.id, st = m.s.things[id], b = st?.board, F = this.G.fleet;
+    const rows = [`<div class="m-row"><span class="m-lbl">Prize</span>${esc(this.boardText(id))} · scuttled, ${T.value ?? 0} resources</div>`];
+    if (b?.fight) {
+      const c = new CheapBoarding({ state: b.fight });
+      rows.push(`<div class="m-row"><span class="m-lbl">Boarding</span>wardens ${c.foesUp} of ${c.s.down.length} up · ${b.breach ? 'marines' : 'boarders'} ${c.partyUp} of ${c.s.hits.length} up</div>`);
+    }
+    if (st?.ks === 'adrift' && !st.prize && (!b || b.phase === 'docking' || b.phase === 'repelled')) {
+      const can = F.groups.filter((g) => (g.kind === 'frigate' && g.berth?.P?.L?.collar) || g.kind === 'cutter').filter((g) => g.crafts.some((c) => c.state !== 'lost'));
+      if (can.length) rows.push(`<div class="m-row"><span class="m-lbl">Board with</span>${can.map((g) => `<button class="small${g.kind === 'frigate' ? ' primary' : ''}" data-do="boardWith" data-id="${esc(g.id)}" title="${g.kind === 'frigate' ? 'Her collar to the hull: automatic under 4 m/s, twelve marines' : 'Docked alongside: her crew of three go across'}">${esc(g.short ?? g.name)}</button>`).join('')}</div>`);
+    }
+    if (b?.phase === 'taken' && !st.prize) {
+      const need = this.kilnCrew(id), n = Object.values(need).reduce((a, x) => a + x, 0);
+      rows.push(`<div class="m-row"><button class="small primary" data-do="kilnPrize" data-how="claim" title="A prize crew from the departments: ${esc(Object.entries(need).map(([d, k]) => `${k} ${d}`).join(', '))}">Claim her (${n} crew)</button><button class="small" data-do="kilnPrize" data-how="scuttle">Scuttle her (+${T.value ?? 0})</button>${st.debrief ? '<button class="small" data-do="kilnDebrief">Debrief</button>' : ''}</div>`);
+    }
+    return rows.join('');
+  }
+
+  /** The debrief (design/HOT-WORK.md D9): the marines' talk by how the fight went, her hands, the brig. */
+  debriefCard(d) {
+    const el = this.debriefEl, D = this.debriefText;
+    if (!el) return this.note(`${d.name} taken: ${d.joined} of her ${d.hands} hands sign on, ${d.wardens} wardens to the brig.`, 8);
+    const fill = (t) => String(t ?? '').replace(/\{(\w+)\}/g, (_, k) => (k === 'name' ? d.name.replace(/^the /i, 'The ') : d[k] ?? ''));
+    const talk = (D?.talk?.[d.word] ?? []).map(([who, line]) => `<p><b>${esc(who)}:</b> ${esc(fill(line))}</p>`).join('');
+    const hands = !d.hands ? '' : fill(D?.hands?.[d.joined === 0 ? 'none' : d.joined >= d.hands * 0.4 ? 'many' : 'few'] ?? '{joined} of her {hands} hands sign on.');
+    el.innerHTML = `<div class="mi-card"><div class="mi-kicker">Debrief · ${esc(d.breach ? 'the Shrike\'s marines' : 'the boarding party')} · ${esc(d.word)}</div><h2>${esc(d.name)} taken</h2>
+      ${talk}
+      <div class="mi-sub">Afterwards</div>
+      <div class="mi-line"><span>${d.breach ? 'Marines' : 'Boarders'}</span><i>${d.down ? `${d.down} down, with the surgeon` : 'none down'}</i><b>${d.boarders - d.down} of ${d.boarders}</b></div>
+      <div class="mi-line"><span>Her hands</span><i>${esc(hands)}</i><b>${d.joined}</b></div>
+      <div class="mi-line"><span>The brig</span><i>${esc(fill(D?.brig ?? '{wardens} wardens in the brig.'))}</i><b>${d.wardens}</b></div>
+      <div class="mi-note">Claim her (a prize crew from the departments) or scuttle her: her card on the map. The hands who signed on come aboard on the long burn.</div>
+      <button class="primary" data-do="close">Carry on</button></div>`;
+    el.hidden = false;
+  }
+
   /** The mission on the map's list card. */
   listHtml() {
     if (!this.campaign || !this.m) return '';
-    const rows = (this.M.things ?? []).filter((T) => this.m.here(T.id)).map((T) => `<div class="m-person" data-do="pick" data-kind="thing" data-id="m:${esc(T.id)}"><span><b style="color:${MARK[this.markOf(T.id)]}">${esc(T.name)}</b> ${esc(this.wantText(T.id))}</span></div>`).join('');
+    const rows = (this.M.things ?? []).filter((T) => this.m.here(T.id)).map((T) => `<div class="m-person" data-do="pick" data-kind="${T.kind === 'kiln' ? 'foe' : 'thing'}" data-id="${T.kind === 'kiln' ? esc(T.unit) : `m:${esc(T.id)}`}"><span><b style="color:${MARK[this.markOf(T.id)]}">${esc(T.name)}</b> ${esc(this.wantText(T.id))}</span></div>`).join('');
     return `<div class="m-crew"><div class="m-lbl">${esc(this.M.name)}</div>${rows}</div>`;
   }
 
@@ -902,7 +1041,7 @@ export class Missions {
     const lost = (G.fleet?.groups ?? []).flatMap((x) => x.crafts).filter((c) => c.state === 'lost');
     const replace = { list: lost, n: lost.reduce((a, c) => a + (c.kind === 'cutter' ? C.cutter ?? 1500 : C.fighter ?? 600), 0) };
     const rc = this.M.burn?.recruits ?? {};
-    return { repair, ammo: { rounds, n: Math.ceil(n) }, replace, recruit: { come: rc.come ?? 0, cost: rc.cost ?? 0, from: rc.from ?? null }, survivors: this.m.s.survivors ?? 0 };
+    return { repair, ammo: { rounds, n: Math.ceil(n) }, replace, recruit: { come: rc.come ?? 0, cost: rc.cost ?? 0, from: rc.from ?? null }, survivors: this.m.s.survivors ?? 0, joined: this.m.s.joined ?? 0, brig: this.m.s.brig ?? 0 };
   }
 
   burnCard() {
@@ -921,6 +1060,8 @@ export class Missions {
       <div class="mi-line"><span>Volunteers</span><i>${b.recruit.come ? `${esc(b.recruit.from ?? '')} · ${b.recruit.cost} each` : 'none'}</i>
         <span class="mi-step"><button class="small" data-do="take" data-d="-1">−</button><b>${c.take}</b><button class="small" data-do="take" data-d="1">+</button></span><b>${c.take * b.recruit.cost}</b></div>
       ${b.survivors ? `<div class="mi-line"><span>Survivors</span><i>rescued: they come aboard free</i><b>${b.survivors}</b></div>` : ''}
+      ${b.joined ? `<div class="mi-line"><span>Kiln hands</span><i>who signed on after the boarding: free</i><b>${b.joined}</b></div>` : ''}
+      ${b.brig ? `<div class="mi-line"><span>The brig</span><i>Kiln wardens, handed over at the yard</i><b>${b.brig}</b></div>` : ''}
       <div class="mi-total"><span>${Math.floor(this.resources)} resources</span><b class="${total > this.resources ? 'bad' : ''}">− ${total}</b></div>
       ${total > this.resources ? '<div class="mi-note">Not enough for all of it: what is paid for first is the repairs, then the rounds, the replacements and the volunteers, as far as it goes.</div>' : ''}
       <div class="mi-note">The crew live the days through: they eat, sleep, train, and the sick bay sees to the hurt. Recruits wait on the crew panel (C) for a job.</div>
@@ -977,6 +1118,8 @@ export class Missions {
     const take = Math.min(c.take, Math.floor(this.resources / Math.max(1, b.recruit.cost || 1)));
     if (sim && take > 0 && this.spend(take * b.recruit.cost, `${take} volunteers`)) (sim.recruit(take, { from: b.recruit.from }), (joined += take));
     if (sim && b.survivors > 0) (sim.recruit(b.survivors, { from: `rescued from the ${this.thingNameOfSurvivors() ?? 'wreck'}` }), (joined += b.survivors));
+    if (sim && b.joined > 0) (sim.recruit(b.joined, { from: 'the Kiln: hands who signed on after the boarding' }), (joined += b.joined));
+    if (b.brig) done.push(`${b.brig} Kiln warden${b.brig > 1 ? 's' : ''} handed over from the brig`);
     if (joined) done.push(`${joined} recruit${joined > 1 ? 's' : ''} aboard, waiting for a job`);
     G.crew?.save?.();
     this.log.push({ t: 0, what: `burn to ${Bn.to ?? 'free roam'}: ${done.join('; ')}` });
@@ -1035,6 +1178,8 @@ export class Missions {
     G.body.ang.set(0, 0, 0);
     G.C.obj.updateMatrixWorld(true);
     this.build();
+    this.st.kiln = null;
+    this.kilnUp();
     this.cardHtml = null;
     this.save();
   }
@@ -1042,6 +1187,7 @@ export class Missions {
   save() {
     if (!this.campaign) return;
     this.st.s = this.m.s;
+    this.st.kiln = this.M.kiln && this.G.kiln?.units.length ? this.G.kiln.save() : null;
     this.st.clock = this.G.routine?.t ?? this.st.clock;
     const v = loadVoyage();
     v.mission = this.st;

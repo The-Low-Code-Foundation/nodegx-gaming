@@ -1,0 +1,638 @@
+{
+ "decks": [
+  {
+   "id": 1,
+   "name": "Main deck",
+   "floor": 0.9
+  }
+ ],
+ "compartments": [
+  {
+   "id": "wardens-post",
+   "name": "Wardens' post",
+   "deck": 1,
+   "access": "walk",
+   "system": "armoury",
+   "x": [
+    -5,
+    5
+   ],
+   "z": [
+    -16.4,
+    -12
+   ],
+   "float": true,
+   "fit": "lockers"
+  },
+  {
+   "id": "fore-passage",
+   "name": "Forward passage",
+   "deck": 1,
+   "access": "walk",
+   "system": "corridor",
+   "x": [
+    -1,
+    1
+   ],
+   "z": [
+    -12,
+    -4.7
+   ],
+   "float": true
+  },
+  {
+   "id": "hands-berths",
+   "name": "Hands' berths",
+   "deck": 1,
+   "access": "walk",
+   "system": "quarters",
+   "x": [
+    -5.2,
+    -1
+   ],
+   "z": [
+    -12,
+    -4.7
+   ],
+   "float": true,
+   "fit": "cabins"
+  },
+  {
+   "id": "wardens-berths",
+   "name": "Wardens' berths",
+   "deck": 1,
+   "access": "walk",
+   "system": "quarters",
+   "x": [
+    1,
+    5.2
+   ],
+   "z": [
+    -12,
+    -8
+   ],
+   "float": true,
+   "fit": "cabins"
+  },
+  {
+   "id": "cookhouse",
+   "name": "Cookhouse",
+   "deck": 1,
+   "access": "walk",
+   "system": "mess",
+   "x": [
+    1,
+    5.2
+   ],
+   "z": [
+    -8,
+    -4.7
+   ],
+   "float": true,
+   "fit": "shelves"
+  },
+  {
+   "id": "wheelhouse",
+   "name": "Wheelhouse",
+   "deck": 1,
+   "access": "walk",
+   "system": "bridge",
+   "x": [
+    -2,
+    2
+   ],
+   "z": [
+    -4.7,
+    0.7
+   ],
+   "float": true,
+   "h": 5.45
+  },
+  {
+   "id": "masters-cabin",
+   "name": "Guild master's cabin",
+   "deck": 1,
+   "access": "walk",
+   "system": "quarters",
+   "x": [
+    -5.5,
+    -2
+   ],
+   "z": [
+    -4.7,
+    0.7
+   ],
+   "float": true,
+   "fit": "office"
+  },
+  {
+   "id": "signals",
+   "name": "Signals room",
+   "deck": 1,
+   "access": "walk",
+   "system": "sensors",
+   "x": [
+    2,
+    5.5
+   ],
+   "z": [
+    -4.7,
+    0.7
+   ],
+   "float": true,
+   "fit": "office"
+  },
+  {
+   "id": "aft-passage",
+   "name": "Aft passage",
+   "deck": 1,
+   "access": "walk",
+   "system": "corridor",
+   "x": [
+    -1,
+    1
+   ],
+   "z": [
+    0.7,
+    9.6
+   ],
+   "float": true,
+   "h": 2.6
+  },
+  {
+   "id": "lock",
+   "name": "Lock",
+   "deck": 1,
+   "access": "walk",
+   "system": "corridor",
+   "x": [
+    -5.5,
+    -1
+   ],
+   "z": [
+    0.7,
+    4.2
+   ],
+   "float": true,
+   "airlock": true,
+   "h": 2.4
+  },
+  {
+   "id": "messdeck",
+   "name": "Messdeck",
+   "deck": 1,
+   "access": "walk",
+   "system": "mess",
+   "x": [
+    -4.6,
+    -1
+   ],
+   "z": [
+    4.2,
+    9.6
+   ],
+   "float": true,
+   "fit": "tables",
+   "h": 2.6
+  },
+  {
+   "id": "workshop",
+   "name": "Cutting shop",
+   "deck": 1,
+   "access": "walk",
+   "system": "repair",
+   "x": [
+    1,
+    5.1
+   ],
+   "z": [
+    0.7,
+    5.4
+   ],
+   "float": true,
+   "fit": "workshop"
+  },
+  {
+   "id": "cutting-store",
+   "name": "Cutting store",
+   "deck": 1,
+   "access": "walk",
+   "system": "stores",
+   "x": [
+    1,
+    4.6
+   ],
+   "z": [
+    5.4,
+    9.6
+   ],
+   "float": true,
+   "fit": "shelves",
+   "h": 2.6
+  },
+  {
+   "id": "engine-control",
+   "name": "Engine control",
+   "deck": 1,
+   "access": "walk",
+   "system": "engineering",
+   "x": [
+    -4.4,
+    4.4
+   ],
+   "z": [
+    9.6,
+    13
+   ],
+   "float": true,
+   "h": 2.4,
+   "fit": "machines",
+   "windows": [
+    {
+     "side": "s",
+     "from": -2.4,
+     "to": 2.4,
+     "sill": 0.9,
+     "head": 2
+    }
+   ]
+  },
+  {
+   "id": "driver-bore",
+   "name": "Mass driver bore",
+   "access": "sealed",
+   "system": "turret",
+   "x": [
+    -0.9,
+    0.9
+   ],
+   "y": [
+    -1,
+    0.8
+   ],
+   "z": [
+    -24.5,
+    6
+   ]
+  },
+  {
+   "id": "caps-port",
+   "name": "Driver capacitor bank, port",
+   "access": "sealed",
+   "system": "power",
+   "x": [
+    -5.2,
+    -1
+   ],
+   "y": [
+    -1,
+    0.8
+   ],
+   "z": [
+    -16,
+    6
+   ]
+  },
+  {
+   "id": "caps-stbd",
+   "name": "Driver capacitor bank, starboard",
+   "access": "sealed",
+   "system": "power",
+   "x": [
+    1,
+    5.2
+   ],
+   "y": [
+    -1,
+    0.8
+   ],
+   "z": [
+    -16,
+    6
+   ]
+  },
+  {
+   "id": "breech",
+   "name": "Mass driver breech and loader",
+   "access": "sealed",
+   "system": "turret",
+   "x": [
+    -2.4,
+    2.4
+   ],
+   "y": [
+    -1,
+    0.8
+   ],
+   "z": [
+    6.2,
+    13
+   ]
+  },
+  {
+   "id": "slug-store",
+   "name": "Slug store",
+   "access": "sealed",
+   "system": "magazine",
+   "x": [
+    -4.6,
+    -2.6
+   ],
+   "y": [
+    -1,
+    0.8
+   ],
+   "z": [
+    6.2,
+    13
+   ]
+  },
+  {
+   "id": "switchgear",
+   "name": "Switchgear",
+   "access": "sealed",
+   "system": "power",
+   "x": [
+    2.6,
+    4.6
+   ],
+   "y": [
+    -1,
+    0.8
+   ],
+   "z": [
+    6.2,
+    13
+   ]
+  },
+  {
+   "id": "tank-fore",
+   "name": "Reaction mass tank, forward",
+   "access": "sealed",
+   "system": "tanks",
+   "x": [
+    -4.8,
+    4.8
+   ],
+   "y": [
+    -3.5,
+    -1.1
+   ],
+   "z": [
+    -16.4,
+    -6
+   ]
+  },
+  {
+   "id": "drone-rack",
+   "name": "Salvage drone rack",
+   "access": "sealed",
+   "system": "repair",
+   "x": [
+    -4.8,
+    -0.2
+   ],
+   "y": [
+    -3.5,
+    -1.1
+   ],
+   "z": [
+    -5.8,
+    -2.6
+   ]
+  },
+  {
+   "id": "pdc-mag",
+   "name": "Point defence magazine",
+   "access": "sealed",
+   "system": "pdc",
+   "x": [
+    0.2,
+    4.8
+   ],
+   "y": [
+    -3.5,
+    -1.1
+   ],
+   "z": [
+    -5.8,
+    -2.6
+   ]
+  },
+  {
+   "id": "life-support",
+   "name": "Life support",
+   "access": "sealed",
+   "system": "life-support",
+   "x": [
+    -4.8,
+    -0.2
+   ],
+   "y": [
+    -3.5,
+    -1.1
+   ],
+   "z": [
+    -2.4,
+    2
+   ]
+  },
+  {
+   "id": "water",
+   "name": "Water recovery",
+   "access": "sealed",
+   "system": "water",
+   "x": [
+    0.2,
+    4.8
+   ],
+   "y": [
+    -3.5,
+    -1.1
+   ],
+   "z": [
+    -2.4,
+    2
+   ]
+  },
+  {
+   "id": "tank-aft",
+   "name": "Reaction mass tank, aft",
+   "access": "sealed",
+   "system": "tanks",
+   "x": [
+    -4.4,
+    4.4
+   ],
+   "y": [
+    -3.2,
+    -1.1
+   ],
+   "z": [
+    2.2,
+    13
+   ]
+  },
+  {
+   "id": "reactor",
+   "name": "Fusion reactor",
+   "access": "sealed",
+   "system": "reactor",
+   "x": [
+    -3.8,
+    3.8
+   ],
+   "y": [
+    -2.6,
+    2.6
+   ],
+   "z": [
+    13.2,
+    19.2
+   ]
+  },
+  {
+   "id": "heatsink",
+   "name": "Heat sinks",
+   "access": "sealed",
+   "system": "heat",
+   "x": [
+    -3.5,
+    3.5
+   ],
+   "y": [
+    2.7,
+    3.05
+   ],
+   "z": [
+    13.2,
+    19.2
+   ]
+  },
+  {
+   "id": "drive",
+   "name": "Main drive machinery",
+   "access": "sealed",
+   "system": "drive",
+   "x": [
+    -2.8,
+    2.8
+   ],
+   "y": [
+    -2,
+    2
+   ],
+   "z": [
+    19.4,
+    24.6
+   ]
+  }
+ ],
+ "doors": [
+  {
+   "between": [
+    "fore-passage",
+    "wardens-post"
+   ],
+   "at": 0,
+   "w": 1.2
+  },
+  {
+   "between": [
+    "fore-passage",
+    "hands-berths"
+   ],
+   "at": -8.3,
+   "w": 1.2
+  },
+  {
+   "between": [
+    "fore-passage",
+    "wardens-berths"
+   ],
+   "at": -10,
+   "w": 1.2
+  },
+  {
+   "between": [
+    "fore-passage",
+    "cookhouse"
+   ],
+   "at": -6.3,
+   "w": 1.2
+  },
+  {
+   "between": [
+    "fore-passage",
+    "wheelhouse"
+   ],
+   "at": 0,
+   "w": 1.2
+  },
+  {
+   "between": [
+    "aft-passage",
+    "wheelhouse"
+   ],
+   "at": 0,
+   "w": 1.2
+  },
+  {
+   "between": [
+    "aft-passage",
+    "lock"
+   ],
+   "at": 2.5,
+   "w": 1.2
+  },
+  {
+   "between": [
+    "aft-passage",
+    "messdeck"
+   ],
+   "at": 6.9,
+   "w": 1.2
+  },
+  {
+   "between": [
+    "aft-passage",
+    "workshop"
+   ],
+   "at": 3.1,
+   "w": 1.2
+  },
+  {
+   "between": [
+    "aft-passage",
+    "cutting-store"
+   ],
+   "at": 7.5,
+   "w": 1.2
+  },
+  {
+   "between": [
+    "aft-passage",
+    "engine-control"
+   ],
+   "at": 0,
+   "w": 1.2
+  },
+  {
+   "between": [
+    "wheelhouse",
+    "masters-cabin"
+   ],
+   "at": -3.7,
+   "w": 1.2
+  },
+  {
+   "between": [
+    "wheelhouse",
+    "signals"
+   ],
+   "at": -3.7,
+   "w": 1.2
+  }
+ ],
+ "ladders": []
+}
