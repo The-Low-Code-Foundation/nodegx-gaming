@@ -700,6 +700,18 @@ export class Kiln {
 
   // --- across a crossing -----------------------------------------------------------------------------------------------
 
+  /** The ships adrift, for a carried ship's page (ram.mjs: the Shrike's breach flown by hand), in `frame` (the
+   *  carrier's): { id, thing (the mission's, via `thingOf`), kind, name, state, p, q, wardens }. */
+  near(frame, thingOf = () => null) {
+    frame.updateMatrixWorld(true);
+    const qi = frame.getWorldQuaternion(new THREE.Quaternion()).invert();
+    return this.units.filter((u) => u.state === 'adrift' && (u.kind === 'cleaver' || u.kind === 'crucible')).map((u) => ({
+      id: u.id, thing: thingOf(u.id)?.id ?? null, kind: u.kind, name: thingOf(u.id)?.name ?? u.name, state: u.state,
+      p: frame.worldToLocal(u.obj.getWorldPosition(new THREE.Vector3())).toArray().map((x) => Math.round(x * 100) / 100),
+      q: qi.clone().multiply(u.obj.getWorldQuaternion(new THREE.Quaternion())).toArray(), wardens: Math.max(0, (u.crew?.wardens ?? 0))
+    }));
+  }
+
   /** What to keep in the voyage's fleet note (fleet.mjs `save`), world metres. */
   save() {
     if (!this.units.length) return null;

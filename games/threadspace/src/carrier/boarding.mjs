@@ -709,7 +709,7 @@ export class Boarding {
   /** What going up to the carrier's map takes (main.mjs `prizeToMap`): a cutter docked to a prize comes back where she
    *  lies, on the map's plan (`keep`); a Kiln ship's boarder never left the carrier's map (her `from` is her unit). */
   mapParams() {
-    if (this.kiln) return { view: 'space', from: this.from, order: 'keep' };
+    if (this.kiln) return { view: 'space', from: this.from, order: 'keep', ...(this.rec?.hostOut ? { out: this.rec.hostOut } : {}) };
     return { view: 'space', from: `cutter-${this.from ?? 'berth-port'}`, out: this.cutterOut(), order: 'keep' };
   }
 

@@ -380,7 +380,7 @@ export class Missions {
           for (const c of g.crafts) {
             const p = c.pos(new THREE.Vector3());
             const v = c.real && G.fighter?.body ? G.fighter.body.vel : c.out && c.s ? c.s.v : G.body.vel;
-            const st = g.step, breach = g.kind === 'frigate' && !!g.berth?.P?.L?.collar;
+            const st = g.step, breach = g.kind === 'frigate' && !!g.berth?.P?.L?.collar && this.m.s.collar !== 'wrecked';
             out.push({ id: c.id, kind: c.kind, p, v, out: c.out, parked: c.state === 'parked', lost: c.state === 'lost', board: st?.move === 'salvage' && st.why === 'board' ? st.thing : null, ...(breach ? { breach, party: BREACH.party } : {}) });
           }
         }
@@ -784,6 +784,8 @@ export class Missions {
   fromPrize() {
     const rec = loadVoyage().prize, m = this.m;
     if (!rec?.id || !m?.thing(rec.id) || m.s.things[rec.id]?.prize) return;
+    // The Shrike's collar wrecked against her (ram.mjs, flown too fast): no breach; the Shrike's own page holed her.
+    if (rec.kiln && rec.wrecked) return void ((m.s.collar = 'wrecked'), this.note(`The Shrike hit ${this.theOf(rec.id)} at ${rec.speed} m/s: her collar is wrecked, no breach. A cutter can still board her.`, 8), setPrize(null), this.save());
     const id = rec.id, st = m.s.things[id];
     const o = this.meshes.get(id);
     if (o && rec.q) this.G.C.obj.updateMatrixWorld(true), o.quaternion.copy(this.G.C.frame.getWorldQuaternion(_qs)).multiply(new THREE.Quaternion().fromArray(rec.q)); // as the cutter's page left her
@@ -848,7 +850,7 @@ export class Missions {
   kilnOrder(u, id) {
     const m = this.m, T = m.thing(id), st = m.s.things[id], k = this.unitOf(id);
     if (!k || st?.end || st?.prize) return null;
-    const breach = u.kind === 'frigate' && !!u.berth?.P?.L?.collar;
+    const breach = u.kind === 'frigate' && !!u.berth?.P?.L?.collar && m.s.collar !== 'wrecked';
     if (st?.ks !== 'adrift' || st?.board?.phase === 'taken') return st?.board?.phase === 'taken' ? null : { move: 'attack', foe: k.id };
     if (!breach && u.kind !== 'cutter') return this.note(`${this.capOf(id)} is adrift: boarding her wants the Shrike (or a cutter).`), null;
     const from = this.G.fleet.posOfUnit(u.id) ?? this.G.C.obj.position.clone();
@@ -886,7 +888,7 @@ export class Missions {
       if (b.phase === 'fight' && this.walkable(id)) rows.push(`<div class="m-row"><button class="small primary" data-do="kilnFight" title="Aboard her, in first person: in one of ${b.breach ? 'the marines' : 'the boarders'}, against her wardens">Go into the fight</button></div>`);
     }
     if (st?.ks === 'adrift' && !st.prize && (!b || b.phase === 'docking' || b.phase === 'repelled')) {
-      const can = F.groups.filter((g) => (g.kind === 'frigate' && g.berth?.P?.L?.collar) || g.kind === 'cutter').filter((g) => g.crafts.some((c) => c.state !== 'lost'));
+      const can = F.groups.filter((g) => (g.kind === 'frigate' && g.berth?.P?.L?.collar && m.s.collar !== 'wrecked') || g.kind === 'cutter').filter((g) => g.crafts.some((c) => c.state !== 'lost'));
       if (can.length) rows.push(`<div class="m-row"><span class="m-lbl">Board with</span>${can.map((g) => `<button class="small${g.kind === 'frigate' ? ' primary' : ''}" data-do="boardWith" data-id="${esc(g.id)}" title="${g.kind === 'frigate' ? 'Her collar to the hull: automatic under 4 m/s, twelve marines' : 'Docked alongside: her crew of three go across'}">${esc(g.short ?? g.name)}</button>`).join('')}</div>`);
     }
     if (b?.phase === 'taken' && !st.prize) {

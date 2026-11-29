@@ -73,6 +73,7 @@ import { Upkeep } from './upkeep.mjs';
 import { setShip, goAboard, arrived, loadVoyage, saveVoyage, setPrize, onLeave } from '../core/voyage.mjs';
 import { Docking } from './docking.mjs';
 import { Boarding } from './boarding.mjs';
+import { Ram } from './ram.mjs';
 import { dockPose, breachPose } from '../core/prize.mjs';
 import { loadTrades, youOf, applyTrade, leadingHands } from '../core/trade.mjs';
 import { Things } from '../core/things.mjs';
@@ -609,6 +610,7 @@ input.onAction = (code) => {
   if (mode === 'space') return;
   if (mode === 'cutaway') return cutSeat.key(code);
   if (G.boarding?.key(code)) return; // a prize taken: 1 claim, 2 scuttle (boarding.mjs)
+  if (G.ram?.key(code)) return; // the Shrike clamped to a Cleaver: E goes into the fight (ram.mjs)
   if (orders?.key(code, mode)) return; // a small ship's crew: O, and with the card up its keys (crew-orders.mjs)
   if (rack?.open) return; // your locker is open: its card has the keys (rack.mjs)
   if (routine.billOpen) {
@@ -761,6 +763,7 @@ function tick(dt, draw = true, real = dt) {
     thrusters.allocate(new Array(6).fill(0));
     berth.frame(dt);
   } else if (G.docking?.rigid) G.docking.hold(dt); // docked: held to the prize, port to port
+  else if (G.ram?.rigid) G.ram.hold(); // the Shrike's collar in a Kiln ship's hull (ram.mjs)
   else helm.frame(crewCmd ?? (mode === 'helm' ? f : IDLE), dt, !!crewCmd || mode === 'helm');
   hostDoors?.frame(dt);
   G.tow?.frame(dt); // flight control's tug, after the berth has placed her (tow.mjs)
@@ -855,6 +858,7 @@ function tick(dt, draw = true, real = dt) {
   }
   if (mode === 'cutaway') C.overlay.visible = lens !== 'wheel';
   drumsFrame(C, dt);
+  G.ram?.frame(dt); // the Shrike's collar near a Kiln ship adrift: out, and the hit judged (ram.mjs)
   C.fittings?.frame(dt); // a frigate's pods, collar and booms (fittings.mjs)
   G.pods?.frame(mode === 'walk'); // the pods' rooms follow them; the one you are in is drawn (pods.mjs)
   G.moorings?.frame(dt); // the frigates moored beside her, or flying (moorings.mjs)
@@ -1456,6 +1460,10 @@ if (berth && L.dock && !HAS.fighters) {
   }
 }
 
+// The Shrike's breach flown by hand (design/HOT-WORK.md D8, ram.mjs): on her own page, with the Kiln ships adrift near
+// her that the carrier's page left in the fleet note.
+if (moorSpec && L.collar && host) G.ram = window.__carrier.ram = new Ram(G, { C, L, host, world, body, thrusters, ship, say: (t, secs = 4) => helmSight.say(t, secs) });
+
 // The boarding fight (design/COMMAND.md phase 9, boarding.mjs): on a prize's page (`?board=<thing>`, the cutter
 // docked to her), her crew against the cutter's.
 if (q.has('board') && DOCKED && L.prize && L.dock) {
@@ -1510,7 +1518,7 @@ function toHostMap() {
     if (params.order === 'goto') params.at = orders.gotoAt.map((x) => Math.round(x)).join(',');
     // Clamped to a prize (docking.mjs): she is on the map's boarding order still, so the map's plan goes on (`keep`,
     // fleet.mjs `arrive`); her page's crew orders know nothing of it.
-    if (G.docking?.rigid) (params.order = 'keep'), delete params.at;
+    if (G.docking?.rigid || G.ram?.rigid) (params.order = 'keep'), delete params.at;
   }
   const back = possession.cur?.key ?? possession.last;
   if (back) params.back = back;
@@ -1577,7 +1585,7 @@ if (!HOST_ID && q.get('hold') !== '1') {
     delete v.fleet;
     saveVoyage(v);
   }
-  onLeave((v, id, params) => (v.fleet = { ...fleet.save(fleet.awayFor(id, params)), at: Date.now() }));
+  onLeave((v, id, params) => (v.fleet = { ...fleet.save(fleet.awayFor(id, params)), at: Date.now(), kiln: G.kiln?.near(C.frame, (u) => G.missions?.thingOfUnit(u)) ?? null }));
 } else if (HOST_ID) onLeave((v) => v.fleet && (v.fleet.spent = (v.fleet.spent ?? 0) + time));
 // ?at=rider:<mooring id>: down through the hatch over her canopy from a frigate at her mooring (main.mjs, the frigate's
 // page), into the cockpit of her fighter in her bay (fleet.mjs, the rider; possess.mjs, her pilot).
