@@ -54,7 +54,7 @@ const LEN_PX = 0.0055; // radians: a tracer is never drawn shorter than this fro
 const DEG = Math.PI / 180;
 
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _d = new THREE.Vector3(), _e = new THREE.Vector3();
-const _x = new THREE.Vector3(), _r = new THREE.Vector3(), _ref = new THREE.Vector3(), _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s3 = new THREE.Vector3();
+const _x = new THREE.Vector3(), _r = new THREE.Vector3(), _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s3 = new THREE.Vector3();
 const _col = new THREE.Color(), _col2 = new THREE.Color(), ZERO = new THREE.Vector3();
 const rnd = Math.random;
 const rr = (a, b) => a + (b - a) * rnd();
@@ -493,10 +493,12 @@ export class Skirmish {
     const t0 = performance.now();
     const eye = camera.position;
     S.begin();
-    _ref.copy(this.G.body?.vel ?? ZERO); // drawn as she sees them (the map's camera rides with her)
     for (const r of this.rounds) {
       const K = r.burst.K;
-      _a.subVectors(r.v, _ref);
+      // Along the line of fire: the round's way against the ship that fired it (as her gunner sees it leave the
+      // barrel), not against the carrier or the camera. Against the carrier, a round from a ship doing hundreds of m/s
+      // across the view streaked off at an angle to the guns (the play-test of 30 November 2026).
+      _a.subVectors(r.v, r.burst.vFrom);
       const sp = _a.length();
       if (sp > 1e-3) _a.multiplyScalar(1 / sp);
       else _a.set(0, 0, -1);

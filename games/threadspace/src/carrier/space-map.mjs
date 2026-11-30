@@ -47,8 +47,10 @@
 
 import * as THREE from 'three';
 import { clockOf, legsOf } from './flightplan.mjs';
-import { WEAPONS, WEAPONS_WHY, FORM_SHAPES, FORM_NAME } from './fleet.mjs';
+import { WEAPONS, WEAPONS_WHY, FORM_SHAPES, FORM_NAME, GUNS } from './fleet.mjs';
 import { WARP } from './contacts.mjs';
+import { KILN } from './kiln.mjs';
+import { GAS } from './tankers.mjs';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const km = (d) => (d < 1000 ? `${Math.round(d)} m` : `${(d / 1000).toFixed(d < 10000 ? 1 : 0)} km`);
@@ -83,6 +85,19 @@ export class SpaceMap {
     this.orders.hidden = true;
     this.card.parentNode.appendChild(this.orders);
     this.orders.addEventListener('pointerdown', (e) => {
+      const b = e.target.closest('[data-do]');
+      if (!b) return;
+      e.preventDefault();
+      this.act(b.dataset.do, b.dataset);
+    });
+    // The menu at the mouse (play-test, 30 November 2026: a right click on an enemy wants its choices where you
+    // clicked, not on the card across the screen): what the ships picked can do to her, and how it would go.
+    this.pop = document.createElement('div');
+    this.pop.id = 'c-mappop';
+    this.pop.hidden = true;
+    this.card.parentNode.appendChild(this.pop);
+    this.pop.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
       const b = e.target.closest('[data-do]');
       if (!b) return;
       e.preventDefault();
@@ -149,6 +164,7 @@ export class SpaceMap {
   exit() {
     this.on = false;
     this.arm = null;
+    this.popClose();
     this.canvas.hidden = this.bar.hidden = this.card.hidden = this.orders.hidden = true;
   }
 
@@ -455,12 +471,14 @@ export class SpaceMap {
 
   // --- picking and giving orders -------------------------------------------------------------------------------------
 
-  pick(x, y, { kinds = null, not = null } = {}) {
+  pick(x, y, { kinds = null, not = null, only = null } = {}) {
     // The nearest, by how far inside its own size on screen the point is (a big model is picked anywhere on her).
+    // `only(it)`: a test it must pass (a strike's click takes only a ship with aim points, never the craft on her racks).
     let best = null, bd = 1;
     for (const it of this.items) {
       if (kinds && !kinds.includes(it.kind)) continue;
       if (not && it.id === not) continue;
+      if (only && !only(it)) continue;
       if (it.kind === 'mark') continue; // drawn only (a claimed prize at her mooring)
       const d = Math.hypot(it.x - x, it.y - y) / Math.max(16, it.r ?? 0);
       if (d < bd) (bd = d), (best = it);
@@ -577,9 +595,13 @@ export class SpaceMap {
   rightClick(x, y, shift) {
     const u = this.sel?.kind === 'unit' ? this.fleet.unit(this.sel.id) : null;
     if (!u) return;
-    const it = this.pick(x, y, { not: u.id });
+    // An enemy under the mouse wins over the mission's ring drawn on her (the Ember Wife is both), so her menu opens.
+    const it = this.pick(x, y, { kinds: ['foe'] }) ?? this.pick(x, y, { not: u.id });
     // A mission's thing (missions.mjs): salvage it, survey it, escort it, or go near it.
     if (it?.kind === 'thing') return this.orderAll((g) => this.G.missions?.orderFor(g, it.id.slice(2)) ?? null, shift);
+    // An enemy, with bombers or a ship that can board picked: the menu at the mouse (`foeMenu`): strike which part,
+    // attack, breach. Fighters alone attack at once, as before.
+    if (it?.kind === 'foe' && this.foeMenu(x, y, it.id, shift)) return;
     // A Kiln ship adrift that a mission wants (missions.mjs `foeOrder`): the Shrike breaches her, a cutter docks.
     if (it?.kind === 'foe') return this.orderAll((g) => this.G.missions?.foeOrder?.(g, it.id) ?? (g.kind !== 'carrier' ? { move: 'attack', foe: it.id } : null), shift);
     if (it) return this.orderAll((g) => (g.kind !== 'carrier' && g.id !== it.id ? { move: 'escort', of: it.id } : null), shift);
@@ -591,6 +613,7 @@ export class SpaceMap {
     this.sel = s;
     this.many = [];
     this.arm = null;
+    this.popClose();
     if (centre && s) this.remember(s.id), (this.follow = s.id);
     this.cardHtml = '';
   }
@@ -610,6 +633,7 @@ export class SpaceMap {
   disarm() {
     this.arm = null;
     this.cardHtml = '';
+    this.popClose();
   }
 
   give(x, y, shift) {
@@ -625,13 +649,17 @@ export class SpaceMap {
       this.orderAll((g) => (g.kind !== 'carrier' ? { move: 'attack', foe: it.id } : null), shift);
     } else if (a.verb === 'strike') {
       // The ship first, then which part of her (her card lists them, or 1 to n): `strikePart`.
-      const it = this.pick(x, y, { kinds: ['foe'] });
-      if (!it) return this.say('Click the ship to strike.');
-      if (!this.partsOf(it.id)) return this.say('No aim points known on that one: a Mattock needs a ship.');
-      this.arm = { verb: 'strikePart', id: a.id, foe: it.id, shift };
-      this.cardHtml = '';
+      // Only a ship with aim points: a click on her when her racked craft or her escorts sit over her takes her.
+      const it = this.pick(x, y, { kinds: ['foe'], only: (o) => !!this.partsOf(o.id) });
+      if (!it) return this.say(this.pick(x, y, { kinds: ['foe'] }) ? 'No aim points on that one: a Mattock needs a ship (the Ember Wife, a Cleaver).' : 'Click the ship to strike.');
+      this.foeMenu(x, y, it.id, shift, { strike: true });
       return;
-    } else if (a.verb === 'strikePart') return this.say('Pick the part to strike: on the card, or its number.');
+    } else if (a.verb === 'strikePart') {
+      // Another ship clicked: her parts instead. Anywhere else: the strike is called off.
+      const it = this.pick(x, y, { kinds: ['foe'], only: (o) => !!this.partsOf(o.id) });
+      if (it) return void this.foeMenu(x, y, it.id, a.shift, { strike: true });
+      return this.disarm();
+    }
     else if (a.verb === 'escort') {
       const it = this.pick(x, y, { kinds: ['carrier', 'flight', 'cutter', 'frigate'], not: u.id });
       if (!it) return this.say('Click one of ours to escort.');
@@ -653,6 +681,164 @@ export class SpaceMap {
     if (p.out) return this.say(`Her ${p.name.toLowerCase()} is out already.`);
     this.orderAll((g) => (g.bombers ? { move: 'strike', foe: a.foe, part: p.id } : null), a.shift);
     this.disarm();
+  }
+
+  // --- the menu at the mouse -----------------------------------------------------------------------------------------
+
+  /** The menu for enemy `foeId`, at screen point (x, y): with bombers picked, her parts to strike (a strike armed, so
+   *  1 to n pick one too); with the Shrike or a cutter picked and her a mission's Kiln ship, the breach (or why not
+   *  yet); and Attack. Over it, how it would go (`assess`). With `strike` (a strike armed and her clicked), the parts
+   *  even if nothing else would show. False (and nothing shown) when the ships picked have only Attack. */
+  foeMenu(x, y, foeId, shift = false, { strike = false } = {}) {
+    const F = this.fleet, f = F.foes().find((o) => o.id === foeId);
+    const us = this.picked().filter((g) => g.kind !== 'carrier');
+    if (!f || !us.length) return false;
+    const bombers = us.filter((g) => g.bombers), parts = bombers.length ? this.partsOf(f.id) : null;
+    const M = this.G.missions, T = f.kiln ? M?.thingOfUnit?.(f.id) : null;
+    const boarders = T ? us.filter((g) => g.kind === 'frigate' || g.kind === 'cutter') : [];
+    if (!strike && !parts && !boarders.length) return false;
+    this.popShift = shift;
+    this.popFoe = f.id;
+    const rows = [`<div class="p-head" style="--c:${COL.foe}"><b>${esc(f.name)}</b><span>${esc(typeof f.state === 'string' ? f.state : f.kind)}</span><button data-do="popClose" title="Close (Esc)">×</button></div>`];
+    rows.push(this.assessHtml(us, { foe: f.id }));
+    if (parts) {
+      this.arm = { verb: 'strikePart', id: bombers[0].id, foe: f.id, shift };
+      this.cardHtml = '';
+      const need = (p) => `${p.hits ?? 1} Mattock${(p.hits ?? 1) > 1 ? 's' : ''}`;
+      rows.push(`<div class="p-lbl">Strike her with ${esc(bombers.map((g) => g.short).join(', '))}: which part?</div><div class="p-row">${parts.map((p, i) => `<button class="small"${p.out ? ' disabled' : ''} data-do="strikePart" data-part="${esc(p.id)}" title="${esc(`${p.name}: ${need(p)} to put it out${p.out ? ' (out)' : p.got ? `, ${p.got} on it` : ''}`)}">${esc(p.name)} <kbd>${UNIT_KEY_LABEL[i] ?? ''}</kbd></button>`).join('')}</div>`);
+      const drive = parts.find((p) => p.does === 'drive');
+      if (drive && !drive.out) rows.push(`<div class="p-note">Her drive out, she is adrift: a prize to board.</div>`);
+    }
+    if (boarders.length) {
+      const st = M.m?.s.things[T.id], adrift = f.ref?.state === 'adrift' || st?.ks === 'adrift';
+      for (const g of boarders) {
+        const breach = g.kind === 'frigate' && !!g.berth?.P?.L?.collar && M.m?.s.collar !== 'wrecked';
+        if (g.kind === 'frigate' && !breach) continue;
+        const how = breach ? 'Breach her' : 'Board her';
+        if (adrift) rows.push(`<div class="p-row"><button class="small primary" data-do="popBoard" data-id="${esc(g.id)}" title="${breach ? 'Her collar to the hull under 4 m/s: twelve marines go in' : 'Docked alongside: her crew of three go across'}">${how} with the ${esc(g.short ?? g.name)}</button></div>`);
+        else rows.push(`<div class="p-row"><button class="small" data-do="popBoard" data-id="${esc(g.id)}" title="She keeps on her aft quarter, guns as her weapons state says, and goes in the moment her drive is out">${esc(g.short ?? g.name)}: stay on her, ${breach ? 'breach' : 'board'} once she is adrift</button></div><div class="p-note">${f.ref?.state === 'moored' ? 'She is moored, her drive whole' : 'Her drive is whole'}: ${breach ? 'a breach' : 'boarding'} wants her adrift.${bombers.length ? ' Strike her drive (above).' : ' Gold\'s Mattocks on her drive (Strike) stop her.'}</div>`);
+      }
+    }
+    rows.push(`<div class="p-row"><button class="small" data-do="popAttack" title="Guns on her, as the weapons state allows">Attack with ${us.length > 1 ? `all ${us.length}` : `the ${esc(us[0].short ?? us[0].name)}`}</button></div>`);
+    this.popAt(x, y, rows.join(''));
+    return true;
+  }
+
+  /** Shows the menu beside screen point (x, y), on whichever side has room. */
+  popAt(x, y, html) {
+    const P = this.pop;
+    P.innerHTML = html;
+    P.hidden = false;
+    const w = P.offsetWidth, h = P.offsetHeight;
+    P.style.left = `${Math.max(8, x + 16 + w > this.W - 8 ? x - 16 - w : x + 16)}px`;
+    P.style.top = `${Math.max(8, Math.min(this.H - h - 8, y - 20))}px`;
+  }
+
+  popClose() {
+    if (!this.pop || this.pop.hidden) return;
+    this.pop.hidden = true;
+    this.pop.innerHTML = '';
+    this.popFoe = null;
+  }
+
+  // --- how an order would go -----------------------------------------------------------------------------------------
+
+  /** How sending `us` (our groups) to `to` ({ foe } an enemy's id, or { at } a world point) would go: how far from
+   *  home, when they get there, how long the fighters' gas lasts there and whether a tanker is with them, and the odds
+   *  against what is there (play-test, 30 November 2026: plan like a space RTS, not blind). A list of { t, tone }:
+   *  tone 'good', 'warn', 'bad' or null. Rough by design: a planning aid, not the fight's own sums. */
+  assess(us, { foe = null, at = null } = {}) {
+    const F = this.fleet, G = this.G, out = [];
+    const f = foe ? F.foes().find((o) => o.id === foe) : null;
+    const P = f ? f.p : at;
+    if (!P || !us.length) return out;
+    const home = G.C.obj.position, far = P.distanceTo(home);
+    // When they get there: the slowest of them.
+    let eta = 0;
+    for (const u of us) {
+      const pl = this.planOf(u, P);
+      if (pl?.eta != null) eta = Math.max(eta, pl.eta);
+    }
+    out.push({ t: `${km(far)} from the carrier${eta ? ` · there in ${clockOf(eta)}` : ''}`, tone: null });
+    // The fighters' gas: the drive's propellant moves them, the jets' gas fights (tankers.mjs `GAS`).
+    const FL = G.L.fighter?.flight, tank = FL?.tank?.rcs ?? 3600, bingo = FL?.bingo ?? 0.33;
+    const flights = us.filter((u) => u.kind === 'flight');
+    if (flights.length) {
+      const leg = (eta || far / 400) * GAS.cruise + 40 * GAS.turn; // one way: coasting, and the turn and the flip
+      let worst = Infinity, who = null;
+      for (const u of flights) {
+        const cs = u.crafts.filter((c) => c.state !== 'lost');
+        if (!cs.length) continue;
+        const gas = Math.min(...cs.map((c) => c.gas ?? 1)) * tank;
+        const fight = (gas - bingo * tank - leg) / GAS.fight;
+        if (fight < worst) (worst = fight), (who = u);
+      }
+      const tk = F.groups.filter((t) => t.kind === 'tanker' && t.crafts.some((c) => c.state !== 'lost'));
+      const withThem = tk.find((t) => t.plan.some((s) => s.move === 'escort' && us.some((u) => u.id === s.of)));
+      const nearBy = !withThem && tk.find((t) => t.crafts.some((c) => c.out && c.pos(_v2).distanceTo(P) < (G.L.fighter?.rescue?.map?.reach ?? 15000)));
+      if (who && worst < Infinity) {
+        const mins = Math.max(0, worst / 60);
+        const tone = mins < 2 ? 'bad' : mins < 5 && !withThem ? 'warn' : 'good';
+        out.push({ t: `${who.short}: gas for ${mins < 1 ? 'under a minute' : `about ${Math.round(mins)} min`} of fighting there before bingo`, tone });
+      }
+      if (withThem) out.push({ t: `${withThem.short ?? withThem.name} is with them: at bingo they refuel out there`, tone: 'good' });
+      else if (nearBy) out.push({ t: `${nearBy.short ?? nearBy.name} is out within reach: at bingo they go to her hose`, tone: 'good' });
+      else out.push({ t: `No tanker with them: at bingo they turn for home, ${km(far)}. Pick a tanker and Escort (J) them`, tone: 'warn' });
+    }
+    // The odds: their guns and hulls against what is about her (or the point), Lanchester's way (fighting strength as
+    // the sum of hulls times the sum of guns), the craft on a Kiln carrier's racks counted in: they launch.
+    const ours = { hull: 0, dps: 0 }, theirs = { hull: 0, dps: 0 }, names = new Map();
+    for (const u of us) for (const c of u.crafts) {
+      if (c.state === 'lost') continue;
+      const gun = GUNS[c.bomber ? 'skua' : c.kind] ?? (c.kind === 'tanker' ? null : GUNS.cutter);
+      ours.hull += c.hull ?? c.hullMax ?? 0;
+      if (gun) ours.dps += gun.rate * gun.dmg * gun.base * (c.kind === 'frigate' ? c.turrets ?? 1 : 1);
+    }
+    const R = 8000;
+    let racked = 0;
+    for (const o of F.foes()) {
+      if (!o.id || !F.hostile(o) || o.p.distanceTo(P) > R) continue;
+      const s = this.foeStrength(o);
+      theirs.hull += s.hull;
+      theirs.dps += s.dps;
+      const k = o.kind === 'crucible' ? 'carrier' : o.kind;
+      names.set(k, (names.get(k) ?? 0) + 1);
+      if (o.kind === 'crucible') for (const r of o.ref.racks ?? []) if (r.craft && r.kind) {
+        const K = KILN[r.kind];
+        theirs.hull += K?.hull ?? 0;
+        theirs.dps += r.kind === 'spark' ? K.gun.rate * K.gun.dmg * K.gun.base : 8;
+        racked++;
+      }
+    }
+    if (theirs.hull > 0) {
+      const odds = (ours.hull * ours.dps) / Math.max(1, theirs.hull * theirs.dps);
+      const what = [...names].map(([k, n]) => `${n} ${k}${n > 1 ? 's' : ''}`).join(', ') + (racked ? `, ${racked} more on her racks` : '');
+      const word = odds >= 2 ? 'in our favour' : odds >= 0.7 ? 'about even' : `against us, about 1 to ${Math.round(1 / odds)}`;
+      out.push({ t: `Within ${km(R)} of ${f ? 'her' : 'there'}: ${what}. Odds ${word}`, tone: odds >= 2 ? 'good' : odds >= 0.7 ? 'warn' : 'bad' });
+      if (us.some((u) => u.bombers) && f && this.partsOf(f.id)) out.push({ t: `Mattocks on the rails: ${us.filter((u) => u.bombers).reduce((a, u) => a + u.crafts.reduce((b, c) => b + F.railsLeft(c), 0), 0)} · her point defence takes some: send them together`, tone: null });
+    } else if (f || at) out.push({ t: `Nothing hostile within ${km(R)} of ${f ? 'her' : 'there'} now`, tone: 'good' });
+    return out;
+  }
+
+  /** A foe's hull and guns (damage a second, roughly), for `assess`. */
+  foeStrength(o) {
+    const u = o.ref;
+    if (o.kiln) {
+      const K = KILN[o.kind], g = K?.gun, pd = K?.pdc;
+      let dps = 0;
+      if (g) dps += g.every > 2 ? (g.dmg * g.base) / g.every : (g.rate ?? 1) * g.dmg * g.base;
+      if (pd) dps += pd.rate * pd.dmg * pd.base;
+      if (o.kind === 'clinker') dps += 8; // her torpedoes, spread over a sortie
+      return { hull: u.hull ?? K?.hull ?? 0, dps };
+    }
+    const gun = GUNS[o.kind];
+    return { hull: u?.hull ?? 0, dps: gun ? gun.rate * gun.dmg * gun.base : 0 };
+  }
+
+  /** `assess` as rows for a menu or card. */
+  assessHtml(us, to) {
+    const L = this.assess(us, to);
+    return L.length ? `<div class="p-assess">${L.map((l) => `<div class="${l.tone ?? ''}">${esc(l.t)}</div>`).join('')}</div>` : '';
   }
 
   /** The part chooser on a bomber's card while a strike waits for its part. */
@@ -722,6 +908,17 @@ export class SpaceMap {
       return;
     }
     if (what === 'strikePart') return this.strikePart(d.part);
+    if (what === 'popClose') return this.disarm();
+    if (what === 'popAttack' && this.popFoe) {
+      const foe = this.popFoe;
+      this.orderAll((g) => (g.kind !== 'carrier' ? { move: 'attack', foe } : null), this.popShift);
+      return this.disarm();
+    }
+    if (what === 'popBoard' && this.popFoe) {
+      const g = F.unit(d.id), step = g ? this.G.missions?.foeOrder?.(g, this.popFoe) : null;
+      if (step) this.send(g, step);
+      return this.disarm();
+    }
     if (what === 'strikeWith') {
       const g = F.unit(d.id), foe = this.sel?.kind === 'foe' ? this.sel.id : null;
       if (g && foe) this.select({ kind: 'unit', id: g.id }, true), (this.arm = { verb: 'strikePart', id: g.id, foe }), (this.cardHtml = '');
@@ -958,7 +1155,7 @@ export class SpaceMap {
       }
       const hull = out.reduce((a, c) => a + c.hull / c.hullMax, 0) / out.length;
       const rel = _v.copy(lead.real ? G.fighter.body.vel : lead.s?.v ?? cs.v).sub(cs.v);
-      this.blip(p, planeY, { kind: u.kind, id: u.id, col: u.bingo ? COL.arm : u.colour, size: u.kind === 'frigate' ? 8 : u.kind === 'cutter' ? 6 : 5, shape: u.kind === 'flight' ? 'tri' : 'diamond', label: `${u.short}${u.kind === 'flight' && !u.rider ? ` ×${out.length}` : ''}${u.bingo ? ' BINGO' : ''}`, sub: `${km(p.distanceTo(cs.p))} · ${Math.round(rel.length())} m/s${hull < 0.98 ? ` · hull ${Math.round(hull * 100)}%` : ''}`, vel: rel, nose: lead.s?.nose, r });
+      this.blip(p, planeY, { kind: u.kind, id: u.id, col: u.bingo ? COL.arm : u.colour, size: u.kind === 'frigate' ? 8 : u.kind === 'cutter' ? 6 : 5, shape: u.kind === 'flight' ? 'tri' : 'diamond', label: `${u.short}${u.kind === 'flight' && !u.rider ? ` ×${out.length}` : ''}${u.bombers ? ` · ${out.reduce((a, c) => a + this.fleet.railsLeft(c), 0)} MT` : ''}${u.bingo ? ' BINGO' : ''}`, sub: `${km(p.distanceTo(cs.p))} · ${Math.round(rel.length())} m/s${hull < 0.98 ? ` · hull ${Math.round(hull * 100)}%` : ''}`, vel: rel, nose: lead.s?.nose, r });
     }
     // Theirs.
     for (const f of foes) {
@@ -1360,7 +1557,15 @@ export class SpaceMap {
     const a = this.arm, u = this.fleet.unit(a.id), g = this.g;
     if (!u) return;
     g.fillStyle = COL.arm;
-    if (a.verb !== 'move') return void g.fillText(a.verb === 'attack' ? 'click a contact to attack' : a.verb === 'strike' ? 'click the ship to strike' : a.verb === 'strikePart' ? 'pick the part: on the card, or its number' : 'click one of ours to escort', this.mouse.x + 14, this.mouse.y + 18);
+    if (a.verb !== 'move') {
+      g.fillText(a.verb === 'attack' ? 'click a contact to attack' : a.verb === 'strike' ? 'click the ship to strike' : a.verb === 'strikePart' ? 'pick the part: in the menu, or its number' : 'click one of ours to escort', this.mouse.x + 14, this.mouse.y + 18);
+      // Over an enemy: how it would go (`assess`), under the words.
+      if ((a.verb === 'attack' || a.verb === 'strike') && this.mouse.in) {
+        const it = this.pick(this.mouse.x, this.mouse.y, { kinds: ['foe'] });
+        if (it) this.assessLines(this.assess(this.picked().filter((u) => u.kind !== 'carrier'), { foe: it.id }), this.mouse.x + 14, this.mouse.y + 32);
+      }
+      return;
+    }
     const base = this.where(u.id, new THREE.Vector3());
     if (!base) return;
     const L = this.lift, level = base.y;
@@ -1426,6 +1631,20 @@ export class SpaceMap {
     if (l3) g.fillText(l3, x, t.y + 10);
     g.fillStyle = COL.muted;
     g.fillText(l2, x, t.y + (l3 ? 24 : 10));
+    // How it would go: gas, a tanker, what is about the point (`assess`), worked out a few times a second.
+    const now = performance.now();
+    if (!this.armSays || now - this.armSays.t > 250 || this.armSays.p.distanceToSquared(at) > 1) this.armSays = { t: now, p: at.clone(), L: this.assess(this.picked().filter((o) => o.kind !== 'carrier'), { at }).slice(1) };
+    this.assessLines(this.armSays.L, x, t.y + (l3 ? 38 : 24));
+  }
+
+  /** `assess`'s lines drawn on the map's canvas from (x, y) down, each in its tone's colour. */
+  assessLines(L, x, y) {
+    const g = this.g, tone = { good: COL.ours, warn: COL.unk, bad: COL.foe };
+    x = Math.min(x, this.W - 8 - Math.max(0, ...L.map((l) => g.measureText(l.t).width)));
+    L.forEach((l, i) => {
+      g.fillStyle = tone[l.tone] ?? COL.text;
+      g.fillText(l.t, Math.max(8, x), y + i * 14);
+    });
   }
 
   /** A formation's slots at its point: a dashed ring for each ship, the room she takes, in her colour (her name with

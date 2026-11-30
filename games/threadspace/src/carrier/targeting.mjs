@@ -147,6 +147,8 @@ export class Targeting {
     }
     // The ship this page is, when you are not at her helm or in her turret; the host on a carried ship's page.
     if (seat === 'fighter' && G.C?.obj) out.push({ ref: G.C, side: 'ours', kind: 'carrier', name: G.L.name ?? 'Carrier', p: G.C.obj.position, v: G.body.vel, hull: null, known: true });
+    // The Kiln's ships on a carried page (ram.mjs `ships`: the carrier's page left them in the fleet note).
+    if (!G.kiln?.units?.length) for (const k of G.ram?.ships ?? []) out.push({ ref: k, side: 'foe', kind: k.kind, name: k.name ?? k.kind, p: k.obj.position, v: k.v, hull: null, known: true });
     if (G.host?.obj) out.push({ ref: G.host, side: 'ours', kind: 'carrier', name: G.host.name ?? 'Carrier', p: G.host.obj.getWorldPosition(new THREE.Vector3()), v: new THREE.Vector3(), hull: null, known: true });
     // The mission's objectives: a thing an open objective wants.
     const M = G.missions, m = M?.m;

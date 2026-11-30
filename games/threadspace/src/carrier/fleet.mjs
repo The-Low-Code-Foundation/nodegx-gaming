@@ -82,7 +82,7 @@ const FLIGHT_SIZE = 3;
 /** Wingmen's slots off the lead, in her frame (x to starboard, z aft), metres. */
 const SLOTS = [[0, 0, 0], [-90, 10, 70], [90, -10, 70], [-180, 20, 140], [180, -20, 140]];
 /** Cheap guns: reach (m), rounds a second while firing, damage a hit, how often a burst is rolled (s). */
-const GUNS = {
+export const GUNS = {
   fighter: { range: 1800, rate: 4.5, dmg: 3, every: 0.5, base: 0.65, speed: 1100, cone: 0.06, fixed: true }, // her chin guns: along her nose only
   skua: { range: 1800, rate: 5.5, dmg: 2.2, every: 0.5, base: 0.5 }, // her gunner's twin cannon (tools/skua.mjs `turret.gun`), aft only, rolled as any
 
@@ -590,7 +590,7 @@ export class Fleet {
     const f = s.move === 'move' && s.form ? this.forms.get(s.form) : null;
     if (f) return `move in ${FORM_NAME[f.shape]} to a point ${km(f.at.distanceTo(this.G.C.obj.position))} from the carrier`;
     if (s.move === 'move') return `move to a point ${km(s.at.distanceTo(this.G.C.obj.position))} from the carrier`;
-    if (s.move === 'attack') return `attack the ${this.foe(s.foe)?.name.toLowerCase() ?? 'contact'}`;
+    if (s.move === 'attack') return `attack the ${this.foe(s.foe)?.name.toLowerCase() ?? 'contact'}${s.board ? `, then ${u?.kind === 'frigate' ? 'breach' : 'board'} her once her drive is out` : ''}`;
     if (s.move === 'strike') return `strike the ${this.foe(s.foe)?.name.toLowerCase() ?? 'contact'}'s ${this.strikeTarget(s)?.part.name.toLowerCase() ?? s.part}`;
     if (s.move === 'escort') return `escort the ${s.of?.startsWith('m:') ? this.G.missions?.thingName(s.of.slice(2)) ?? 'ship' : this.unit(s.of)?.name.toLowerCase() ?? 'carrier'}`;
     if (s.move === 'refuel') return `to ${this.unit(s.of)?.name ?? 'a tanker'} for gas`;
@@ -949,6 +949,7 @@ export class Fleet {
     if (s?.move === 'refuel') return this.tankers.refuelFrame(g, dt);
     g.fighting = false;
     if (this.autoEngage(g, dt)) s = g.step;
+    if (s?.move === 'attack' && s.board && this.boardNow(g, s)) s = g.step;
     if (s?.move === 'attack') {
       const F = this.attackTarget(g, s);
       if (!F) return this.attackOver(g, s);
@@ -1147,6 +1148,19 @@ export class Fleet {
     s.hulk = false;
     for (const c of g.crafts) c.tgtId = null;
     return N;
+  }
+
+  /** An attack that is to board her (missions.mjs `kilnOrder`, `board`): once she is adrift, the boarding order in its
+   *  place (the Shrike's breach, a cutter's dock). True when it was given. */
+  boardNow(g, s) {
+    const F = this.foe(s.foe);
+    if (!F?.kiln || F.ref.state !== 'adrift') return false;
+    const st = this.G.missions?.kilnOrder?.(g, s.board);
+    if (!st || st.move !== 'salvage') return false;
+    g.plan[0] = { ...st, t: this.time };
+    this.begin(g);
+    this.tankers.radio(g, `${F.name} is adrift. Going in to ${g.kind === 'frigate' ? 'breach' : 'board'} her.`);
+    return true;
   }
 
   /** The attack is over, nothing left to fight: on with the rest of the plan (or holding), the flight forming up. */

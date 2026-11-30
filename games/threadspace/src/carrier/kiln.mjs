@@ -130,7 +130,7 @@ export class Kiln {
     u.noseStart = n.clone();
     if (kind === 'crucible') u.racks = obj.userData.racks.map((r, i) => ({ ...r, side: i < 4 ? 'rack-port' : 'rack-stbd', i, refuelT: 0 }));
     this.units.push(u);
-    if (kind === 'crucible' || kind === 'cleaver') (this.G.guns.aimTargets ??= []).push(this.aimTarget(u));
+    if (kind === 'crucible' || kind === 'cleaver') (this.G.guns.aimTargets ??= []).push((u.aim = this.aimTarget(u)));
     return u;
   }
 
@@ -676,6 +676,13 @@ export class Kiln {
     };
   }
 
+  /** Part `k` of `u` wrecked, however (a Mattock, guns, a slug): her aim point out too, so a strike on it is over
+   *  (fleet.mjs `strikeFire` reads the aim points) and the sight shows it out. */
+  aimOut(u, k) {
+    const a = u.aim?.aims.by[k];
+    if (a && !a.out) (a.out = true), (a.got = Math.max(a.got, a.hits ?? 1));
+  }
+
   /** Where part `k` of `u` is in the world. */
   aimWorld(u, k, out) {
     const a = u.obj.userData.aims?.[k];
@@ -689,6 +696,7 @@ export class Kiln {
     P.hp = Math.max(0, P.hp - dmg);
     const took = was - P.hp;
     u.hull = Object.values(u.parts).reduce((s, p) => s + p.hp, 0);
+    if (P.hp <= 0) this.aimOut(u, part);
     // Her people: hits where they live kill some, the hands first (there are more of them, and nowhere to go).
     if (P.does === 'crew' && took > 0) {
       u.toll = (u.toll ?? 0) + (took / P.max) * (u.crew.hands + u.crew.wardens) * 0.25; // a share of them, carried over
@@ -738,16 +746,25 @@ export class Kiln {
 
   // --- across a crossing -----------------------------------------------------------------------------------------------
 
-  /** The ships adrift, for a carried ship's page (ram.mjs: the Shrike's breach flown by hand), in `frame` (the
-   *  carrier's): { id, thing (the mission's, via `thingOf`), kind, name, state, p, q, wardens }. */
-  near(frame, thingOf = () => null) {
+  /** The Kiln's ships for a carried ship's page (ram.mjs: shown and moving there, and the ones adrift breached by
+   *  hand), in `frame` (the carrier's): { id, thing (the mission's, via `thingOf`), kind, name, state, p, q, v, a,
+   *  wardens }. `v` her velocity against the carrier and `a` her drive's push, both in that frame, so she goes on as
+   *  she was going (play-test, 30 November 2026: taking the Shrike's helm, the Ember Wife running alongside on the map
+   *  was missing from her page, or stood still while you flew on at her speed). */
+  near(frame, thingOf = () => null, vel = null) {
     frame.updateMatrixWorld(true);
     const qi = frame.getWorldQuaternion(new THREE.Quaternion()).invert();
-    return this.units.filter((u) => u.state === 'adrift' && (u.kind === 'cleaver' || u.kind === 'crucible')).map((u) => ({
-      id: u.id, thing: thingOf(u.id)?.id ?? null, kind: u.kind, name: thingOf(u.id)?.name ?? u.name, state: u.state,
-      p: frame.worldToLocal(u.obj.getWorldPosition(new THREE.Vector3())).toArray().map((x) => Math.round(x * 100) / 100),
-      q: qi.clone().multiply(u.obj.getWorldQuaternion(new THREE.Quaternion())).toArray(), wardens: Math.max(0, (u.crew?.wardens ?? 0))
-    }));
+    const r2 = (x) => Math.round(x * 100) / 100;
+    return this.live().filter((u) => u.state !== 'broken').map((u) => {
+      const v = u.body.vel.clone().sub(vel ?? _d.set(0, 0, 0)).applyQuaternion(qi);
+      const a = u.state === 'run' || u.state === 'castoff' ? u.nose.clone().multiplyScalar(u.K.accel ?? 0).applyQuaternion(qi) : new THREE.Vector3();
+      return {
+        id: u.id, thing: thingOf(u.id)?.id ?? null, kind: u.kind, name: thingOf(u.id)?.name ?? u.name, state: u.state,
+        p: frame.worldToLocal(u.obj.getWorldPosition(new THREE.Vector3())).toArray().map(r2),
+        q: qi.clone().multiply(u.obj.getWorldQuaternion(new THREE.Quaternion())).toArray(), v: v.toArray().map(r2), a: a.toArray().map(r2),
+        wardens: Math.max(0, (u.crew?.wardens ?? 0))
+      };
+    });
   }
 
   /** What to keep in the voyage's fleet note (fleet.mjs `save`), world metres. */
@@ -775,7 +792,7 @@ export class Kiln {
       const racks = d.racks?.map((r) => r?.kind ?? null);
       const u = this.add({ kind: d.kind, id: d.id, name: d.name, at: d.at, nose: d.nose, state: d.state, vel: d.vel, racks });
       Object.assign(u, { t: d.t, crew: d.crew, lost: d.lost, gas: d.gas, torps: d.torps, torpHits: d.torpHits, boarded: !!d.boarded });
-      for (const [k, [hp, n]] of Object.entries(d.parts)) if (u.parts[k]) (u.parts[k].hp = hp), (u.parts[k].torpsTaken = n);
+      for (const [k, [hp, n]] of Object.entries(d.parts)) if (u.parts[k]) (u.parts[k].hp = hp), (u.parts[k].torpsTaken = n), hp <= 0 && this.aimOut(u, k);
       u.hull = Object.values(u.parts).reduce((a, p) => a + p.hp, 0);
       if (d.jumpPoint) u.jumpPoint = new THREE.Vector3(...d.jumpPoint);
       if (d.station) u.station = new THREE.Vector3(...d.station);

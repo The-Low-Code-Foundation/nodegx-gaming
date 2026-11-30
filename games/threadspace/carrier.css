@@ -549,3 +549,19 @@ body.d-roster #c-ship { max-height: 200px; overflow-y: auto; }
 #c-wheel .w-crowd .w-p { opacity: 0.85; }
 #c-wheel .w-crowd .w-z { opacity: 0.7; }
 #c-wheel .w-more { fill: #c9d3dd; font: 600 11px system-ui, sans-serif; text-anchor: middle; dominant-baseline: middle; opacity: 0.85; }
+
+/* The map's menu at the mouse (space-map.mjs `foeMenu`): a right click on an enemy with bombers or a boarder picked. */
+#c-mappop { position: absolute; z-index: 23; width: 300px; background: rgba(10, 12, 16, 0.94); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font-size: 12px; color: var(--text); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.5); }
+#c-mappop[hidden] { display: none; }
+#c-mappop .p-head { display: flex; align-items: baseline; gap: 8px; border-left: 3px solid var(--c); padding-left: 8px; margin-bottom: 6px; }
+#c-mappop .p-head b { font-size: 14px; }
+#c-mappop .p-head span { color: var(--muted); font-size: 11px; flex: 1; }
+#c-mappop .p-head button { background: none; border: none; color: var(--muted); font-size: 16px; padding: 0 4px; }
+#c-mappop .p-assess { font-size: 11px; line-height: 1.45; margin: 4px 0 8px; padding: 5px 7px; background: rgba(255, 255, 255, 0.04); border-radius: 5px; }
+#c-mappop .p-assess .good { color: #7dffb0; }
+#c-mappop .p-assess .warn { color: #ffc24a; }
+#c-mappop .p-assess .bad { color: #ff6a5a; }
+#c-mappop .p-lbl { font-family: var(--mono); font-size: 10px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); margin: 6px 0 3px; }
+#c-mappop .p-row { display: flex; flex-wrap: wrap; gap: 5px; margin: 4px 0; }
+#c-mappop .p-note { color: var(--muted); font-size: 11px; margin: 2px 0 4px; }
+#c-mappop kbd { font-family: var(--mono); font-size: 10px; color: var(--accent); border: 1px solid var(--accent); border-radius: 3px; padding: 0 4px; margin-left: 3px; }

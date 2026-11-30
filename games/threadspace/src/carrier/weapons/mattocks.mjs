@@ -165,6 +165,16 @@ export const mattockParts = {
     const F = t.mattock.foe, K = t.mattock.K;
     if (!tp || !F.live()) return;
     if (t.pos.distanceTo(tp) < K.fuse + 2) return this.mattockHit(t, t.pos);
+    // Swept: where it came nearest its point over this step (the point moving at her velocity), so a step of the map's
+    // time compression cannot carry it through the fuse unseen (play-test, 30 November 2026: every Mattock of a strike
+    // flown at a quarter second a step went past its drive and was spent).
+    const step = t.pos.distanceTo(t.prev), sp = t.vel.length();
+    if (step > K.fuse && sp > 1) {
+      const dt = step / sp, vT = F.vel ? F.vel(_c) : _c.set(0, 0, 0);
+      const a = _a.copy(t.prev).sub(tp).addScaledVector(vT, dt), b = _w.copy(t.pos).sub(tp), ab = _o.subVectors(b, a);
+      const k = Math.max(0, Math.min(1, -a.dot(ab) / Math.max(1e-6, ab.lengthSq())));
+      if (a.addScaledVector(ab, k).length() < K.fuse + 2) return this.mattockHit(t, _w.copy(tp).add(a));
+    }
     if (F.R && F.obj.position.distanceTo(t.pos) < K.fuse + F.R.K.size[2] * 0.5 && this.hitsRaider(t.prev, t.pos, _b)) return this.mattockHit(t, _b);
   },
 

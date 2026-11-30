@@ -8,9 +8,11 @@
 //   the marines are hurt.
 // - `wreck` and over: the collar crumples. No breach, her bow holed badly; the Kiln ship takes the knock too.
 //
-// The Kiln are not on this page (kiln.mjs runs on the carrier's): the carrier's page leaves the ships adrift near you in
-// the voyage's fleet note (`fleet.kiln`, kiln.mjs `near`, in her frame), and they are built here from the same looks
-// (kiln-ships.mjs), standing still in the host's frame. A breach writes the voyage's prize record (`kiln: true`,
+// The Kiln are not on this page (kiln.mjs runs on the carrier's): the carrier's page leaves their ships in the voyage's
+// fleet note (`fleet.kiln`, kiln.mjs `near`, in her frame, with each one's velocity and drive), and they are built here
+// from the same looks (kiln-ships.mjs) and go on as they were going: the ones under way at their velocity and push
+// (`ships`, which the targeting sees: targeting.mjs), the ones adrift drifting (`targets`, the collar's). They do not
+// fight here: the cheap fight is the carrier's page's. On a frigate without a collar (the Heron) they are only shown. A breach writes the voyage's prize record (`kiln: true`,
 // `breach: true`, the fight with the knocks in it), which the carrier's page takes into the mission as the map's breach
 // would (missions.mjs `fromPrize`). E then goes into the fight aboard a Cleaver (boarding.mjs); the Ember Wife's is
 // fought on the map. The collar runs out by itself inside `RAM.arm` m of one of them and in again when you are clear.
@@ -19,7 +21,7 @@
 import * as THREE from 'three';
 import { BREACH, CheapBoarding } from '../core/prize.mjs';
 import { setPrize, goAboard, loadVoyage } from '../core/voyage.mjs';
-import { cleaver, crucible } from './kiln-ships.mjs';
+import { cleaver, crucible, spark, clinker } from './kiln-ships.mjs';
 
 export const RAM = {
   arm: 400, // m: inside this of a Kiln ship adrift, the collar runs out (fittings.mjs)
@@ -38,8 +40,9 @@ export class Ram {
    *  `ship` her integrity; `say(text, secs)`. */
   constructor(G, { C, L, host, world, body, thrusters, ship, say }) {
     Object.assign(this, { G, C, L, host, world, body, thrusters, ship, say });
-    this.K = L.collar;
-    this.targets = [];
+    this.K = L.collar ?? null;
+    this.targets = []; // the ones adrift a breach can take (the collar's)
+    this.ships = []; // every one shown: { id, kind, name, state, obj, v (world), a (world), adrift }
     this.done = null; // { thing, result, speed } once she has hit one
     this.rigid = false;
     this.el = document.createElement('div');
@@ -50,22 +53,43 @@ export class Ram {
     this.build();
   }
 
-  /** The Kiln ships adrift near her, from the fleet note the carrier's page left (kiln.mjs `near`). */
+  /** The Kiln's ships, from the fleet note the carrier's page left (kiln.mjs `near`), in the host's frame put into
+   *  the world here (the host stands still on this page). */
   build() {
     const list = loadVoyage().fleet?.kiln ?? [];
     const H = this.host;
     H.obj.updateMatrixWorld(true);
     const hq = H.frame.getWorldQuaternion(new THREE.Quaternion());
+    const LOOK = { crucible, cleaver, spark, clinker };
     for (const k of list) {
-      if (k.state !== 'adrift' || !k.thing) continue;
-      const obj = k.kind === 'crucible' ? crucible() : cleaver();
+      if (!LOOK[k.kind]) continue;
+      const obj = LOOK[k.kind]();
       obj.traverse((o) => o.isMesh && (o.frustumCulled = false));
       obj.position.copy(H.frame.localToWorld(new THREE.Vector3(...k.p)));
       obj.quaternion.copy(hq).multiply(new THREE.Quaternion(...k.q));
+      obj.name = `kiln-${k.id}`;
       this.world.add(obj);
       obj.updateMatrixWorld(true);
+      const adrift = k.state === 'adrift';
+      const ship = {
+        ...k, obj, adrift,
+        v: new THREE.Vector3(...(k.v ?? [0, 0, 0])).applyQuaternion(hq),
+        a: adrift ? new THREE.Vector3() : new THREE.Vector3(...(k.a ?? [0, 0, 0])).applyQuaternion(hq)
+      };
+      this.ships.push(ship);
+      if (!adrift || !k.thing || (k.kind !== 'cleaver' && k.kind !== 'crucible')) continue;
       const size = obj.userData.size ?? [6, 4.5, 25]; // half extents (kiln.mjs `K.size`)
-      this.targets.push({ ...k, obj, half: new THREE.Vector3(...size) });
+      this.targets.push(Object.assign(ship, { half: new THREE.Vector3(...size) }));
+    }
+  }
+
+  /** Each one on as she was going (`ships`): her drive's push, her velocity. A ship clamped to the Shrike moves with her
+   *  (main.mjs holds them both). */
+  move(dt) {
+    for (const t of this.ships) {
+      if (this.rigid && this.held === t) continue;
+      t.v.addScaledVector(t.a, dt);
+      t.obj.position.addScaledVector(t.v, dt);
     }
   }
 
@@ -76,6 +100,7 @@ export class Ram {
   }
 
   frame(dt) {
+    this.move(dt);
     if (!this.K || !this.targets.length) return;
     if (this.rigid) return this.draw(null, 0, 0);
     const C = this.C;
@@ -90,7 +115,8 @@ export class Ram {
     }
     // The collar: out near one of them, in again when clear.
     if (C.fittings?.goal) C.fittings.goal.collar = !this.done && bd < RAM.arm;
-    const speed = this.body.vel.length();
+    // The speed she meets her at: against her drift (she is not standing still in the host's frame).
+    const speed = best ? _b.copy(this.body.vel).sub(best.v).length() : this.body.vel.length();
     if (!this.done && best && bd <= RAM.pad) this.hit(best, speed);
     this.draw(best, bd, speed);
   }
@@ -113,8 +139,12 @@ export class Ram {
       setPrize({ id: t.thing, ship: t.kind === 'cleaver' ? 'cleaver' : null, name: t.name, kiln: true, breach: true, by: this.unit(), state: 'rammed', wrecked: true, speed: Math.round(speed * 10) / 10 });
       return this.say(`${speed.toFixed(1)} m/s: the collar crumples against ${this.theOf(t)}. No breach, and her bow is holed.`, 7);
     }
-    // The claws bite: held to her from now on.
+    // The claws bite: held to her from now on (she stops drifting: the two are one hulk on this page).
     this.rigid = true;
+    this.held = t;
+    t.v.set(0, 0, 0);
+    this.host.obj.updateMatrixWorld(true);
+    t.p = this.host.frame.worldToLocal(t.obj.position.clone()).toArray().map((x) => Math.round(x * 100) / 100); // where she is now
     this.T = this.C.obj.position.clone();
     this.Tq = this.C.obj.quaternion.clone();
     const party = BREACH.party, wardens = t.wardens ?? 6;
@@ -185,6 +215,6 @@ export class Ram {
   }
 
   info() {
-    return { targets: this.targets.map((t) => ({ thing: t.thing, kind: t.kind, p: t.obj.position.toArray().map(Math.round) })), done: this.done, rigid: this.rigid, rec: this.rec ?? null };
+    return { ships: this.ships.map((t) => ({ id: t.id, kind: t.kind, state: t.state, v: Math.round(t.v.length()) })), targets: this.targets.map((t) => ({ thing: t.thing, kind: t.kind, p: t.obj.position.toArray().map(Math.round) })), done: this.done, rigid: this.rigid, rec: this.rec ?? null };
   }
 }

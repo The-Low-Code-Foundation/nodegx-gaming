@@ -354,13 +354,26 @@ export class Missions {
 
   /** Where thing `id` is now (world). */
   posOfThing(id, out = new THREE.Vector3()) {
+    const k = this.liveKiln(id);
+    if (k) return out.copy(k.obj.position);
     const p = this.m?.posOf(id);
     return p ? out.set(p.x, p.y, p.z) : null;
   }
 
   velOfThing(id, out = new THREE.Vector3()) {
+    const k = this.liveKiln(id);
+    if (k) return out.copy(k.body.vel);
     const v = this.m?.velOf(id) ?? { x: 0, y: 0, z: 0 };
     return out.set(v.x, v.y, v.z);
+  }
+
+  /** A Kiln ship's unit (kiln.mjs) while their fleet still flies her: where she is now, not where the rules last saw
+   *  her (they are not stepped while the briefing is up, and round to the decimetre). Null once she is a prize. */
+  liveKiln(id) {
+    const T = this.m?.byThing.get(id);
+    if (T?.kind !== 'kiln' || this.m.s.things[id]?.prize) return null;
+    const u = this.G.kiln?.units.find((x) => x.id === T.unit);
+    return u && !['jumped', 'broken', 'destroyed'].includes(u.state) ? u : null;
   }
 
   // --- the rules' world -----------------------------------------------------------------------------------------------
@@ -851,7 +864,10 @@ export class Missions {
     const m = this.m, T = m.thing(id), st = m.s.things[id], k = this.unitOf(id);
     if (!k || st?.end || st?.prize) return null;
     const breach = u.kind === 'frigate' && !!u.berth?.P?.L?.collar && m.s.collar !== 'wrecked';
-    if (st?.ks !== 'adrift' || st?.board?.phase === 'taken') return st?.board?.phase === 'taken' ? null : { move: 'attack', foe: k.id };
+    // Under way: an attack; for the Shrike or a cutter one that stays on her and boards the moment her drive is out
+    // (fleet.mjs `boardNow`), so the order a captain means ("take her") is the one given.
+    const adrift = st?.ks === 'adrift' || k.state === 'adrift'; // the fleet may see her go adrift a step before the rules
+    if (!adrift || st?.board?.phase === 'taken') return st?.board?.phase === 'taken' ? null : { move: 'attack', foe: k.id, ...(breach || u.kind === 'cutter' ? { board: id } : {}) };
     if (!breach && u.kind !== 'cutter') return this.note(`${this.capOf(id)} is adrift: boarding her wants the Shrike (or a cutter).`), null;
     const from = this.G.fleet.posOfUnit(u.id) ?? this.G.C.obj.position.clone();
     const off = from.clone().sub(k.obj.position);
@@ -872,8 +888,7 @@ export class Missions {
   foeOrder(g, foeId) {
     const T = this.thingOfUnit(foeId);
     if (!T || !this.m) return null;
-    const st = this.m.s.things[T.id];
-    return st?.ks === 'adrift' && (g.kind === 'frigate' || g.kind === 'cutter') ? this.kilnOrder(g, T.id) : null;
+    return g.kind === 'frigate' || g.kind === 'cutter' ? this.kilnOrder(g, T.id) : null;
   }
 
   /** A Kiln foe's card's own rows (space-map.mjs `foeCard`): the boarding, Breach with, Claim and Scuttle. */
