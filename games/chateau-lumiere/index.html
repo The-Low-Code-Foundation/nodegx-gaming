@@ -8,7 +8,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Cinzel+Decorative:wght@700&family=Cinzel:wght@600;700&family=Nunito:wght@500;700;800&display=swap" rel="stylesheet" />
     <!-- ?v= changes with each round of new panels, so a browser that kept the old style.css fetches the new one. -->
-    <link rel="stylesheet" href="style.css?v=round3" />
+    <link rel="stylesheet" href="style.css?v=round4" />
     <script type="importmap">
       { "imports": { "three": "./vendor/three/three.module.js", "three/addons/": "./vendor/three-addons/", "@pixiv/three-vrm": "./vendor/three-vrm/three-vrm.module.js" } }
     </script>
@@ -49,11 +49,20 @@
       </div>
       <div class="top-right">
         <div class="win bag" id="bag"></div>
+        <button class="win round book-btn" id="book-btn" title="Spellbook">📖</button>
         <button class="win round" id="menu-btn" title="Menu">☰</button>
       </div>
       <div id="where" class="win"></div>
       <div id="prompt" class="win" hidden></div>
       <div id="tip"></div>
+    </section>
+
+    <section id="spellbook" hidden>
+      <div class="win book">
+        <h2>📖 Your spellbook</h2>
+        <div id="sb-body"></div>
+        <div class="row" style="justify-content:center;margin-top:12px"><button class="big" id="sb-close">Close the book</button></div>
+      </div>
     </section>
 
     <section id="battle" hidden>
@@ -65,6 +74,7 @@
       </div>
       <div class="win" id="question" hidden>
         <svg id="q-moon" viewBox="0 0 40 40"><circle cx="20" cy="20" r="18" class="track" /><circle cx="20" cy="20" r="18" class="left" /><text x="20" y="25" text-anchor="middle">☾</text></svg>
+        <p id="q-spell"></p>
         <p id="q-prompt"></p>
         <div id="q-choices"></div>
         <p id="q-explain" hidden></p>

@@ -6,11 +6,22 @@
   "kind": "static",
   "play": "index.html",
   "readiness": "B",
-  "readinessNote": "Plays end to end: four hubs (the Grand Hall, the Swan Wing, the first floor up the staircase, the gardens outside), eleven rooms, turn-based battles, ten mini-games, a save in the browser. Room rules, rewards and creature stats are data (src/data.mjs) and the questions are a data bank (src/school/), but each room's 3D furniture is a function (src/castle.mjs, src/upstairs.mjs, src/grounds.mjs) and each hub's doors are placed by hand, so a new room means writing code there first.",
-  "buildYourOwn": "New rooms and rewards, new creatures (recoloured variants are one line), and a different curriculum: other times tables, another subject, your own question banks.",
+  "readinessNote": "Plays end to end: four hubs (the Grand Hall, the Swan Wing, the first floor up the staircase, the gardens outside), fourteen rooms, turn-based battles with a spellbook (seven spells that level up as you play the mini-games, elemental weak spots, streaks, shields and dodges), eleven mini-games that feed the fights (petals brew potions, pairs earn tin soldiers), a save in the browser. Room rules, rewards, spells and creature stats are data (src/data.mjs) and the questions are a data bank (src/school/), but each room's 3D furniture is a function (src/castle.mjs, src/upstairs.mjs, src/grounds.mjs) and each hub's doors are placed by hand, so a new room means writing code there first.",
+  "buildYourOwn": "New rooms and rewards, new spells (one entry in SPELLS), new creatures (recoloured variants are one line), and a different curriculum: other times tables, another subject, your own question banks.",
   "controls": "Tap or click to walk, drag to turn the camera; or arrow keys / WASD, Shift to sprint, Enter to use a door",
-  "devices": ["desktop", "tablet"],
-  "languages": ["en"],
-  "tags": ["3d", "maths", "rpg", "quiz", "anime"],
+  "devices": [
+    "desktop",
+    "tablet"
+  ],
+  "languages": [
+    "en"
+  ],
+  "tags": [
+    "3d",
+    "maths",
+    "rpg",
+    "quiz",
+    "anime"
+  ],
   "licence": "GPL-3.0 for the code; assets as listed in CREDITS.md"
 }

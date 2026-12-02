@@ -217,14 +217,13 @@ function makeCrown() {
   return g;
 }
 // The rose crown (the Rose Garden's): a twist of green leaves with roses round it, a big one at the front.
-function makeRoseCrown() {
+function makeRoseCrown(colours = [0xff6f9a, 0xffd0e0, 0xffe08a, 0xff9ab8]) {
   const g = new THREE.Group();
   const leaf = new THREE.MeshStandardMaterial({ color: 0x3f9a4a, roughness: 0.6 });
   const band = new THREE.Mesh(new THREE.TorusGeometry(0.112, 0.012, 6, 40), leaf);
   band.rotation.x = Math.PI / 2;
   band.position.y = 0.012;
   g.add(band);
-  const colours = [0xff6f9a, 0xffd0e0, 0xffe08a, 0xff9ab8];
   for (let i = 0; i < 12; i++) {
     const a = (i / 12) * Math.PI * 2, big = i === 0;
     const rose = new THREE.Mesh(new THREE.IcosahedronGeometry(big ? 0.03 : 0.02, 1), new THREE.MeshStandardMaterial({ color: colours[i % 4], roughness: 0.5, emissive: colours[i % 4], emissiveIntensity: 0.15, flatShading: true }));
@@ -529,9 +528,11 @@ export class Heroine {
     else if (hatId === 'crown') hat = makeCrown();
     else if (hatId === 'roses') hat = makeRoseCrown();
     else if (hatId === 'starcrown') hat = makeStarCrown();
+    // Round 4: the Orangery's crown of orange blossom, the rose crown's shape in white and orange.
+    else if (hatId === 'blossom') hat = makeRoseCrown([0xffffff, 0xffa53a, 0xfff4e0, 0xffc870]);
     if (hat) {
       // Placed in the body's frame (above and slightly behind the crown of the head), then hung on the head bone.
-      const at = { witch: [0, 0.135, -0.025, 0.82, -0.16], tiara: [0, 0.12, 0.01, 1, -0.12], bow: [0, 0.12, -0.11, 1, 0.2], chef: [0, 0.15, -0.02, 1, -0.08], crown: [0, 0.125, -0.005, 1, -0.1], roses: [0, 0.12, -0.005, 1, -0.12], starcrown: [0, 0.125, -0.005, 1, -0.1] }[hatId];
+      const at = { witch: [0, 0.135, -0.025, 0.82, -0.16], tiara: [0, 0.12, 0.01, 1, -0.12], bow: [0, 0.12, -0.11, 1, 0.2], chef: [0, 0.15, -0.02, 1, -0.08], crown: [0, 0.125, -0.005, 1, -0.1], roses: [0, 0.12, -0.005, 1, -0.12], blossom: [0, 0.12, -0.005, 1, -0.12], starcrown: [0, 0.125, -0.005, 1, -0.1] }[hatId];
       this.placeOn(head, hat, at);
       this.worn.hat = hat;
     }
@@ -541,7 +542,7 @@ export class Heroine {
     this.worn.skirt = skirt;
     const capeId = chef ? 'none' : look.cape;
     if (capeId !== 'none') {
-      const CAPES = { starlight: [0x4a55c8, 0xb8c4ff, true], midnight: [0x1c1650, 0xc8d4ff, true], riding: [0x2f6b4a, 0xf2d48a, false], stars: [0x10123a, 0xffe7a0, true] };
+      const CAPES = { starlight: [0x4a55c8, 0xb8c4ff, true], midnight: [0x1c1650, 0xc8d4ff, true], riding: [0x2f6b4a, 0xf2d48a, false], stars: [0x10123a, 0xffe7a0, true], night: [0x07081c, 0x9fb4ff, true] };
       const cape = makeCape(...(CAPES[capeId] ?? [0xe0609a, 0xffd3e6, false]));
       // Hung on the upper chest (so it turns with her body), but placed at the base of her neck.
       const chest = this.bones.upperChest, root = this.group.getWorldQuaternion(new THREE.Quaternion()).invert();

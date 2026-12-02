@@ -321,7 +321,7 @@ export function makeButterfly() {
 //   makeSoldier()  Captain Buttons, the Nursery's tin soldier (the Toy Box pairs)
 //   makeDiary()    great-aunt's diary, freed in the Royal Bedchamber; it floats, open, and shows her star map
 //   makeGnome()    Basile, the Rose Garden's gnome (the flower beds)
-//   makePegasus()  Étoile, the Stables' pegasus foal (grooming): also setLook(), mud spots to brush, eat(), fly()
+//   makePegasus()  Étoile, the Stables' pegasus (a CC0 horse model; loadPegasus() first): setLook(), mud spots to brush, eat(), fly()
 
 // A bouncing body for the happy mood, shared by the small friends.
 function moodBody() {
@@ -564,143 +564,189 @@ export function makeGnome() {
   };
 }
 
-// Étoile, a pegasus foal: white, long-legged, a mane and tail, little wings. For the grooming game:
-//   setLook({ mane, ribbon, blanket, hooves, sparkle }) colours (null = none), `mud` (the spots of mud on her coat:
-//   meshes to tap; brush(mesh) clears one), eat() (head down to the bucket), fly() (a little flight, resolves on landing).
+// Étoile, the pegasus. Round 5: the drawn-in-code foal ("it looks ridiculous", 12-02) became Quaternius's White Horse
+// (assets/animals/white-horse.glb, CC0, rigged, 13 animations), recoloured, with feathered wings, a ribbon, a blanket
+// and the mud spots fixed to its bones so they move with it. loadPegasus() must have resolved first (main.mjs boot).
+// For the grooming game: setLook({ mane, ribbon, blanket, hooves, sparkle }) colours (null = none), `mud` (meshes to
+// tap; brush(mesh) clears one), eat() (head down to the bucket), fly() (a little flight, resolves on landing). For a
+// fight: soar(true) gallops and flaps until soar(false). dispose() frees what is hers (the horse's mesh is shared).
+let horse = null;
+export async function loadPegasus() {
+  if (horse) return horse;
+  const [{ GLTFLoader }, SkeletonUtils] = await Promise.all([import('three/addons/loaders/GLTFLoader.js'), import('three/addons/utils/SkeletonUtils.js')]);
+  const gltf = await new GLTFLoader().loadAsync('assets/animals/white-horse.glb');
+  // The file has each clip twice ('Idle' and 'AnimalArmature|Idle'): keep the short names.
+  horse = { gltf, clone: SkeletonUtils.clone, clips: Object.fromEntries(gltf.animations.filter((a) => !a.name.includes('|')).map((a) => [a.name, a])) };
+  return horse;
+}
+
+const HORSE_SCALE = 0.28; // the model is 4.85 units tall: this makes her a 1.36 m foal (the Stables scale her up a little)
 export function makePegasus() {
+  if (!horse) throw new Error('makePegasus: call loadPegasus() first');
   const group = new THREE.Group();
-  const body = new THREE.Group();
+  const body = new THREE.Group(); // lifted and spun for her flight
   group.add(body);
-  const coat = std(0xfbf8ff, { roughness: 0.55 });
-  const pink = std(0xffd0e0, { roughness: 0.5 });
-  const hoofM = std(0xc8b0d8, { roughness: 0.4, metalness: 0.2 });
-  const maneM = std(0xffa8d0, { roughness: 0.6 });
-  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.2, 0.42, 8, 16), coat);
-  torso.rotation.z = Math.PI / 2;
-  torso.rotation.y = Math.PI / 2;
-  torso.position.y = 0.78;
-  torso.castShadow = true;
-  body.add(torso);
-  // Legs: thin, long (she is a foal), with hooves.
-  const legs = [];
-  for (const [x, z] of [[-0.11, 0.24], [0.11, 0.24], [-0.11, -0.24], [0.11, -0.24]]) {
-    const leg = new THREE.Group();
-    leg.position.set(x, 0.72, z);
-    body.add(leg);
-    const l = new THREE.Mesh(new THREE.CapsuleGeometry(0.045, 0.56, 4, 10), coat);
-    l.position.y = -0.33;
-    l.castShadow = true;
-    leg.add(l);
-    const hoof = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.058, 0.07, 12), hoofM);
-    hoof.position.y = -0.68;
-    leg.add(hoof);
-    legs.push(leg);
-  }
-  // The neck and head, up and forward (+z).
-  const neck = new THREE.Group();
-  neck.position.set(0, 0.88, 0.3);
-  body.add(neck);
-  const n = new THREE.Mesh(new THREE.CapsuleGeometry(0.1, 0.3, 6, 12), coat);
-  n.position.set(0, 0.18, 0.06);
-  n.rotation.x = 0.45;
-  neck.add(n);
-  const head = new THREE.Group();
-  head.position.set(0, 0.42, 0.15);
-  neck.add(head);
-  const skull = sphere(0.13, coat, 0, 0, 0, head);
-  skull.scale.set(0.95, 1, 1.05);
-  const muzzle = sphere(0.09, pink, 0, -0.07, 0.14, head);
-  muzzle.scale.set(1, 0.85, 1.1);
-  for (const s of [-1, 1]) {
-    sphere(0.012, std(0x8a4a6a), s * 0.035, -0.06, 0.235, head, 8);
-    const ear = new THREE.Mesh(new THREE.ConeGeometry(0.035, 0.1, 8), coat);
-    ear.position.set(s * 0.07, 0.13, -0.02);
-    ear.rotation.z = -s * 0.25;
-    head.add(ear);
-  }
-  const eyes = [-1, 1].map((s) => eye(0.04, 0x6a4ad8, head, s * 0.085, 0.03, 0.08, 0xfbf8ff));
-  for (const e of eyes) e.g.rotation.y = (e.g.position.x > 0 ? 1 : -1) * 0.5;
-  // The mane: a crest of soft lumps down the neck, and a forelock; the tail: a fan of them.
-  const maneBits = [];
-  for (let i = 0; i < 9; i++) {
-    const k = i / 8;
-    const bit = sphere(0.055 - k * 0.012, maneM, 0, 0.5 - k * 0.42, 0.08 - k * 0.2, neck, 10);
-    bit.scale.set(0.7, 1.2, 1);
-    maneBits.push(bit);
-  }
-  const forelock = sphere(0.05, maneM, 0, 0.12, 0.1, head, 10);
-  forelock.scale.set(1, 0.6, 1.2);
-  maneBits.push(forelock);
-  const tail = new THREE.Group();
-  tail.position.set(0, 0.86, -0.42);
-  body.add(tail);
-  for (let i = 0; i < 6; i++) {
-    const bit = sphere(0.06 - i * 0.004, maneM, 0, -i * 0.08, -i * 0.03, tail, 10);
-    bit.scale.set(0.8, 1.4, 0.8);
-    maneBits.push(bit);
-  }
-  // A ribbon (a bow on the forelock), a blanket over her back: hidden until picked.
-  const ribbonM = std(0xff5f9e, { roughness: 0.5 });
-  const ribbon = new THREE.Group();
-  ribbon.position.set(0, 0.17, 0.02);
-  head.add(ribbon);
-  for (const s of [-1, 1]) {
-    const loop = sphere(0.04, ribbonM, s * 0.04, 0, 0, ribbon, 10);
-    loop.scale.set(1.1, 0.7, 0.4);
-  }
-  const blanketM = std(0x7a5ad8, { roughness: 0.8, side: THREE.DoubleSide });
-  const blanket = new THREE.Mesh(new THREE.CylinderGeometry(0.235, 0.235, 0.4, 20, 1, true, -Math.PI * 0.55, Math.PI * 1.1), blanketM);
-  blanket.rotation.x = Math.PI / 2;
-  blanket.position.set(0, 0.79, -0.02);
-  body.add(blanket);
-  const trim = new THREE.Mesh(new THREE.TorusGeometry(0.236, 0.012, 6, 30, Math.PI * 1.1), std(0xf3cf6b, { metalness: 0.7, roughness: 0.3 }));
-  trim.rotation.set(0, 0, Math.PI * 0.5 - Math.PI * 0.55 + Math.PI);
-  trim.position.set(0, 0.79, 0.18);
-  body.add(trim);
-  // Wings on her shoulders, feathers fanned.
-  const wingM = std(0xffffff, { roughness: 0.45, emissive: 0xffe8f4, emissiveIntensity: 0.12, side: THREE.DoubleSide });
-  const wings = [-1, 1].map((s) => {
-    const w = new THREE.Group();
-    w.position.set(s * 0.17, 0.94, 0.12);
-    body.add(w);
-    for (let i = 0; i < 5; i++) {
-      const f = new THREE.Mesh(new THREE.CapsuleGeometry(0.035, 0.22 - i * 0.025, 4, 8), wingM);
-      f.position.set(s * (0.1 + i * 0.012), 0.06 + i * 0.012, -0.05 - i * 0.05);
-      f.rotation.set(-0.5 - i * 0.2, 0, -s * (1.0 + i * 0.05));
-      w.add(f);
+  const model = horse.clone(horse.gltf.scene);
+  model.scale.setScalar(HORSE_SCALE);
+  body.add(model);
+  const own = []; // geometries and materials made here, for dispose()
+  const mk = (m) => (own.push(m), m);
+  // Her colours: the model's materials by name, cloned so each Étoile can be dressed on her own.
+  const mats = {};
+  const COLOURS = { Main: 0xfbf8ff, Main_Light: 0xfff0f6, Muzzle: 0xffc8da, Hair: 0xffa8d0, Hooves: 0xc8b0d8 };
+  const meshes = [];
+  model.traverse((o) => {
+    if (!o.isMesh) return;
+    o.castShadow = true;
+    o.frustumCulled = false; // a skinned mesh's box is its rest pose: in flight it would vanish at the screen's edge
+    meshes.push(o);
+    const name = o.material.name;
+    mats[name] ??= mk(o.material.clone());
+    o.material = mats[name];
+    if (COLOURS[name] !== undefined) {
+      mats[name].color.set(COLOURS[name]);
+      mats[name].roughness = name === 'Hooves' ? 0.4 : 0.6;
+      mats[name].metalness = name === 'Hooves' ? 0.2 : 0;
     }
-    return w;
   });
-  // The mud: brown splotches on her coat (flattened spheres on the body's surface), all on her left flank (-x), the
-  // side the Stables turn towards the camera, so every one can be tapped.
-  const mudM = std(0x6a4a2a, { roughness: 1 });
+  const coat = mats.Main, maneM = mats.Hair, hoofM = mats.Hooves;
+  if (coat) coat.emissive = new THREE.Color(0xfff0f8), (coat.emissiveIntensity = 0.06);
+  const bones = {};
+  model.traverse((o) => o.isBone && (bones[o.name] = o));
+  group.updateMatrixWorld(true);
+  // Where her coat is, in metres (group space), found by aiming at the rest pose: things sit on it, not in the air.
+  const ray = new THREE.Raycaster();
+  const surface = (from, dir) => {
+    ray.set(from, dir.normalize());
+    const hit = ray.intersectObjects(meshes, false)[0];
+    return hit ? { point: hit.point.clone(), normal: hit.face ? hit.face.normal.clone().transformDirection(hit.object.matrixWorld) : dir.clone().negate() } : null;
+  };
+  const V = (x, y, z) => new THREE.Vector3(x, y, z);
+  // Fix an object (placed in group space) to a bone: it keeps where it is now and moves with the bone from then on.
+  const pin = (bone, obj) => {
+    body.add(obj);
+    obj.updateMatrixWorld(true);
+    (bones[bone] ?? model).attach(obj);
+    return obj;
+  };
+  const top = (x, z) => surface(V(x, 3, z), V(0, -1, 0))?.point.y ?? 0.9;
+
+  // Wings at the withers: feathers fanned from the shoulder, folded back along her sides at rest.
+  const wingM = mk(std(0xffffff, { roughness: 0.45, emissive: 0xffe8f4, emissiveIntensity: 0.15, side: THREE.DoubleSide }));
+  const tipM = mk(std(0xffc8e2, { roughness: 0.45, emissive: 0xffe8f4, emissiveIntensity: 0.12, side: THREE.DoubleSide }));
+  const featherG = mk(new THREE.SphereGeometry(1, 14, 8));
+  const withersZ = 0.3, withersY = top(0, withersZ);
+  const wings = [-1, 1].map((s) => {
+    const root = new THREE.Group();
+    root.position.set(s * 0.1, withersY - 0.02, withersZ);
+    pin('Torso3', root);
+    const flap = new THREE.Group();
+    root.add(flap);
+    const feather = (len, wide, dist, ang, y, m) => {
+      const f = new THREE.Mesh(featherG, m);
+      const a = s > 0 ? ang : -ang;
+      f.scale.set(len / 2, 0.012, wide / 2);
+      f.rotation.y = a;
+      f.position.set(s * Math.cos(ang) * (dist + len / 2), y, -Math.sin(ang) * (dist + len / 2));
+      f.castShadow = true;
+      flap.add(f);
+    };
+    // The long flight feathers, then a row of short ones over their roots.
+    for (let i = 0; i < 7; i++) feather(0.46 - i * 0.035, 0.085, 0.06 + (6 - i) * 0.012, 0.15 + i * 0.2, -i * 0.004, i < 3 ? tipM : wingM);
+    for (let i = 0; i < 5; i++) feather(0.2, 0.08, 0.02, 0.2 + i * 0.25, 0.012, wingM);
+    return { flap, s };
+  });
+
+  // The mud: brown splotches on her left flank (-x), the side the Stables turn towards the camera.
+  const mudM = mk(std(0x6a4a2a, { roughness: 1 }));
+  const mudG = mk(new THREE.SphereGeometry(0.05, 10, 8));
   const mud = [];
-  for (const [x, y, z] of [[-0.2, 0.82, 0.14], [-0.21, 0.86, -0.12], [-0.19, 0.72, -0.3], [-0.18, 0.68, 0.28], [-0.08, 0.99, -0.18], [-0.2, 0.6, -0.04], [-0.15, 0.38, 0.24], [-0.15, 0.32, -0.24]]) {
-    const spot = sphere(0.07, mudM, x, y, z, body, 10);
-    const out = new THREE.Vector3(x, y - 0.78, z).normalize();
+  // Below where the folded wing lies, and on her neck, rump and legs. [bone, height, along her (+z is forwards)]; three
+  // drops the dots from bone names, and her -x side is the model's right (R).
+  const MUD = [['Neck2', 1.0, 0.55], ['Torso3', 0.62, 0.25], ['Torso2', 0.58, 0.02], ['Torso', 0.68, -0.22], ['Back', 0.82, -0.48], ['Back', 0.62, -0.52], ['FrontUpperLegR', 0.42, 0.33], ['BackUpperLegR', 0.45, -0.42]];
+  for (const [bone, y, z] of MUD) {
+    const hit = surface(V(-2, y, z), V(1, 0, 0));
+    if (!hit) continue;
+    const spot = new THREE.Mesh(mudG, mudM);
     spot.scale.set(1, 1, 0.35);
-    spot.lookAt(spot.position.clone().add(out));
+    spot.position.copy(hit.point);
+    spot.lookAt(hit.point.clone().add(hit.normal));
     spot.userData.mud = true;
-    mud.push(spot);
+    mud.push(pin(bone, spot));
   }
-  const sparkleM = new THREE.MeshBasicMaterial({ color: 0xfff0b0 });
+
+  // A ribbon (a bow between her ears) and a blanket over her back: hidden until picked.
+  const ribbonM = mk(std(0xff5f9e, { roughness: 0.5 }));
+  const ribbon = new THREE.Group();
+  const headTop = surface(V(0, 3, 0.66), V(0, -1, 0))?.point ?? V(0, 1.3, 0.66);
+  ribbon.position.copy(headTop).add(V(0, 0.01, -0.02));
+  const loopG = mk(new THREE.SphereGeometry(0.05, 10, 8));
+  for (const s of [-1, 1]) {
+    const loop = new THREE.Mesh(loopG, ribbonM);
+    loop.position.x = s * 0.05;
+    loop.scale.set(1.1, 0.7, 0.4);
+    ribbon.add(loop);
+  }
+  pin('Head', ribbon);
+  // The blanket: an arc of cloth over her back, as wide as she is there.
+  const blanketM = mk(std(0x7a5ad8, { roughness: 0.8, side: THREE.DoubleSide }));
+  const bz = -0.02, axisY = 0.74;
+  const half = Math.abs(surface(V(-2, axisY, bz), V(1, 0, 0))?.point.x ?? 0.2) + 0.02;
+  const rise = top(0, bz) - axisY + 0.04; // her back is not round: a little more, so it never dips into her
+  const blanket = new THREE.Group();
+  blanket.position.set(0, axisY, bz);
+  const cloth = new THREE.Mesh(mk(new THREE.CylinderGeometry(half, half, 0.42, 24, 1, true, -Math.PI * 0.55, Math.PI * 1.1)), blanketM);
+  cloth.rotation.set(Math.PI / 2, Math.PI, 0); // the arc (centred on the cylinder's +z) turned to point up
+  cloth.scale.set(1, 1, rise / half); // after the turn, the cylinder's local z is up
+  blanket.add(cloth);
+  const trimM = mk(std(0xf3cf6b, { metalness: 0.7, roughness: 0.3 }));
+  for (const dz of [-0.21, 0.21]) {
+    const trim = new THREE.Mesh(mk(new THREE.TorusGeometry(half, 0.012, 6, 30, Math.PI * 1.1)), trimM);
+    trim.rotation.z = -Math.PI * 0.05;
+    trim.scale.set(1, rise / half, 1);
+    trim.position.z = dz;
+    blanket.add(trim);
+  }
+  pin('Torso2', blanket);
+
+  const sparkleM = mk(new THREE.MeshBasicMaterial({ color: 0xfff0b0 }));
+  const sparkleG = mk(new THREE.SphereGeometry(0.012, 6, 4));
   const sparkle = new THREE.Group();
-  for (let i = 0; i < 14; i++) sphere(0.012, sparkleM, (Math.random() - 0.5) * 0.4, 0.6 + Math.random() * 0.5, (Math.random() - 0.5) * 0.8, sparkle, 6);
+  for (let i = 0; i < 18; i++) {
+    const p = new THREE.Mesh(sparkleG, sparkleM);
+    p.position.set((Math.random() - 0.5) * 0.6, 0.5 + Math.random() * 0.8, (Math.random() - 0.5) * 1.2);
+    sparkle.add(p);
+  }
   body.add(sparkle);
-  const blink = blinker(eyes);
+
+  // Her animations: Idle, with Eating, Gallop (in the air) and a happy Gallop_Jump played over it.
+  const mixer = new THREE.AnimationMixer(model);
+  const act = (name) => mixer.clipAction(horse.clips[name]);
+  let current = act('Idle');
+  current.play();
+  const to = (name, fade = 0.3, once = false) => {
+    const next = act(name);
+    if (next === current) return;
+    next.reset();
+    next.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat, Infinity);
+    next.clampWhenFinished = once;
+    next.crossFadeFrom(current, fade, false).play();
+    current = next;
+  };
+  const head = bones.Head;
   const m = moodBody();
-  let eating = 0, flying = null;
+  let eating = 0, flying = null, soaring = false, wasHappy = false;
   const api = {
     group,
     mud,
     mood: (x) => m.set(x),
     setLook({ mane = '#ffa8d0', ribbon: r = null, blanket: bl = null, hooves = '#c8b0d8', sparkle: sp = false } = {}) {
-      maneM.color.set(mane);
+      maneM?.color.set(mane);
       ribbon.visible = !!r;
       if (r) ribbonM.color.set(r);
-      blanket.visible = trim.visible = !!bl;
+      blanket.visible = !!bl;
       if (bl) blanketM.color.set(bl);
-      hoofM.color.set(hooves);
+      hoofM?.color.set(hooves);
       sparkle.visible = sp;
     },
     resetMud() {
@@ -715,22 +761,32 @@ export function makePegasus() {
       return mud.filter((s) => s.visible).length;
     },
     eat() {
-      eating = 2.2;
+      eating = 2.6;
+      to('Eating', 0.4);
     },
     fly() {
+      to('Gallop', 0.3);
       return new Promise((res) => (flying = { t: 0, res }));
     },
+    soar(on = true) {
+      soaring = on;
+      to(on ? 'Gallop' : 'Idle', 0.3);
+    },
+    dispose() {
+      mixer.stopAllAction();
+      for (const x of own) x.dispose?.();
+    },
     update(dt, t) {
-      blink(dt, t);
-      const { happy, think, t: mt } = m.tick(dt);
-      eating = Math.max(0, eating - dt);
-      const munch = eating > 0 ? Math.min(1, eating, 2.2 - eating + 0.3) : 0;
-      neck.rotation.x = munch * 1.0 + (think ? 0.15 : Math.sin(t * 0.7) * 0.04);
-      head.rotation.x = munch * 0.4 + (eating > 0 ? Math.sin(t * 14) * 0.05 : 0);
-      head.rotation.z = think ? 0.25 : 0;
-      tail.rotation.x = 0.3 + Math.sin(t * 2.4) * 0.15;
-      tail.rotation.y = Math.sin(t * 1.7) * 0.3;
-      let lift = happy ? Math.abs(Math.sin(mt * 8)) * 0.06 : 0, flap = happy ? 0.6 : 0;
+      const { happy, think } = m.tick(dt);
+      if (eating > 0 && (eating -= dt) <= 0) to('Idle', 0.5);
+      if (happy && !wasHappy && !flying && !soaring && eating <= 0) {
+        to('Gallop_Jump', 0.2, true);
+        setTimeout(() => !flying && !soaring && eating <= 0 && to('Idle', 0.4), 1300);
+      }
+      wasHappy = happy;
+      mixer.update(dt);
+      if (think && head) head.rotation.z += 0.3;
+      let lift = 0, flap = happy ? 0.6 : 0;
       if (flying) {
         flying.t += dt;
         const k = flying.t / 3.2;
@@ -739,18 +795,25 @@ export function makePegasus() {
         body.rotation.y = k * Math.PI * 2;
         if (k >= 1) {
           body.rotation.y = 0;
+          to('Idle', 0.4);
           const r = flying.res;
           flying = null;
           r();
         }
       }
+      if (soaring) flap = 1;
       body.position.y = lift;
-      for (const [i, w] of wings.entries()) w.rotation.z = (i ? -1 : 1) * (flap ? 0.3 + Math.sin(t * 18) * 0.7 * flap : Math.sin(t * 1.2) * 0.05);
-      // Legs tuck up in the air; a happy hop otherwise.
-      for (const [i, l] of legs.entries()) l.rotation.x = flying ? (i < 2 ? -0.6 : 0.6) : 0;
+      // At rest the wings are half raised and swept back (flat along her sides, white on white, they vanished); flapping,
+  // they open and beat.
+      for (const { flap: w, s } of wings) {
+        const beat = flap ? Math.sin(t * 14) * 0.8 * flap : Math.sin(t * 1.2) * 0.04;
+        w.rotation.y = s * (flap ? 0.25 : 0.8);
+        w.rotation.z = s * (flap ? 0.35 + beat : 0.6 + beat);
+      }
       sparkle.rotation.y = t * 0.6;
     }
   };
   api.setLook();
   return api;
 }
+

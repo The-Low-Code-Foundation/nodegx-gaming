@@ -1732,7 +1732,7 @@ function buildGallery() {
   // Windows on both long walls near the Hall end, portraits further in, rose urns between.
   for (const [x, ry] of [[-W / 2 + 0.02, Math.PI / 2], [W / 2 - 0.02, -Math.PI / 2]]) windowOn(mood, M, scene, { x, z: 5.2, ry, w: 1.4, h: 3.0, sill: 1.2, curtainBright: 0xd9577f });
   const paintings = [];
-  for (const [x, z, ry, seed] of [[-W / 2 + 0.05, 1.2, Math.PI / 2, 21], [W / 2 - 0.05, 1.2, -Math.PI / 2, 24], [-W / 2 + 0.05, -6.4, Math.PI / 2, 27], [W / 2 - 0.05, -6.4, -Math.PI / 2, 30]]) {
+  for (const [x, z, ry, seed] of [[-W / 2 + 0.05, 1.2, Math.PI / 2, 21], [W / 2 - 0.05, 1.2, -Math.PI / 2, 24], [-W / 2 + 0.05, -6.4, Math.PI / 2, 27], [W / 2 - 0.05, -4.6, -Math.PI / 2, 30]]) {
     const g = new THREE.Group();
     g.position.set(x, 2.9, z);
     g.rotation.y = ry;
@@ -1746,7 +1746,7 @@ function buildGallery() {
     scene.add(g);
     paintings.push(g);
   }
-  for (const [x, z] of [[-W / 2 + 0.5, 3.3], [W / 2 - 0.5, 3.3], [-W / 2 + 0.5, -4.4], [W / 2 - 0.5, -4.4], [-W / 2 + 0.5, -8.3], [W / 2 - 0.5, -8.3]]) {
+  for (const [x, z] of [[-W / 2 + 0.5, 3.3], [W / 2 - 0.5, 3.3], [-W / 2 + 0.5, -4.4], [W / 2 - 0.5, -3.4], [-W / 2 + 0.5, -8.3], [W / 2 - 0.5, -9.3]]) {
     roseUrn(mood, M, scene, x, z);
     blockers.push({ minX: x - 0.4, maxX: x + 0.4, minZ: z - 0.4, maxZ: z + 0.4, tall: false });
   }
@@ -1760,6 +1760,8 @@ function buildGallery() {
     music: { x: -W / 2 + 0.14, z: -2, ry: Math.PI / 2 },
     tearoom: { x: W / 2 - 0.14, z: -2, ry: -Math.PI / 2 },
     ballroom: { x: 0, z: -D / 2 + 0.14, ry: 0, big: true },
+    // Round 4: the Alchemy Lab, near the far end on the right.
+    lab: { x: W / 2 - 0.14, z: -7.2, ry: -Math.PI / 2 },
     out: { x: 0, z: D / 2 - 0.14, ry: Math.PI }
   };
   const doors = [];
@@ -2101,6 +2103,233 @@ function furnishBallroom({ scene, mood, M, blockers, updates, W, D, H }) {
   return { kind: 'dance', x: 0, z: 0.4, face: Math.PI, label: 'Dance with Madame Lune', friend: fly };
 }
 
+// ── The Alchemy Lab ★★★★ (round 4): two Fizz Sprites → Pip the salamander and his cauldron ───────────────────────
+// Stone walls, a great cauldron on a hearth at the back, shelves of jars and bottles, a workbench of glassware, bunches
+// of herbs from the beams, a recipe book on a stand. `pot.bubble(colour, big)` colours the brew and sends bubbles up
+// (cauldron.mjs). Pip sits on the hearth stones once the room is won.
+function makeSalamander() {
+  const group = new THREE.Group();
+  const body = new THREE.Group();
+  group.add(body);
+  const skin = new THREE.MeshStandardMaterial({ color: 0xff8a2a, roughness: 0.45, emissive: 0xff5a10, emissiveIntensity: 0.25 });
+  const belly = new THREE.MeshStandardMaterial({ color: 0xffd27a, roughness: 0.5 });
+  const spot = new THREE.MeshStandardMaterial({ color: 0xffe14a, roughness: 0.4, emissive: 0xffb020, emissiveIntensity: 0.5 });
+  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.09, 0.22, 6, 12), skin);
+  torso.rotation.x = Math.PI / 2;
+  torso.position.y = 0.1;
+  body.add(torso);
+  const under = new THREE.Mesh(new THREE.CapsuleGeometry(0.075, 0.2, 6, 12), belly);
+  under.rotation.x = Math.PI / 2;
+  under.position.set(0, 0.075, 0.01);
+  body.add(under);
+  for (const [x, z] of [[0.05, 0.08], [-0.04, -0.02], [0.03, -0.1]]) sphere(0.022, spot, x, 0.185, z, body, 8);
+  const head = new THREE.Group();
+  head.position.set(0, 0.15, 0.2);
+  body.add(head);
+  const skull = new THREE.Mesh(new THREE.SphereGeometry(0.1, 18, 14), skin);
+  skull.scale.set(1.05, 0.8, 1.15);
+  head.add(skull);
+  for (const s of [-1, 1]) {
+    const eye = sphere(0.036, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.2 }), s * 0.055, 0.05, 0.06, head, 12);
+    sphere(0.02, new THREE.MeshStandardMaterial({ color: 0x1a1020, roughness: 0.1 }), 0, 0.004, 0.022, eye, 10);
+    sphere(0.008, new THREE.MeshBasicMaterial({ color: 0xffffff }), 0.006, 0.012, 0.035, eye, 6);
+  }
+  const smile = new THREE.Mesh(new THREE.TorusGeometry(0.035, 0.006, 4, 12, Math.PI), new THREE.MeshStandardMaterial({ color: 0x7a2a10 }));
+  smile.position.set(0, -0.02, 0.105);
+  smile.rotation.z = Math.PI;
+  head.add(smile);
+  const tail = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.38, 12), skin);
+  tail.rotation.x = -Math.PI / 2 - 0.25;
+  tail.position.set(0, 0.08, -0.3);
+  body.add(tail);
+  const legs = [];
+  for (const [x, z] of [[0.09, 0.1], [-0.09, 0.1], [0.09, -0.1], [-0.09, -0.1]]) {
+    const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.022, 0.08, 4, 8), skin);
+    leg.position.set(x, 0.04, z);
+    leg.rotation.z = Math.sign(x) * 0.9;
+    body.add(leg);
+    legs.push(leg);
+  }
+  // A little flame on the tip of his tail.
+  const tip = glow(0xffa040, 0.25, 1);
+  tip.position.set(0, 0.16, -0.48);
+  body.add(tip);
+  let mood = 'calm', hop = 0;
+  return {
+    group,
+    mood(m) {
+      mood = m;
+      if (m === 'happy') hop = 0.6;
+    },
+    update(dt, t) {
+      hop = Math.max(0, hop - dt);
+      body.position.y = hop > 0 ? Math.abs(Math.sin(hop * 16)) * 0.08 : 0;
+      head.rotation.z = mood === 'think' ? 0.3 : Math.sin(t * 1.3) * 0.05;
+      tail.rotation.y = Math.sin(t * 3) * 0.3;
+      tip.position.x = Math.sin(t * 3) * 0.1;
+      tip.material.opacity = 0.8 + Math.sin(t * 17) * 0.2;
+    }
+  };
+}
+function furnishLab({ scene, mood, M, blockers, updates, W, D }) {
+  const iron = mood.mat({ dark: 0x18181e, bright: 0x2a2a34, roughness: 0.4, metalness: 0.6 });
+  const stoneM = mood.mat({ dark: 0x3a3a46, bright: 0xb8aca0, roughness: 0.9 });
+  // The hearth: a ring of stones at the back, the fire, and the cauldron on three iron legs over it.
+  const hearth = new THREE.Group();
+  hearth.position.set(0, 0, -D / 2 + 1.7);
+  for (let i = 0; i < 14; i++) {
+    const a = (i / 14) * TAU;
+    const st = sphere(0.16, stoneM, Math.cos(a) * 0.95, 0.08, Math.sin(a) * 0.95, hearth, 8);
+    st.scale.set(1.2, 0.7, 1);
+  }
+  const flames = [];
+  for (let i = 0; i < 7; i++) {
+    const fl = new THREE.Sprite(new THREE.SpriteMaterial({ map: flameTexture(), color: new THREE.Color(i % 2 ? 0x5affa0 : 0xffa040).multiplyScalar(1.5), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
+    const a = (i / 7) * TAU;
+    fl.position.set(Math.cos(a) * 0.35, 0.3, Math.sin(a) * 0.35);
+    fl.scale.set(0.35, 0.6, 1);
+    hearth.add(fl);
+    flames.push(fl);
+  }
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * TAU + 0.5;
+    const leg = cyl(0.025, 0.025, 1.0, iron, Math.cos(a) * 0.62, 0.48, Math.sin(a) * 0.62, hearth, 6);
+    leg.rotation.z = Math.cos(a) * 0.3;
+    leg.rotation.x = -Math.sin(a) * 0.3;
+  }
+  const pot = new THREE.Mesh(new THREE.SphereGeometry(0.72, 28, 18, 0, TAU, Math.PI * 0.28, Math.PI * 0.72), iron);
+  pot.position.y = 0.95;
+  pot.castShadow = true;
+  hearth.add(pot);
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.56, 0.06, 8, 32), iron);
+  rim.rotation.x = Math.PI / 2;
+  rim.position.y = 1.4;
+  hearth.add(rim);
+  const brewColour = new THREE.Color(0x3aff8a);
+  const brew = new THREE.Mesh(new THREE.CircleGeometry(0.54, 28).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x1a3a2a, emissive: brewColour, emissiveIntensity: 1.2, roughness: 0.2 }));
+  brew.position.y = 1.33;
+  hearth.add(brew);
+  const brewGlow = glow(0x3aff8a, 1.6, 0.6);
+  brewGlow.position.y = 1.5;
+  hearth.add(brewGlow);
+  const brewLight = mood.light(new THREE.PointLight(0x3aff8a, 4, 6, 1.6), { color: 0x3aff8a, intensity: 5 }, { color: 0xffb060, intensity: 6 });
+  brewLight.position.set(0, 1.9, -D / 2 + 1.7);
+  scene.add(hearth);
+  blockers.push({ minX: -1.15, maxX: 1.15, minZ: -D / 2 + 0.5, maxZ: -D / 2 + 2.9 });
+  // Bubbles: a pool of little spheres that rise out of the brew and pop.
+  const bubbles = [];
+  const bubbleMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: brewColour, emissiveIntensity: 1.5, transparent: true, opacity: 0.8, roughness: 0.1 });
+  for (let i = 0; i < 24; i++) {
+    const b = sphere(0.05, bubbleMat, 0, 0, 0, hearth, 10);
+    b.visible = false;
+    b.userData = { life: 0 };
+    bubbles.push(b);
+  }
+  let boil = 0;
+  const spawn = (n) => {
+    for (const b of bubbles) {
+      if (n <= 0) break;
+      if (b.userData.life > 0) continue;
+      const a = Math.random() * TAU, r = Math.random() * 0.42;
+      b.position.set(Math.cos(a) * r, 1.35, Math.sin(a) * r);
+      b.userData = { life: 0.8 + Math.random() * 0.8, speed: 0.4 + Math.random() * 0.8 };
+      b.scale.setScalar(0.6 + Math.random() * 1.2);
+      b.visible = true;
+      n--;
+    }
+  };
+  const potApi = {
+    // A colour into the brew; `big`: a great frothing boil.
+    bubble(colour, big = false) {
+      brewColour.set(colour);
+      brewGlow.material.color.set(colour);
+      brewLight.color.set(colour);
+      boil = big ? 1.2 : 0.5;
+      spawn(big ? 18 : 8);
+    }
+  };
+  updates.push((dt, t, f) => {
+    flames.forEach((fl, i) => {
+      fl.scale.y = 0.5 + Math.sin(t * 9 + i * 1.3) * 0.15 + Math.sin(t * 23 + i) * 0.05;
+      fl.material.opacity = 0.75 + Math.sin(t * 13 + i) * 0.2;
+    });
+    brew.material.emissiveIntensity = 1.0 + Math.sin(t * 3) * 0.2 + boil;
+    boil = Math.max(0, boil - dt * 0.8);
+    if (Math.random() < dt * (3 + boil * 20)) spawn(1);
+    for (const b of bubbles) {
+      if (b.userData.life <= 0) continue;
+      b.userData.life -= dt;
+      b.position.y += b.userData.speed * dt * (0.4 + boil);
+      if (b.userData.life <= 0) b.visible = false;
+    }
+    // Cursed, the brew boils over in sickly green; won, it settles to whatever Pip last brewed.
+    if (f < 0.5) brewColour.set(0x3aff8a);
+  });
+  // Shelves of jars and bottles down both side walls.
+  const glassCols = [0x5affa0, 0xff6f9a, 0x6a9aff, 0xffd23a, 0xc89aff, 0xff9a4a];
+  for (const s of [-1, 1]) {
+    for (let k = 0; k < 4; k++) box(0.42, 0.05, 3.4, M.darkWood, s * (W / 2 - 0.26), 0.7 + k * 0.62, -0.6, scene);
+    for (let k = 0; k < 4; k++)
+      for (let i = 0; i < 7; i++) {
+        const c = glassCols[(i + k + (s > 0 ? 2 : 0)) % glassCols.length];
+        const m = mood.mat({ dark: 0x2a2a36, bright: c, roughness: 0.15, emissive: [c, c], ei: [0.35, 0.15] });
+        const z = -2.0 + i * 0.47, x = s * (W / 2 - 0.26);
+        if ((i + k) % 3 === 0) {
+          sphere(0.11, m, x, 0.84 + k * 0.62, z, scene, 12);
+          cyl(0.025, 0.025, 0.1, m, x, 0.98 + k * 0.62, z, scene, 6);
+        } else cyl(0.08, 0.08, 0.2 + ((i * 7 + k * 3) % 5) * 0.03, m, x, 0.84 + k * 0.62, z, scene, 12);
+      }
+    blockers.push({ minX: s > 0 ? W / 2 - 0.55 : -W / 2, maxX: s > 0 ? W / 2 : -W / 2 + 0.55, minZ: -2.4, maxZ: 1.2 });
+  }
+  // The workbench on the left, front: glassware, a mortar, a candle.
+  const bench = new THREE.Group();
+  bench.position.set(-W / 2 + 1.6, 0, 2.1);
+  box(1.0, 0.08, 2.2, M.wood, 0, 0.9, 0, bench);
+  for (const [x, z] of [[-0.4, -1.0], [0.4, -1.0], [-0.4, 1.0], [0.4, 1.0]]) box(0.08, 0.9, 0.08, M.wood, x, 0.45, z, bench);
+  const flaskM = mood.mat({ dark: 0x2a3a3a, bright: 0xd8fff0, roughness: 0.05, transparent: true, opacity: [0.6, 0.45] });
+  sphere(0.16, flaskM, 0, 1.1, -0.6, bench, 16);
+  cyl(0.03, 0.03, 0.3, flaskM, 0, 1.38, -0.6, bench, 8);
+  const tube = cyl(0.015, 0.015, 0.7, flaskM, 0, 1.5, -0.3, bench, 6);
+  tube.rotation.x = 1.1;
+  sphere(0.12, mood.mat({ dark: 0x2a2a36, bright: 0xff6f9a, roughness: 0.1, emissive: [0xff6f9a, 0xff6f9a], ei: [0.6, 0.3] }), 0, 1.06, 0.15, bench, 14);
+  cyl(0.1, 0.07, 0.12, stoneM, 0.1, 1.0, 0.7, bench, 12);
+  scene.add(bench);
+  blockers.push({ minX: -W / 2 + 1.0, maxX: -W / 2 + 2.2, minZ: 0.9, maxZ: 3.3 });
+  // The recipe book on a stand, right front.
+  const stand = new THREE.Group();
+  stand.position.set(W / 2 - 1.6, 0, 2.3);
+  stand.rotation.y = -0.6;
+  cyl(0.05, 0.12, 1.0, M.wood, 0, 0.5, 0, stand, 8);
+  const lectern = box(0.6, 0.04, 0.45, M.wood, 0, 1.05, 0, stand);
+  lectern.rotation.x = -0.4;
+  const pages = box(0.55, 0.03, 0.4, mood.mat({ dark: 0x5a5448, bright: 0xfff4dc, roughness: 0.9 }), 0, 1.1, 0.02, stand);
+  pages.rotation.x = -0.4;
+  scene.add(stand);
+  blockers.push({ minX: W / 2 - 2.0, maxX: W / 2 - 1.2, minZ: 1.9, maxZ: 2.7, tall: false });
+  // Bunches of drying herbs from a beam.
+  const beam = box(W - 1, 0.18, 0.18, M.darkWood, 0, 4.2, -0.2, scene);
+  void beam;
+  const herbCols = [0x5a9a4a, 0x9ab84a, 0xc87aff, 0xffb04a];
+  for (let i = 0; i < 9; i++) {
+    const x = -W / 2 + 1 + i * ((W - 2) / 8);
+    cyl(0.005, 0.005, 0.5, M.cream, x, 3.86, -0.2, scene, 4);
+    const bunch = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.4, 8), mood.mat({ dark: 0x22302a, bright: herbCols[i % 4], roughness: 0.9 }));
+    bunch.position.set(x, 3.45, -0.2);
+    scene.add(bunch);
+  }
+  // Pip, on the hearth stones to the left of the cauldron, once the room is won.
+  const pip = makeSalamander();
+  pip.group.position.set(-1.05, 0.12, -D / 2 + 2.25);
+  pip.group.rotation.y = 0.6;
+  pip.group.scale.setScalar(1.6);
+  scene.add(pip.group);
+  mood.item(pip.group.position, (f) => (pip.group.visible = f > 0.6));
+  updates.push((dt, t, f) => f > 0.6 && pip.update(dt, t));
+  // She stands at the right of the cauldron, side-on to the camera, so the pot is in full view (in front, she hid
+  // it), and she, the pot and Pip sit in the left part of the screen, clear of the panel.
+  return { kind: 'cauldron', x: 1.55, z: -D / 2 + 2.5, face: -2.05, friend: pip, pot: potApi, view: [[1.3, 2.5, -D / 2 + 6.6], [1.5, 0.9, -D / 2 + 2.0]] };
+}
+
 const ROOM_SPECS = {
   dressing: {
     W: 9, D: 8, H: 4.4,
@@ -2167,6 +2396,18 @@ const ROOM_SPECS = {
     chandelier: false,
     battle: { hero: [2.8, 1.2], foes: [[-1.8, -0.8]], camera: [1.2, 3.0, 6.4], look: [0.3, 1.5, -0.4] },
     furnish: furnishBallroom
+  },
+  lab: {
+    W: 10, D: 9, H: 5,
+    shell: { floorMap: tiles(), floorDark: 0x2e3034, floorBright: 0xd8d0c4, wallMap: stone(), wallBump: stoneBump(), wallDark: 0x30343c, wallBright: 0xd8ccbc, ceilingDark: 0x121418, ceilingBright: 0x6a5a4a, plain: true },
+    windows: [{ x: -2.6, z: -4.5 + 0.02, ry: 0, w: 1.0, h: 1.8, sill: 1.6 }],
+    curtain: 0x3a8a5a,
+    sunFrom: [-4, 8, -3],
+    sconces: [[-2.2, 2.6, 4.44, Math.PI], [2.2, 2.6, 4.44, Math.PI]],
+    chandelier: false,
+    mist: 0x3a7a5a,
+    battle: { hero: [1.1, 0.8], foes: [[-1.2, -0.6], [-1.9, 0.6]], camera: [0.5, 2.6, 4.2], look: [-0.15, 0.9, -0.4] },
+    furnish: furnishLab
   }
 };
 

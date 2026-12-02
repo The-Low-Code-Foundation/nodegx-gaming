@@ -1568,7 +1568,11 @@ export const VARIANTS = {
   dustbunny: { base: 'soot', tint: 0xb8a8c8, amount: 0.7, scale: 1.1 },
   smudge: { base: 'soot', tint: 0x2a6ad0, amount: 0.8, scale: 1 },
   sketchbook: { base: 'grimoire', tint: 0x2f8a6a, amount: 0.55, scale: 1 },
-  diary: { base: 'grimoire', tint: 0xb02040, amount: 0.8, scale: 1.4 }
+  diary: { base: 'grimoire', tint: 0xb02040, amount: 0.8, scale: 1.4 },
+  // Round 4: the Alchemy Lab, the Orangery, the Observatory.
+  fizz: { base: 'soot', tint: 0x3ad08a, amount: 0.85, scale: 1.05 },
+  thornling: { base: 'moth', tint: 0xff6a00, amount: 1, scale: 1.1 },
+  eclipse: { base: 'moth', tint: 0x0a0a28, amount: 0.92, scale: 1.85 }
 };
 
 function dye(c, { tint, amount, scale }) {
