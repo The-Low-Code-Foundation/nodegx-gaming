@@ -18,6 +18,25 @@ export const GIFT = { knows: 25, extra: 12 };
 // Talking about favourite things (social.mjs `talkLikes`), when they share one: the friendship grows by `extra` more.
 export const SHARED = { extra: 10 };
 
+// Round 17: favourite food at the table. An eating offer's dish (`DISHES`); a meal cooked at home (`eat`) is one of
+// `MEALS`: the cook's own favourite `cookOwn` of the time (they cook what they love), `perLevel` more a cooking level.
+// Eating their favourite gives them `favouriteFood` (needs.mjs). Words: strings.mjs `like.ateFavourite`.
+export const DISHES = { eatPizza: 'pizza', eatCake: 'cake' };
+export const MEALS = ['pasta', 'curry', 'pancakes', 'soup', 'tacos', 'sushi', 'chips'];
+export const FAVOURITE_FOOD = { cookOwn: 0.35, perLevel: 0.05 };
+// What finishing `offerId` was, as food (null: not food, or a Sim with no likes: a test URL's, whose dice stay as they were).
+export function dishOf(offerId, likes, random, cooking = 0) {
+  if (!likes) return null;
+  if (DISHES[offerId]) return DISHES[offerId];
+  if (offerId !== 'eat') return null;
+  if (MEALS.includes(likes.food) && random() < FAVOURITE_FOOD.cookOwn + FAVOURITE_FOOD.perLevel * cooking) return likes.food;
+  return MEALS[Math.floor(random() * MEALS.length)];
+}
+// Round 17: favourite colour, worn. Each colour's swatch on the drawers' look card (looks.mjs CLOTH_COLOURS); wearing it
+// anywhere in the outfit gives the `myColour` moodlet while they do, and the card marks it with a heart.
+export const COLOUR_HEX = { red: '#c8344a', blue: '#2f6fd0', green: '#3f9b5a', yellow: '#f2c94c', purple: '#7a4fd1', pink: '#e889b5', orange: '#e8873a', teal: '#2a9d9a' };
+export const wearsColour = (likes, look) => !!likes && (look?.outfit?.colours ?? []).includes(COLOUR_HEX[likes.colour]);
+
 // A Sim's likes, at random (`random`: the dice), the dislike never their favourite thing to do.
 export function rollLikes(random = Math.random) {
   const pick = (list) => list[Math.floor(random() * list.length)];

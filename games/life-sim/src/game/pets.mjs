@@ -26,6 +26,9 @@ export const PET_NEEDS = [
 // Below this, the pet sulks (says what it wants).
 const SULK = 25;
 export const MAX_PETS = 1;
+// Round 17: a walk in the park, a game hour of it: what it does for the dog (its need points), and for the walker
+// (skill points, with skills on). The walker's `dogWalk` moodlet and the tally's 'walkDog' come on arriving.
+export const WALK = { pet: { play: 45, love: 20 }, skill: { fitness: 0.8 } };
 // The shelter's fee when adopting by phone (the stray cat is free).
 export const ADOPT_FEE = 40;
 
@@ -34,7 +37,9 @@ export const PET_OFFERS = {
   petBed: [
     { id: 'feedPet', act: 'interact', clip: 'Interact', minutes: 8, gives: { fun: 5 }, pet: { hunger: 700 }, petUntil: 'hunger', icon: '🥣' },
     { id: 'playPet', act: 'interact', clip: 'mc_stretch', minutes: 20, gives: { fun: 45, energy: -4 }, pet: { play: 300 }, petUntil: 'play', moodlet: 'petPlay', icon: '🧶' },
-    { id: 'strokePet', act: 'interact', clip: 'Interact', minutes: 10, gives: { social: 50, fun: 15 }, pet: { love: 600 }, petUntil: 'love', moodlet: 'petCuddle', icon: '💕' }
+    { id: 'strokePet', act: 'interact', clip: 'Interact', minutes: 10, gives: { social: 50, fun: 15 }, pet: { love: 600 }, petUntil: 'love', moodlet: 'petCuddle', icon: '💕' },
+    // Round 17: the dog only (`petKind`): off to the park together, the dog at their heel (page.mjs `walkPet`).
+    { id: 'walkDog', act: 'travel', travel: 'park', petKind: 'dog', minutes: 1, gives: {}, free: false, icon: '🦮' }
   ],
   self: [{ id: 'adoptPet', act: 'self', clip: 'mc_phone', hand: 'phone', minutes: 5, gives: {}, free: false, opens: 'pets', icon: '🐾' }]
 };

@@ -14,7 +14,7 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 // `onChange()` is called after each change (the caller dresses the body and hands back its fabrics with `fabrics()`).
 // A borrowed hairstyle or outfit is only offered when it measured clean on this person (looks.mjs `safe`): the
 // lender is loaded the first time it is asked for.
-export function lookControls(el, { folk, t, who, look, names, onChange, body = false }) {
+export function lookControls(el, { folk, t, who, look, names, onChange, body = false, fav = null }) {
   let fabrics = [];
   let busy = false;
   const others = [...folk.cast.keys()].filter((j) => j !== who);
@@ -25,7 +25,7 @@ export function lookControls(el, { folk, t, who, look, names, onChange, body = f
     return `<button data-${kind}="${j}" class="${on ? 'on' : ''}">${j === who ? t('ui.look.own') : t('ui.look.whose', { name: names[j] })}</button>`;
   };
   const swatches = (attr, list, current, plain) =>
-    `<div class="swatches"><button class="plain ${current ? '' : 'on'}" data-${attr}="">${plain}</button>${list.map((c) => `<button data-${attr}="${c}" style="background:${c}" class="${current === c ? 'on' : ''}" title="${c}"></button>`).join('')}</div>`;
+    `<div class="swatches"><button class="plain ${current ? '' : 'on'}" data-${attr}="">${plain}</button>${list.map((c) => `<button data-${attr}="${c}" style="background:${c}" class="${current === c ? 'on' : ''}${fav === c ? ' fav' : ''}" title="${fav === c ? t('ui.look.fav') : c}">${fav === c ? '♥' : ''}</button>`).join('')}</div>`;
   function render() {
     el.innerHTML = `${body ? `<h3>${t('ui.look.body')}</h3>
         <div class="slider"><span>${t('ui.look.thinner')}</span><input type="range" id="look-weight" min="-80" max="80" value="${Math.round(look.weight * 100)}"><span>${t('ui.look.rounder')}</span></div>

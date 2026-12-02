@@ -446,6 +446,117 @@ export const EVENTS = [
       { id: 'in', icon: '☕', done: { friendship: 8, needs: { social: 25 }, invite: true } },
       { id: 'door', icon: '💬', done: { friendship: 4, needs: { social: 15 } } }
     ]
+  },
+
+  // ---- Round 17: the other workplaces (work.mjs `place`: the café, the vet's, the bakery). Their own small moments, as
+  // the office has the printer and the cake. Nobody from the town is in them, so no `who`. ----
+  // A regular wants "the usual".
+  {
+    id: 'regular', icon: '☕', where: ['cafe'], hours: [11, 17], weight: 1.2,
+    choices: [
+      { id: 'remember', icon: '🧠', chance: 0.55, traits: { chatty: 0.15, bookworm: 0.1, clumsy: -0.1 }, skill: { charm: 0.05 }, good: { money: 8, moodlet: 'goodWork', points: 20 }, bad: { needs: { social: 10 }, moodlet: 'laughed' } },
+      { id: 'ask', icon: '💬', done: { needs: { social: 15 }, moodlet: 'chatted' } }
+    ]
+  },
+  // A full tray and a busy floor.
+  {
+    id: 'tray', icon: '🍽️', where: ['cafe'], hours: [12, 15], traits: { clumsy: 2 },
+    choices: [
+      { id: 'carry', icon: '💪', chance: 0.6, traits: { sporty: 0.15, clumsy: -0.25 }, good: { moodlet: 'goodWork', points: 20 }, bad: { moodlet: 'oops' } },
+      { id: 'twice', icon: '🚶', done: { needs: { energy: -5 }, moodlet: 'sorted' } }
+    ]
+  },
+  // The head chef's new dish.
+  {
+    id: 'newDish', icon: '🥘', where: ['cafe'], hours: [11, 16], traits: { foodie: 2 },
+    choices: [
+      { id: 'taste', icon: '😋', done: { needs: { hunger: 25 }, moodlet: 'tasty' } },
+      { id: 'idea', icon: '💡', chance: 0.45, traits: { foodie: 0.2 }, skill: { cooking: 0.06 }, good: { moodlet: 'goodWork', points: 30 }, bad: { needs: { hunger: 15 }, moodlet: 'laughed' } }
+    ]
+  },
+  // A puppy too scared to come out of its basket.
+  {
+    id: 'shyPuppy', icon: '🐶', where: ['vet'], hours: [9, 15], weight: 1.2,
+    choices: [
+      { id: 'coax', icon: '🤲', chance: 0.6, traits: { cheerful: 0.1, shy: 0.1, grumpy: -0.15 }, skill: { charm: 0.05 }, good: { moodlet: 'goodWork', points: 30 }, bad: { moodlet: 'oops' } },
+      { id: 'treat', icon: '🦴', done: { moodlet: 'happyPet' } }
+    ]
+  },
+  // A box of kittens handed in. One of them can come home (pets.mjs, as the stray cat can).
+  {
+    id: 'kittens', icon: '🐱', where: ['vet'], hours: [9, 15], weight: 0.8,
+    choices: [
+      { id: 'cuddle', icon: '🤗', done: { needs: { fun: 20 }, moodlet: 'catCuddle' } },
+      { id: 'homes', icon: '📋', chance: 0.5, traits: { chatty: 0.2, shy: -0.1 }, good: { moodlet: 'goodDeed', points: 40 }, bad: { moodlet: 'goodDeed' } },
+      { id: 'adopt', icon: '🏠', pets: true, done: { adopt: 'cat', moodlet: 'catCuddle' } }
+    ]
+  },
+  // A parrot that talks.
+  {
+    id: 'parrot', icon: '🦜', where: ['vet'], hours: [9, 15], traits: { joker: 2 },
+    choices: [
+      { id: 'laugh', icon: '😂', done: { needs: { fun: 25 }, moodlet: 'laughed' } },
+      { id: 'teach', icon: '🗣️', chance: 0.4, traits: { joker: 0.2 }, good: { needs: { fun: 30 }, moodlet: 'laughed', points: 20 }, bad: { needs: { fun: 10 } } }
+    ]
+  },
+  // A queue out of the door before the morning rush is over. (The deck starts at 08:00, so the bakery's are after it.)
+  {
+    id: 'queue', icon: '🥖', where: ['bakery'], hours: [8, 12], weight: 1.2,
+    choices: [
+      { id: 'quick', icon: '⚡', chance: 0.55, traits: { sporty: 0.1, clumsy: -0.2 }, good: { money: 10, moodlet: 'goodWork', points: 20 }, bad: { moodlet: 'oops' } },
+      { id: 'chat', icon: '💬', done: { needs: { social: 20 }, moodlet: 'chatted' } }
+    ]
+  },
+  // A loaf comes out of the oven a funny shape.
+  {
+    id: 'wonkyLoaf', icon: '🍞', where: ['bakery'], hours: [8, 13], traits: { clumsy: 1.5 },
+    choices: [
+      { id: 'sell', icon: '🪙', done: { money: 3, moodlet: 'sorted' } },
+      { id: 'eat', icon: '😋', done: { needs: { hunger: 25 }, moodlet: 'crunchy' } }
+    ]
+  },
+  // The master baker's first croissant of the day.
+  {
+    id: 'firstCroissant', icon: '🥐', where: ['bakery'], hours: [8, 11], traits: { foodie: 2 },
+    choices: [
+      { id: 'taste', icon: '😋', done: { needs: { hunger: 20 }, moodlet: 'tasty' } },
+      { id: 'secret', icon: '🤫', chance: 0.5, skill: { cooking: 0.05 }, good: { moodlet: 'learned', points: 30 }, bad: { moodlet: 'laughed' } }
+    ]
+  },
+
+  // ---- Round 17: the pet's own (pets.mjs). `c.pet`: the household's pet's kind, at home now; `{pet}`: its name. An
+  // outcome's `petNeeds` adds to its needs. ----
+  // The dog brings its ball.
+  {
+    id: 'petBall', icon: '🎾', where: ['home'], hours: [8, 21], weight: 1.2, when: (c) => c.pet === 'dog', traits: { sporty: 1.5, lazy: 0.6 },
+    choices: [
+      { id: 'throw', icon: '🎾', done: { needs: { fun: 25, energy: -5 }, moodlet: 'petPlay', petNeeds: { play: 40 } } },
+      { id: 'later', icon: '🙂', done: { petNeeds: { love: 5 } } }
+    ]
+  },
+  // The cat on the warm spot where the Sim was about to sit.
+  {
+    id: 'petSeat', icon: '🛋️', where: ['home'], hours: [8, 22], weight: 1.2, when: (c) => c.pet === 'cat', traits: { lazy: 1.5 },
+    choices: [
+      { id: 'share', icon: '💕', done: { needs: { fun: 15, social: 15 }, moodlet: 'petCuddle', petNeeds: { love: 40 } } },
+      { id: 'lift', icon: '🤲', chance: 0.5, good: { moodlet: 'sorted', petNeeds: { love: 10 } }, bad: { moodlet: 'laughed' } }
+    ]
+  },
+  // Off with a sock.
+  {
+    id: 'petSock', icon: '🧦', where: ['home'], hours: [7, 22], when: (c) => !!c.pet, traits: { messy: 1.5 },
+    choices: [
+      { id: 'chase', icon: '🏃', chance: 0.5, traits: { sporty: 0.2, lazy: -0.2 }, good: { needs: { fun: 25 }, moodlet: 'laughed', petNeeds: { play: 30 } }, bad: { needs: { fun: 15, energy: -5 }, moodlet: 'oops', petNeeds: { play: 30 } } },
+      { id: 'keep', icon: '🤷', done: { moodlet: 'laughed', petNeeds: { play: 10 } } }
+    ]
+  },
+  // A trick to learn.
+  {
+    id: 'petTrick', icon: '🐾', where: ['home'], hours: [9, 20], weight: 0.8, when: (c) => !!c.pet, traits: { bookworm: 1.3, cheerful: 1.3 },
+    choices: [
+      { id: 'teach', icon: '🎓', chance: 0.45, traits: { cheerful: 0.1, neat: 0.1 }, good: { moodlet: 'happyPet', points: 30, petNeeds: { love: 25, play: 25 } }, bad: { needs: { fun: 15 }, moodlet: 'laughed', petNeeds: { play: 20 } } },
+      { id: 'cuddle', icon: '💕', done: { moodlet: 'petCuddle', petNeeds: { love: 30 } } }
+    ]
   }
 ];
 // A power cut (the `powerCut` outcome): what can't be done at home until it is back.

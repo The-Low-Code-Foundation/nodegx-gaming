@@ -303,6 +303,30 @@ does the rest:
 Save v8 keeps `calendar` (start, the last day done, what was told and advertised, who went and entered) and each Sim's
 `birthday`. Checks and measurements: [tests/r16-phase6.md](tests/r16-phase6.md).
 
+## Round 17: polish (what phases 5 and 6 added, joined up with the rest)
+
+- The café, the vet's and the bakery have events of their own (events.mjs, the `where: ['cafe' | 'vet' | 'bakery']` ones:
+  a regular's "usual", a full tray, a shy puppy, a box of kittens (one can come home: `pets: true`), a queue out of the
+  door, a wonky loaf…). A career's place key is its `place` (page.mjs `placeKey`); the deck runs from 08:00, so the
+  bakery's start then.
+- The pet has events (`petBall` and `petSeat` by kind, `petSock`, `petTrick`; `when: (c) => c.pet`, the pet's kind while
+  it is at home: page.mjs `homePet`), `{pet}` (its name) in their words, and an outcome's `petNeeds` feeds its needs.
+  Wishes: `playPet`, `strokePet`, `walkDog` (wants.mjs; `c.pet` in `wantCtx`).
+- Walking the dog: `walkDog` at the basket (pets.mjs `PET_OFFERS`, `petKind: 'dog'`: the menu shows an offer with
+  `petKind` only for that kind) is a trip to the park. page.mjs `walkPet` keeps the dog at its walker's heel wherever they
+  go (the street, the park, a friend's: drawn in that place, `pet.walker`), and home again when they are. In the park
+  (`petsTick`, pets.mjs `WALK`) it plays and is loved, the walker gains fitness, and on arriving gets `dogWalk` and the
+  tally's `walkDog`. Not saved: a game loaded mid-walk has the dog at home.
+- The career dream's steps are the Sim's own career's level titles (page.mjs `stepKey`: a baker climbs from apprentice
+  to master baker); with no job yet, the office's words.
+- Favourite food (likes.mjs `dishOf`): pizza and birthday cake are what they are; a meal cooked at home is one of `MEALS`,
+  the cook's own favourite a good share of the time (`FAVOURITE_FOOD`, more with cooking). Eating their favourite gives
+  `favouriteFood` and a toast. Favourite colour (`COLOUR_HEX`, a swatch each in looks.mjs `CLOTH_COLOURS`; teal is new):
+  wearing it anywhere in the outfit gives `myColour` (Life's moodlet list, while they wear it), and the drawers' look
+  card marks it with a heart. A Sim with no likes (a test URL's) rolls no dish, so seeded games are as they were.
+
+Checks: [tests/r17-polish.md](tests/r17-polish.md).
+
 ## How to add a house to the street (the nearest thing to a level)
 
 Round 16: `HOUSES` is filled by `makeTown`. The classic town (seed 0) is the `CLASSIC` list; a seeded town follows

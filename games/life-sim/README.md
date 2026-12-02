@@ -47,7 +47,10 @@ weather (snow in winter), the colours of the grass and trees, what grows in the 
 a birthday (cake baked or bought, presents from friends, a party, and nobody gets older); the town has an event each
 season (a spring plant sale, a summer fair, an autumn bake-off, winter lights on the street) with stalls, the town's
 people and a contest for a rosette; and weekends bring lie-ins, trips to the park and friends, a market and a
-kick-about.
+kick-about. Round 17, polish: the café, the vet's and the bakery have their own little moments (a regular's "usual", a
+box of kittens, a queue out of the door), the pet has its own (a ball dropped at your feet, a stolen sock) and its own
+wishes, a dog can be taken for a walk to the park, the career dream names your own job's titles, eating your favourite
+food is a treat, and wearing your favourite colour cheers you up.
 
 ## Run it locally
 

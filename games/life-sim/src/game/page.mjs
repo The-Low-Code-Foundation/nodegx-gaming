@@ -49,12 +49,12 @@ import { CHILDCARE, NURSERY_CARED, careNow, careCost, nurseryOpen } from './chil
 import { STARTS, startById, surprise } from './starts.mjs';
 import { TRAITS, TRAIT_IDS, PERKS, rollTraits, cleanTraits, fits } from './traits.mjs';
 import { REWARDS, rewardById, cantBuy } from './rewards.mjs';
-import { rollLikes, cleanLikes, GIFT } from './likes.mjs';
+import { rollLikes, cleanLikes, GIFT, COLOUR_HEX } from './likes.mjs';
 import { GOALS, goalById, openGoals, rollGoal, stepsDone, STEP_POINTS, GOAL_POINTS } from './goals.mjs';
 import { WANTS, WANT_SLOTS, WANT_LASTS, rollWant, wantById } from './wants.mjs';
 import { DECK, EVENTS, POWER_CUT, eventById, pickEvent, pickWho, outcomeOf } from './events.mjs';
 import { WEATHER, rollWeather } from './weather.mjs';
-import { Pet, PETS, PET_KINDS, PET_NEEDS, MAX_PETS, ADOPT_FEE, addPets } from './pets.mjs';
+import { Pet, PETS, PET_KINDS, PET_NEEDS, MAX_PETS, ADOPT_FEE, WALK, addPets } from './pets.mjs';
 import { SKILLS, SKILL_IDS, addSkills, levelsOf, FIXING, EARNING, ODD_JOB, freshSide, earnWhy } from './skills.mjs';
 import { TOWNLIFE, dayOfTown, startTown, priceFor, REACH, pickReach, sociable, DRAWN } from './townlife.mjs';
 import { CALENDAR, SEASONS, SEASON_IDS, seasonById, YEAR_DAYS, dateOf, yearDayOf, rollStart, startFor, rollBirthday, BIRTHDAY, PRESENT_KINDS, TOWN_EVENTS, TOWN_EVENT, PRIZES, contestPlace, townEventOn, eventOpen, WEEKEND, isWeekend } from './calendar.mjs';
@@ -709,11 +709,51 @@ function openPets(l) {
 // Each frame (`dt` game minutes, the walk's seconds): where it goes. Seen to: at its basket, facing whoever it is. At
 // night: in its basket. Otherwise a wander to a free spot now and then, and a sit in between.
 const petLook = new THREE.Vector3();
+// Round 17: the pet at home (not out on a walk), with pets on and named.
+const homePet = () => (skillsOn && pets[0]?.name && !pets[0].walker ? pets[0] : null);
+// Round 17: walking the dog (pets.mjs `walkDog`, at its basket). The dog goes wherever its walker goes (the street, the
+// park, a friend's) at their heel, drawn in that place, and is home again when they are. Not saved: a game loaded
+// mid-walk has the dog at home.
+const heel = new THREE.Vector3();
+function walkPet(pet, w, dt) {
+  if (!w.present || (w.place === home && w.doing?.offer.id !== 'walkDog')) {
+    // Home again (or the walk called off before the door): from where the walker is, back to wandering.
+    if (pet.out) pet.mesh.position.copy(w.sim.position).setY(0);
+    Object.assign(pet, { walker: null, out: false, walked: false, where: null, path: [], wait: 2 });
+    return false;
+  }
+  if (w.place !== home) pet.out = true;
+  pet.mesh.visible = view === w.place;
+  const r = w.sim.group.rotation.y;
+  // Just behind, a little to one side.
+  heel.set(Math.sin(r) * -0.6 + Math.cos(r) * 0.35, 0, Math.cos(r) * -0.6 - Math.sin(r) * 0.35).add(w.sim.position).setY(0);
+  petLook.copy(heel).sub(pet.mesh.position).setY(0);
+  const d = petLook.length();
+  if (pet.where !== w.place || d > 5) {
+    // A new place (out of a door): there at once.
+    pet.where = w.place;
+    pet.mesh.position.copy(heel);
+    petPlay(pet, 'idle');
+    return true;
+  }
+  const step = Math.min(d, Math.max(PETS[pet.kind].speed * 2, d * 2) * dt);
+  if (d > 0.08) {
+    pet.mesh.position.addScaledVector(petLook.divideScalar(d), step);
+    pet.mesh.rotation.y = Math.atan2(petLook.x, petLook.z);
+    petPlay(pet, 'walking');
+  } else {
+    pet.mesh.rotation.y = r;
+    petPlay(pet, 'idle');
+  }
+  return true;
+}
 function drawPets(dt) {
   for (const pet of pets) {
     if (!pet.mesh) continue;
-    pet.mesh.visible = view === home && !!pet.bed && !pet.bed.gone;
+    pet.walker ??= everyone.find((l) => l.present && l.doing?.offer.id === 'walkDog' && l.doing.item === pet.bed) ?? null;
     pet.mixer.update(dt);
+    if (pet.walker && walkPet(pet, pet.walker, dt)) continue;
+    pet.mesh.visible = view === home && !!pet.bed && !pet.bed.gone;
     const carer = everyone.find((l) => l.present && l.place === home && l.doing?.item === pet.bed && l.doing.started);
     const night = PET_NIGHT((minutes % 1440) / 60);
     const goal = carer || night ? basketAt(pet) : null;
@@ -741,6 +781,17 @@ function drawPets(dt) {
 function petsTick(min) {
   for (const pet of pets) {
     pet.tick(min);
+    // Round 17: out on a walk. In the park it plays and is loved (pets.mjs WALK), and its walker gets fitter.
+    const w = pet.walker;
+    if (w && w.place === park) {
+      pet.care(WALK.pet, min);
+      if (skillsOn) for (const [id, rate] of Object.entries(WALK.skill)) w.learn(id, (rate * min) / 60);
+      if (!pet.walked) {
+        pet.walked = true;
+        w.addMoodlet('dogWalk');
+        w.count('walkDog');
+      }
+    }
     if (pet.happy) for (const l of lives) if (l.present && l.place === home && !l.timed.has('happyPet')) l.addMoodlet('happyPet');
   }
 }
@@ -1759,7 +1810,7 @@ renderer.domElement.addEventListener('pointerup', (e) => {
 function openMenu(item, x, y, point = null) {
   const atHome = view === home;
   // Round 14: a front door's "Go home" is for anyone's door but your own.
-  const offers = item ? offersFor(item).filter((o) => o.offered !== false && !(o.baby && item.baby?.away) && !(o.away && atHome) && inWeather(o) && (!o.birthday || birthdayHere()) && (!o.bread || household.bread > 0)) : [{ id: 'goHere', act: 'walk' }];
+  const offers = item ? offersFor(item).filter((o) => o.offered !== false && !(o.baby && item.baby?.away) && !(o.away && atHome) && inWeather(o) && (!o.birthday || birthdayHere()) && (!o.bread || household.bread > 0) && (!o.petKind || (item.pet?.kind === o.petKind && !item.pet.walker))) : [{ id: 'goHere', act: 'walk' }];
   const gain = (o) =>
     Object.entries(o.advertises ?? o.gives ?? {})
       .filter(([, v]) => v > 0)
@@ -1967,10 +2018,10 @@ function checkGoals() {
       delete l.goal.quiet;
     } else
       for (let k = 0; k < n; k++) {
-        const st = g.steps[l.goal.step++];
+        const k0 = l.goal.step++, st = g.steps[k0], step = stepKey(l, g, k0);
         l.points += STEP_POINTS;
-        toast(t('goal.stepDone', { name: l.name, step: t(`goal.${g.id}.${st.id}`), points: STEP_POINTS }));
-        milestone(st.icon, 'diary.step', { name: l.name, step: `goal.${g.id}.${st.id}`, goal: `goal.${g.id}` });
+        toast(t('goal.stepDone', { name: l.name, step: t(step), points: STEP_POINTS }));
+        milestone(st.icon, 'diary.step', { name: l.name, step, goal: `goal.${g.id}` });
       }
     if (l.goal.step >= g.steps.length) dreamComeTrue(l, g);
     else if (n) save();
@@ -2008,9 +2059,16 @@ function openGoalPicker(l, done = null) {
 // ---- wishes (round 16, phase 2: wants.mjs) ----
 // Three for each Sim in the household, weighted by who they are and how things are; a new one when one comes true, or
 // after a day. Math.random rolls them, never the seeded dice (a test's free will must choose as it did).
+// A dream's step in words (a strings key). Round 17: the career dream's steps are the Sim's own career's titles (a
+// baker climbs from apprentice to master baker, not from assistant to boss); with no job yet, the office's words.
+function stepKey(l, g, k) {
+  const st = g.steps[k], career = CAREERS[l.job?.career];
+  if (g.id === 'career' && k >= 1 && career?.levels[k]) return `job.${l.job.career}.${career.levels[k].id}`;
+  return `goal.${g.id}.${st.id}`;
+}
 function wantCtx(l) {
   const f = factsOf(l);
-  return { traits: l.traits, likes: l.likes, goal: l.goal?.id ?? null, needs: l.needs, hour: (minutes % 1440) / 60, money: household.money, job: f.job, friends: f.friends, romance: f.romance, babies: f.babies, has: f.has, weather: weatherNow(), season: seasonNow(), off: offNow(), skills: skillsOn ? f.skills : null };
+  return { traits: l.traits, likes: l.likes, goal: l.goal?.id ?? null, needs: l.needs, hour: (minutes % 1440) / 60, money: household.money, job: f.job, friends: f.friends, romance: f.romance, babies: f.babies, has: f.has, weather: weatherNow(), season: seasonNow(), off: offNow(), skills: skillsOn ? f.skills : null, pet: homePet()?.kind ?? null };
 }
 function wantsTick() {
   if (!aimsOn) return;
@@ -2076,9 +2134,9 @@ function renderAims() {
   $('aims-panel').hidden = !aimsOn || !lives.includes(sel);
   if ($('aims-panel').hidden) return;
   const g = goalById(sel.goal?.id);
-  const dots = g ? g.steps.map((st, k) => `<span class="${k < sel.goal.step ? 'done' : k === sel.goal.step ? 'next' : ''}" title="${t(`goal.${g.id}.${st.id}`)}">${st.icon}</span>`).join('') : '';
+  const dots = g ? g.steps.map((st, k) => `<span class="${k < sel.goal.step ? 'done' : k === sel.goal.step ? 'next' : ''}" title="${t(stepKey(sel, g, k))}">${st.icon}</span>`).join('') : '';
   const goalHtml = g
-    ? `<div class="goal"><b>${g.icon} ${t(`goal.${g.id}`)}</b><div class="steps">${dots}</div><small>${t('goal.nextStep', { step: t(`goal.${g.id}.${g.steps[Math.min(sel.goal.step, g.steps.length - 1)].id}`) })}</small></div>`
+    ? `<div class="goal"><b>${g.icon} ${t(`goal.${g.id}`)}</b><div class="steps">${dots}</div><small>${t('goal.nextStep', { step: t(stepKey(sel, g, Math.min(sel.goal.step, g.steps.length - 1))) })}</small></div>`
     : `<div class="goal"><button id="aims-pick">🌠 ${t('goal.pick')}</button></div>`;
   const wants = sel.wants.map((w) => wantById(w.id)).filter(Boolean)
     .map((w) => `<div class="want"><span class="icon">${w.icon}</span><span>${t(`want.${w.id}`)}</span><small>+${w.points}</small><button data-drop="${w.id}" title="${t('want.drop')}">✖</button></div>`).join('');
@@ -2464,7 +2522,9 @@ function eventCtx(l) {
   return {
     place: placeKey(l.place), hour: (minutes % 1440) / 60, day: Math.floor(minutes / 1440), weekday: weekday(minutes), weather: weatherNow(), season: seasonNow(), weekend: weekendNow(),
     traits: l.traits, likes: l.likes, goal: l.goal?.id ?? null, money: household.money, job: f.job, friends: f.friends, romance: f.romance,
-    babies: f.babies, has: f.has, mate: mateOf(l)?.name ?? null, seen: deck.seen
+    babies: f.babies, has: f.has, mate: mateOf(l)?.name ?? null, seen: deck.seen,
+    // Round 17: the household's pet, when it is at home (not out on a walk).
+    pet: homePet()?.kind ?? null
   };
 }
 // The town's people an event can be about, and how they stand with `l`.
@@ -2524,7 +2584,7 @@ function openEvent(e, who = null, l = sel) {
   deck.today++;
   deck.last = minutes;
   const c = eventCtx(l), mate = mateOf(l);
-  const vars = { name: l.name, who: who?.name ?? '', mate: mate?.name ?? '', house: who?.house ? houseTitle(who.house) : '' };
+  const vars = { name: l.name, who: who?.name ?? '', mate: mate?.name ?? '', house: who?.house ? houseTitle(who.house) : '', pet: pets[0]?.name ?? '' };
   const head = e.kind === 'call' ? `📞 ${t('event.ringing', vars)}` : e.kind === 'knock' ? `🚪 ${t('event.knock', vars)}` : '';
   const shown = e.choices.filter((ch) => !ch.when || ch.when(c));
   const buttons = shown
@@ -2590,6 +2650,8 @@ function eventOutcome(l, e, who, mate, out) {
   }
   if (out.count) l.count(out.count);
   if (out.adopt && skillsOn) adoptPet(out.adopt);
+  // Round 17: the pet's own events.
+  if (out.petNeeds && homePet()) homePet().care(Object.fromEntries(Object.entries(out.petNeeds).map(([k, v]) => [k, v * 60])), 1);
   if (out.diary) milestone(e.icon, `event.${e.id}.diary`, { name: l.name, who: who?.name ?? '' });
   if (out.invite && who && inviteOver(who, true)) guests.at(-1).comesAt = minutes;
   if (out.party && who?.house) deck.party = { id: who.house, day: Math.floor(minutes / 1440) };
@@ -3163,7 +3225,7 @@ function openLook(l) {
     $('look-keep').textContent = short ? t('ui.money.short', { name: l.name, cost: LOOK_COST }) : t('ui.look.keep', { cost: LOOK_COST });
   };
   const ctl = lookControls($('look-rows'), {
-    folk, t, who: l.who, look, names: NAMES,
+    folk, t, who: l.who, look, names: NAMES, fav: COLOUR_HEX[l.likes?.colour] ?? null,
     onChange: async () => {
       ctl.fabrics((await folk.redress(l.sim.body, look)).fabrics);
       updateKeep();

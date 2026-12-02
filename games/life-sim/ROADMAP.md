@@ -128,3 +128,17 @@ All six phases are built, each on its own branch cut from the one before (so `li
   tarts, macarons), bakery maths at the dough table, cooking helps the bar, bread or a birthday cake comes home, the
   bake-off gives a baker +2. Workplaces aren't on the street, so the bakery isn't either. The bakery costs about what the
   café does (216 draw calls against 185). The checks are listed in [tests/r16-baker.md](tests/r16-baker.md).
+
+## Round 17: polish
+
+After the six phases, small improvements that join phases 5 and 6 up with the rest. The first five, built on branch
+`life-sim-polish` (cut from `life-sim-baker`), checked in the browser on the Mac: events at the café, the vet's and the
+bakery (three each); the career dream in the Sim's own career's titles; the pet's own events (four) and wishes (three);
+favourite food and colour that do something; and walking the dog. The checks are listed in
+[tests/r17-polish.md](tests/r17-polish.md).
+
+Next on the list, each small: the "broke but with a job offer" start always gives the office job; the favourite
+activities and dislikes don't include painting, music, a workout, gardening, tinkering or the pet; no trait cares
+about the pet or the new hobbies; no wishes for selling paintings, picking vegetables, busking or odd jobs; nothing
+from phases 5 and 6 to buy with happy points; a "Town champion" dream (a rosette at each town event); snow doesn't stop
+busking, the bench or the garden; busking has no guitar; and each season one thing to do only then, as the snowman is.

@@ -103,6 +103,10 @@ export const MOODLETS = {
   petPlay: { emotion: 'happy', weight: 1, icon: '🧶', minutes: 180 },
   petCuddle: { emotion: 'happy', weight: 1, icon: '💕', minutes: 180 },
   happyPet: { emotion: 'happy', weight: 1, icon: '🐾', minutes: 90 },
+  // Round 17: a walk with the dog; their favourite food; their favourite colour on (always, while they wear it).
+  dogWalk: { emotion: 'happy', weight: 2, icon: '🦮', minutes: 240 },
+  favouriteFood: { emotion: 'happy', weight: 2, icon: '😍', minutes: 300 },
+  myColour: { emotion: 'happy', weight: 1, icon: '🎨', trait: true },
   music: { emotion: 'happy', weight: 1, icon: '🎶', minutes: 120 },
   invited: { emotion: 'happy', weight: 1, icon: '✉️', minutes: 600 },
   weddingGuest: { emotion: 'happy', weight: 2, icon: '💒', minutes: 600 },

@@ -21,7 +21,7 @@ import { OFFERS, offersFor, offerById, offerIcon } from './actions.mjs';
 import { INTERACTIONS, bondOf, lockOf, chanceOf, applyOutcome } from './social.mjs';
 import { CAREERS, MOOD_AT_WORK, TASK, careerOf, levelOfJob, nextLevel, timeForWork, workPlaceOf } from './work.mjs';
 import { decayOf, likingOf, chanceBonus, alwaysOf, ignoredBy, afterOf, learnOf } from './traits.mjs';
-import { keenOn, shared, GIFT, SHARED } from './likes.mjs';
+import { keenOn, shared, GIFT, SHARED, dishOf, wearsColour } from './likes.mjs';
 import { EARNING } from './skills.mjs';
 
 // Game minutes a real second at each speed: paused, normal, fast, very fast.
@@ -381,6 +381,8 @@ export class Life {
     this.moodlets = [
       ...Object.keys(MOODLETS).filter((id) => !MOODLETS[id].trait && !ignored.has(id) && MOODLETS[id].when?.(this.needs, had.has(id))),
       ...alwaysOf(this.kit).filter((id) => MOODLETS[id] && (!MOODLETS[id].when || MOODLETS[id].when(this.needs, had.has(id)))),
+      // Round 17: wearing their favourite colour (likes.mjs).
+      ...(wearsColour(this.likes, this.look) ? ['myColour'] : []),
       ...this.timed.keys()
     ];
     for (const id of this.moodlets) if (!had.has(id) && MOODLETS[id].when) this.think(MOODLETS[id].icon, `moodlet.${id}.text`);
@@ -455,6 +457,12 @@ export class Life {
     // Round 16, phase 5.2: a painting finished, a crop grown, coins earned (skills.mjs EARNING).
     if (o.makes || o.grows || o.earn) this.earn(o, 1);
     this.count(o.id);
+    // Round 17: their favourite food (likes.mjs `dishOf`).
+    const dish = dishOf(o.id, this.likes, this.random, skillLevel(this.skills?.cooking ?? 0));
+    if (dish && dish === this.likes.food) {
+      this.addMoodlet('favouriteFood');
+      this.events.push({ key: 'like.ateFavourite', vars: { name: this.name, food: `like.food.${dish}` } });
+    }
     // Round 16: what their traits make of it (a foodie's "yum", a clumsy Sim's "oops").
     for (const a of afterOf(this.traits, o.id)) if (MOODLETS[a.moodlet] && (a.chance >= 1 || this.random() < a.chance)) this.addMoodlet(a.moodlet);
     if (o.babyAfter === 'sleep') d.item?.baby?.fallAsleep();

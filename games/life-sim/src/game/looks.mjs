@@ -9,7 +9,7 @@ import { dress, describe, partsOf } from '../wardrobe.mjs';
 
 // The colours on offer (the wardrobe page's, round 4).
 export const HAIR_COLOURS = ['#17130f', '#3b2417', '#6b4428', '#8a3b1e', '#c2652a', '#d9b26a', '#efe3c8', '#9c9893', '#e87aa8', '#4f7fe0', '#8a58d0'];
-export const CLOTH_COLOURS = ['#f4f1ea', '#202124', '#c8344a', '#e8873a', '#f2c94c', '#3f9b5a', '#2f6fd0', '#7a4fd1', '#e889b5', '#8a6a4a', '#5d6d7e'];
+export const CLOTH_COLOURS = ['#f4f1ea', '#202124', '#c8344a', '#e8873a', '#f2c94c', '#3f9b5a', '#2f6fd0', '#7a4fd1', '#e889b5', '#8a6a4a', '#5d6d7e', '#2a9d9a'];
 export const blankLook = () => ({ weight: 0, height: 1, hair: { style: null, colour: null }, outfit: { from: null, colours: [null, null, null] } });
 export const isBlank = (look) => !look || JSON.stringify(look) === JSON.stringify(blankLook());
 
