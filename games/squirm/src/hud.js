@@ -60,10 +60,49 @@
       ctx.fillStyle = v >= 0 ? '#ffd36e' : '#ff8fb1'; ctx.fillRect(x, hh >= 0 ? mid - hh : mid, 7, Math.abs(hh));
       ctx.fillStyle = '#8d97b8'; ctx.font = '9px "IBM Plex Mono", monospace'; ctx.fillText(lab, x + 1, h - 4);
     });
+    // the cell under the pointer: where its synapses go (green excites, red inhibits)
+    if (hover >= 0 && hover < c.n && B.pos[hover]) {
+      const p = B.pos[hover], T = c.rowT[hover], W = c.rowW[hover];
+      ctx.lineWidth = 0.7;
+      for (let k = 0; k < T.length; k++) {
+        const q = B.pos[T[k]] || { x: B.mx + 3, y: (h - 22) / 2 + 4 + (k % 9 - 4) * 6 };   // muscles: into the L/R bars
+        ctx.strokeStyle = W[k] > 0 ? 'rgba(98,227,181,.55)' : 'rgba(255,93,115,.55)';
+        ctx.beginPath(); ctx.moveTo(p.x + 1.7, p.y + 1.7); ctx.lineTo(q.x + 1.7, q.y + 1.7); ctx.stroke();
+      }
+      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.2; ctx.strokeRect(p.x - 1.5, p.y - 1.5, 6.4, 6.4);
+    }
     ctx.fillStyle = '#8d97b8'; ctx.font = '9px "IBM Plex Mono", monospace';
     let right = -1;
     for (const l of B.labels) { const tw = ctx.measureText(l.t).width; if (l.x > right + 3 && tw <= l.w + 10) { ctx.fillText(l.t, l.x, h - 4); right = l.x + tw; } }
   };
+
+  // ── point at a cell to read it; click it to make it fire (with B on, the body answers) ──
+  let hover = -1;
+  S.brainHover = () => hover >= 0;
+  function cellAt(e) {
+    if (!B.pos) return -1;
+    const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+    let best = -1, bd = 5;
+    for (let i = 0; i < B.n; i++) { const p = B.pos[i]; if (!p) continue; const d = Math.hypot(p.x + 1.7 - x, p.y + 1.7 - y); if (d < bd) { bd = d; best = i; } }
+    return best;
+  }
+  function describe(i) {
+    const c = B.conn, nm = c.names[i];
+    let ins = 0; for (let j = 0; j < c.n; j++) { const T = c.rowT[j]; for (let k = 0; k < T.length; k++) if (T[k] === i) ins++; }
+    const own = S.game && S.game.genome && S.game.genome.cellOf && S.game.genome.cellOf[nm];
+    const what = B.grp[i] === 'new' ? 'grown by evolution' + (own ? ': ' + own : '') : GL.words(nm);
+    return '<b>' + S.esc(nm) + '</b> ' + S.esc(what) + ' <i>· ' + c.rowT[i].length + ' out, ' + ins + ' in</i>';
+  }
+  cv.addEventListener('pointermove', (e) => {
+    const i = cellAt(e); if (i === hover) return; hover = i;
+    S.setHtml(S.$('brainTip'), i >= 0 ? describe(i) : '<i>Point at a cell to see what it is. Click one to make it fire.</i>');
+  });
+  cv.addEventListener('pointerleave', () => { hover = -1; S.setHtml(S.$('brainTip'), '<i>Point at a cell to see what it is. Click one to make it fire.</i>'); });
+  cv.addEventListener('click', (e) => {
+    const i = cellAt(e); if (i < 0 || !S.brain || S.brain.c !== B.conn) return;
+    S.brain.stimulate(B.conn.names[i]); B.glow[i] = 1;
+    S.sfx.wake(); S.sfx.play('click'); S.note && S.note('cell');
+  });
 
   /** "smell 4 · command AVBL · body motor, forward 11", and any evolved cell by name. */
   S.firingWords = function (brain, g) {

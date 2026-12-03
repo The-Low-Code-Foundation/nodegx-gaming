@@ -51,7 +51,8 @@
     if (!human && S.auto && S.lastMotor) {
       const m = S.lastMotor; ang = p.h + m.turn * 0.9; thr = m.v;
     }
-    if (S.tapped('Space') && !(p.dashCd > 0)) { p.boost = 0.35; p.dashCd = 1.4; S.sfx.play('scent'); S.burst(p.spine[p.n - 1].x, p.spine[p.n - 1].y, S.hsl(p.g.hue, 80, 70), 8, 60, 0.4, 1.5 * p.scale); }
+    if (S.tapped('Space') && p.plan === 'snail' && !(p.hideCd > 0)) { p.hide = 1.4; p.hideCd = 3.5; S.sfx.play('click'); }   // a snail pulls into its shell instead of dashing
+    else if (S.tapped('Space') && p.plan !== 'snail' && !(p.dashCd > 0)) { p.boost = 0.35; p.dashCd = 1.4; S.sfx.play('scent'); S.burst(p.spine[p.n - 1].x, p.spine[p.n - 1].y, S.hsl(p.g.hue, 80, 70), 8, 60, 0.4, 1.5 * p.scale); }
     if (p.dashCd > 0) p.dashCd -= dt;
     p.steer(dt, ang, thr || 0);
     return human;
@@ -59,7 +60,7 @@
   S.setAuto = function (on) {
     S.auto = on; const b = S.$('autoBtn'); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false');
     b.innerHTML = on ? 'The brain is driving <kbd>B</kbd>' : 'Let the brain drive <kbd>B</kbd>';
-    if (on) S.toast('Hands off: its own nerve cells are steering now', 2.6);
+    if (on) { S.toast('Hands off: its own nerve cells are steering now', 2.6); if (!S.attract) S.note('brain'); }
     const n = S.$('autoNote'); if (n) n.hidden = !on;
   };
   S.$('autoBtn').addEventListener('click', () => S.setAuto(!S.auto));
@@ -69,8 +70,10 @@
     if (a.cd > 0 || a.dead || b.dead) return 0;
     const m = a.mouth(), hit = b.touches(m.x, m.y, a.r * 0.6);
     if (hit < 0) return 0;
-    let dmg = a.st.bite * (1 - b.st.armor) * (opts && opts.mult || 1);
+    let dmg = a.st.bite * (1 - b.st.armor) * (opts && opts.mult || 1) * S.edgeOf(a.plan, b.plan);
     if (a.boost > 0) dmg *= 1.5;
+    if (b.hide > 0) dmg *= 0.15;   // a snail pulled into its shell (the player's, with Space; wild ones in the Crawl, when bitten)
+    else if (b.plan === 'snail' && b.kind === 'wild' && !(b.hideCd > 0)) { b.hide = 1.2; b.hideCd = 5; }
     b.hp -= dmg; b.flash = 0.15; b.lastHitBy = a; b.lastHitAt = performance.now();
     if (a.st.poison) b.poison = Math.max(b.poison, a.st.poison);
     if (b.st.thorns) { a.hp -= b.st.thorns; a.flash = 0.12; }
@@ -94,7 +97,7 @@
   // ── the save: a genome with its connectome, per stage start ──
   S.packGenome = function (g) {
     const c = g.conn;
-    return { name: g.name, hue: g.hue, hue2: g.hue2, pattern: g.pattern, segs: g.segs, girth: g.girth, parts: g.parts, cellOf: g.cellOf, nextCell: g.nextCell, gen: g.gen,
+    return { name: g.name, hue: g.hue, hue2: g.hue2, pattern: g.pattern, segs: g.segs, girth: g.girth, parts: g.parts, cellOf: g.cellOf, nextCell: g.nextCell, gen: g.gen, plan: g.plan || 'worm',
       conn: c ? { names: c.names, rowT: c.rowT, rowW: c.rowW, neuronCount: c.neuronCount, muscleEnd: c.muscleEnd } : null };
   };
   S.unpackGenome = function (o) {

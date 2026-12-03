@@ -8,13 +8,16 @@
   const SCALE = [1, 1.3, 1.65, 2.05];
 
   const st = (S.stage1 = { id: 1, name: 'The Drop', mag: '×400' });
-  let food, meat, npcs, patches, motes, t, P, deadT, hunterWarn, startEarned;
+  let food, meat, npcs, patches, motes, bokeh, t, P, deadT, hunterWarn, startEarned;
 
   st.enter = function () {
     const G = S.game;
     t = 0; deadT = 0; food = []; meat = []; npcs = []; patches = []; motes = [];
     startEarned = G.earned;
     for (let i = 0; i < 18; i++) cluster();
+    for (let i = 0; i < 3; i++) { const a = i * 2.1 + S.rr(0, 1), r = S.rr(160, 320); cluster({ x: Math.cos(a) * r, y: Math.sin(a) * r }); }   // breakfast in view
+    // out-of-focus specks between the lens and the slide: big, soft, and sliding faster than the world
+    bokeh = []; for (let i = 0; i < 9; i++) bokeh.push({ x: S.rr(0, 3000), y: S.rr(0, 3000), r: S.rr(30, 110), a: S.rr(0.03, 0.07), hue: S.pick([200, 170, 40]) });
     for (let i = 0; i < 3; i++) { let p; do { p = rp(R - 250); } while (Math.hypot(p.x, p.y) < 450); patches.push({ x: p.x, y: p.y, r: S.rr(110, 170), a: S.rr(0, 6), vx: S.rr(-6, 6), vy: S.rr(-6, 6) }); }
     for (let i = 0; i < 500; i++) { const p = rp(R + 400); motes.push({ x: p.x, y: p.y, r: S.rr(0.4, 1.8), z: S.rr(0.2, 0.9) }); }
     P = new S.Creature(G.genome, 0, 0, { kind: 'player', scale: SCALE[Math.min(G.eggs, 3)], h: -Math.PI / 2 });   // before the others, so they spawn away from it
@@ -29,7 +32,7 @@
   };
 
   function rp(maxR) { const a = Math.random() * 6.283, r = Math.sqrt(Math.random()) * maxR; return { x: Math.cos(a) * r, y: Math.sin(a) * r }; }
-  function cluster() { const c = rp(R - 120), n = S.ri(10, 22), hue = S.pick([150, 165, 185, 95]); for (let k = 0; k < n; k++) food.push({ x: c.x + S.rr(-70, 70), y: c.y + S.rr(-70, 70), a: S.rr(0, 3.14), hue, t: 0 }); }
+  function cluster(at) { const c = at || rp(R - 120), n = S.ri(10, 22), hue = S.pick([150, 165, 185, 95]); for (let k = 0; k < n; k++) food.push({ x: c.x + S.rr(-70, 70), y: c.y + S.rr(-70, 70), a: S.rr(0, 3.14), hue, t: 0 }); }
   function zoomFor() { const s = (S.W < 700 ? 1.25 : 1.9); return s / Math.pow(P ? P.scale : 1, 0.75); }
 
   function spawn(kind, at) {
@@ -66,13 +69,13 @@
     S.keepInCircle(P, 0, 0, R - P.r);
     if (harm) { P.hp -= dt * 7; P.flash = 0.05; if (Math.random() < dt * 3) S.sfx.play('hurt'); }
     // regenerate a little
-    P.hp = Math.min(P.st.hp, P.hp + dt * 0.8);
+    P.hp = Math.min(P.st.hp, P.hp + dt * 0.8 * P.st.regen);
     // eat bacteria
-    const m = P.mouth(), reach = P.r * (1.4 + (P.st.graze - 1) * 0.8), lure = P.st.lure ? 120 * P.scale : 0;
+    const m = P.mouth(), reach = P.r * (1.4 + P.st.fringe * 0.8), lure = P.st.lure ? 120 * P.scale : 0;
     for (let i = food.length - 1; i >= 0; i--) {
       const f = food[i], d = S.dist(f.x, f.y, m.x, m.y);
       if (lure && d < lure) { f.x += (m.x - f.x) * dt * 1.4; f.y += (m.y - f.y) * dt * 1.4; }
-      if (d < reach) { food.splice(i, 1); G.ate.plant++; S.earn(P.st.graze, f.x, f.y); S.sfx.play('eat'); S.burst(f.x, f.y, S.hsl(f.hue, 90, 65), 3, 30, 0.3, 1.2); if (G.traits.indexOf('grazer') >= 0) P.hp = Math.min(P.st.hp, P.hp + 1); }
+      if (d < reach) { food.splice(i, 1); G.ate.plant++; S.note('bacteria'); S.earn(P.st.graze, f.x, f.y); S.sfx.play('eat'); S.burst(f.x, f.y, S.hsl(f.hue, 90, 65), 3, 30, 0.3, 1.2); if (G.traits.indexOf('grazer') >= 0) P.hp = Math.min(P.st.hp, P.hp + 1); }
     }
     for (let i = meat.length - 1; i >= 0; i--) {
       const f = meat[i]; f.life -= dt; if (f.life <= 0) { meat.splice(i, 1); continue; }
@@ -97,6 +100,10 @@
     S.cam.x += (P.x - S.cam.x) * Math.min(1, dt * 5); S.cam.y += (P.y - S.cam.y) * Math.min(1, dt * 5); S.cam.z += (z - S.cam.z) * Math.min(1, dt * 2);
     for (const z2 of patches) { z2.x += z2.vx * dt; z2.y += z2.vy * dt; if (Math.hypot(z2.x, z2.y) > R - 200) { z2.vx *= -1; z2.vy *= -1; } }
     hunterWarn = threat;
+    if (threat) S.note('pristionchus');
+    if (harm) S.note('copper');
+    // bacteria jostle: Brownian motion, the water's molecules knocking them about
+    for (let i = 0; i < food.length; i++) { const f = food[i]; f.x += S.rr(-14, 14) * dt; f.y += S.rr(-14, 14) * dt; }
     // eggs and leaving
     const grown = G.earned - startEarned + (G.stage1Base || 0);
     const next = G.eggs < 3 ? EGGS[G.eggs] : LEAVE;
@@ -131,7 +138,7 @@
       } else { // hunter
         if (n.rest > 0) { n.rest -= dt; thr = 0.2; ang = n.h + n.wander * dt; }
         else {
-          const prey = alive && d < sense * 1.2 ? P : null;
+          const prey = alive && d < sense * 1.2 * P.st.seen ? P : null;   // eyespots and glow give you away sooner
           if (prey && P.scale > n.scale * 1.12) { ang = Math.atan2(n.y - P.y, n.x - P.x); thr = 0.9; }   // you outgrew it
           else if (prey) { ang = Math.atan2(P.y - n.y, P.x - n.x); thr = 0.85; if (S.tryBite(n, P)) { S.sfx.play('hurt'); S.cam.shake = 6; n.rest = 1.2; } }
           else {
@@ -168,7 +175,7 @@
 
   function layEgg() {
     const G = S.game;
-    S.sfx.play('egg'); S.setAuto(false);
+    S.sfx.play('egg'); S.setAuto(false); S.note('egg');
     S.openEditor({
       genome: G.genome, dna: G.dna, stage: 1, title: 'Egg ' + (G.eggs + 1) + ' of 3',
       sub: 'The next generation is bigger. Pristionchus stays the same size.',
@@ -177,6 +184,7 @@
         P.g = g; P.scale = SCALE[Math.min(G.eggs, 3)]; P.rebuild(); P.hp = P.st.hp;
         S.setBrain(g);
         S.toast('Generation ' + g.gen + ' · ' + g.name, 3);
+        if (g.parts.length) S.note('lineage');
         S.checkpoint();
       }
     });
@@ -185,7 +193,7 @@
     const G = S.game, tot = G.ate.plant + G.ate.meat * 3;
     const meatShare = tot ? (G.ate.meat * 3) / tot : 0;
     const trait = meatShare > 0.6 ? 'hunter' : meatShare < 0.25 ? 'grazer' : 'omnivore';
-    G.traits.push(trait);
+    G.traits.push(trait); S.note('dauer');
     const T = {
       hunter: ['Hunter', 'You ate mostly meat. Your kind bites a quarter harder from now on.'],
       grazer: ['Grazer', 'You ate mostly bacteria. From now on, every meal heals you a little.'],
@@ -196,8 +204,26 @@
       body: '<p>The water you grew up in is evaporating off a leaf. ' + S.esc(G.genome.name) + ' crawls out onto the litter.</p>' +
         '<div class="rule"></div><p class="eyebrow">What you were</p><h2>' + T[0] + '</h2><p>' + T[1] + '</p>' +
         '<p class="fine">' + G.ate.plant + ' bacteria · ' + G.ate.meat + ' bites of meat · ' + G.kills + ' kills · ' + G.deaths + ' deaths · brain ' + (G.genome.conn.n - G.genome.conn.muscleEnd) + ' cells bigger than it started</p>',
-      stamp: T[0], next: 2
+      stamp: T[0], next: 2, picks: planPicks(G.genome), after: (el) => {
+        [...el.querySelectorAll('.plan canvas')].forEach((cv) => { const g = S.cloneGenome(G.genome); S.setPlan(g, cv.dataset.plan); S.portrait(cv, g, 2); });
+      },
+      pick(key) {
+        const lost = S.setPlan(G.genome, key);
+        G.genome.name = S.PLANS[key].latin + ' ' + G.genome.name.split(' ').slice(1).join(' ');
+        S.note('plans');
+        S.afterStart = lost.length ? 'A ' + S.PLANS[key].name.toLowerCase() + ' has no room for: ' + lost.join(', ') + '. Lost.' : null;
+      }
     });
+  }
+  /** The fork: the worm's line splits into one of three body plans, opened by what it grew in the drop. */
+  function planPicks(g) {
+    const open = S.openPlans(g);
+    return '<div class="rule"></div><p class="eyebrow">Choose what your kind becomes. It is for good.</p><div class="plans">' + S.PLAN_ORDER.map((k) => {
+      const P = S.PLANS[k], ok = open.indexOf(k) >= 0, lose = g.parts.filter((p) => P.bans.indexOf(p) >= 0);
+      const lost = lose.length ? 'Loses: ' + Array.from(new Set(lose)).map((p) => S.PARTS[p].name + (S.count(g, p) > 1 ? ' ×' + S.count(g, p) : '')).join(', ') : 'Keeps every part.';
+      return '<button class="plan" type="button" data-go="pick:' + k + '"' + (ok ? '' : ' disabled') + '><canvas data-plan="' + k + '"></canvas><b>' + P.name + '</b><span>' + P.desc + '</span>' +
+        (ok ? '<span class="edge">' + P.edge + '</span><span class="lose">' + lost + '</span>' : '<span class="lose">Closed: it grows from a worm that had ' + P.needs.map((p) => S.PARTS[p].name.toLowerCase()).join(' or ') + '.</span>') + '</button>';
+    }).join('') + '</div>';
   }
 
   function panel() {
@@ -256,6 +282,13 @@
     }
     S.drawFx(ctx);
     S.screenTx(ctx);
+    // the out-of-focus specks, in front of everything
+    for (const b of bokeh) {
+      const span = S.W + 2 * b.r, spanY = S.H + 2 * b.r;
+      const x = ((b.x - S.cam.x * S.cam.z * 1.5) % span + span) % span - b.r, y = ((b.y - S.cam.y * S.cam.z * 1.5) % spanY + spanY) % spanY - b.r;
+      const g3 = ctx.createRadialGradient(x, y, b.r * 0.5, x, y, b.r); g3.addColorStop(0, S.hsl(b.hue, 60, 75, b.a * 0.5)); g3.addColorStop(0.85, S.hsl(b.hue, 60, 80, b.a)); g3.addColorStop(1, S.hsl(b.hue, 60, 80, 0));
+      ctx.fillStyle = g3; ctx.beginPath(); ctx.arc(x, y, b.r, 0, 6.283); ctx.fill();
+    }
     // a red edge arrow toward a hunter that smells you
     if (hunterWarn && !P.dead) {
       const s = S.toScreen(hunterWarn.x, hunterWarn.y);
