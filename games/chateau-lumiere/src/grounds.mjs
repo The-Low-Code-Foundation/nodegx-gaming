@@ -9,7 +9,7 @@ import { kit, addPlaces, addRooms } from './castle.mjs';
 import { canvasTexture, glow, dotTexture } from './look.mjs';
 import { makeGnome, makePegasus } from './friends.mjs';
 
-const { TAU, lerp, rand, tex, Mood, commonMats, motes, lighting, mist, box, sphere, cyl, potionTable, makeHub, stone, stoneBump } = kit;
+const { TAU, lerp, rand, tex, Mood, commonMats, motes, lighting, mist, box, sphere, cyl, potionTable, makeHub, stone, stoneBump, tiles } = kit;
 
 // ---------- textures ----------
 const grass = () =>
@@ -314,7 +314,9 @@ function buildGarden() {
   const W = 18, D = 16, H = 9;
   mood.fog({ color: 0x14102a, density: 0.03 }, { color: 0xd8e8f4, density: 0.006 });
   mood.env = [0.14, 0.35];
-  outdoors({ scene, mood, W, D }, [{ side: 'w', at: 0, width: 2.6 }, { side: 'e', at: 0, width: 30 }, { side: 'n', at: 0, width: 40 }]);
+  outdoors({ scene, mood, W, D }, [{ side: 'w', at: 0, width: 2.6 }, { side: 'e', at: 0, width: 30 }, { side: 'n', at: 0, width: 40 }, { side: 's', at: 5.5, width: 2.4 }]);
+  // Round 4: the Orangery's glass roof shows over the south hedge, its door in a gap.
+  glasshouseFront(mood, M, scene, 5.5, D / 2 + 3.6);
   lighting(mood, { sunFrom: [8, 12, 9], shadowBox: 12, ghost: [0, 2.5, 0] });
   const blockers = [], updates = [];
   // The château's front along the north side: dressed stone, tall windows lit from inside, a balustrade on top, two
@@ -449,6 +451,7 @@ function buildGarden() {
     doorSpots: {
       rosegarden: { x: -W / 2 - 0.36, z: 0, ry: Math.PI / 2 },
       stables: { x: W / 2 - 0.14, z: 0, ry: -Math.PI / 2 },
+      orangery: { x: 5.5, z: D / 2 + 0.4, ry: Math.PI },
       out: { x: 0, z: -D / 2 + 0.14, ry: 0, big: true }
     },
     spawn: { x: 0, z: -D / 2 + 2.7, face: 0 }
@@ -746,16 +749,166 @@ function furnishStables({ scene, mood, M, blockers, updates, W, D }) {
   }
   // Étoile, in her stall, once won.
   const pony = makePegasus();
-  pony.group.position.set(0, 0, -D / 2 + 1.25);
+  pony.group.position.set(-0.35, 0, -D / 2 + 1.25);
   pony.group.rotation.y = 1.15; // side-on to the grooming camera, her muddy left flank towards it
-  pony.group.scale.setScalar(1.15);
+  pony.group.scale.setScalar(1.1);
   scene.add(pony.group);
   mood.item(pony.group.position, (f) => (pony.group.visible = f > 0.6));
   updates.push((dt, t, f) => f > 0.6 && pony.update(dt, t));
   blockers.push({ minX: -1.4, maxX: 1.4, minZ: -D / 2, maxZ: -D / 2 + 2.0 });
   // view: the grooming camera, with her and Étoile in the left part of the screen (the game's panel covers the right).
-  const x = 1.1, z = -D / 2 + 2.5;
-  return { kind: 'pony', x, z, face: -1.9, friend: pony, carrots, view: [[-1.6, 1.75, -D / 2 + 4.8], [1.07, 0.85, -D / 2 + 2.24]] };
+  // Round 5: the horse model is longer than the drawn foal was, so she stands further left and the camera further back.
+  const x = 0.65, z = -D / 2 + 2.45;
+  return { kind: 'pony', x, z, face: -2.6, friend: pony, carrots, view: [[-1.9, 1.65, -D / 2 + 4.7], [0.9, 0.8, -D / 2 + 1.9]] };
+}
+
+// ── The Orangery ★★★★ (round 4): two Thornlings → the Golden Watering Can ─────────────────────────────────────────
+// A glasshouse: white iron ribs, glass walls and a glass barrel roof over a tiled floor; orange trees in big pots down
+// both sides and a great one at the back; vines and thorns over everything while it is cursed, oranges once won.
+const glassMat = (mood) => mood.mat({ dark: 0x2a3446, bright: 0xe8f6ff, roughness: 0.05, metalness: 0.1, transparent: true, opacity: [0.32, 0.14], depthWrite: false, side: THREE.DoubleSide });
+const ironMat = (mood) => mood.mat({ dark: 0x3a3e4a, bright: 0xf4f2ec, roughness: 0.4, metalness: 0.3 });
+// The glasshouse as seen from the Gardens: a glass box with a barrel roof, behind the south hedge.
+function glasshouseFront(mood, M, scene, x, z) {
+  const g = new THREE.Group();
+  g.position.set(x, 0, z);
+  const glass = glassMat(mood), iron = ironMat(mood);
+  const w = 6, d = 5, h = 3.6;
+  for (const [px, pz, pw, ry] of [[0, -d / 2, w, 0], [-w / 2, 0, d, Math.PI / 2], [w / 2, 0, d, -Math.PI / 2]]) {
+    const p = new THREE.Mesh(new THREE.PlaneGeometry(pw, h), glass);
+    p.position.set(px, h / 2, pz);
+    p.rotation.y = ry;
+    g.add(p);
+  }
+  const roof = new THREE.Mesh(new THREE.CylinderGeometry(w / 2, w / 2, d, 24, 1, true, -Math.PI / 2, Math.PI), glass);
+  roof.rotation.x = Math.PI / 2;
+  roof.rotation.y = Math.PI / 2;
+  roof.position.y = h;
+  g.add(roof);
+  for (let k = -d / 2; k <= d / 2 + 0.01; k += d / 4) {
+    const rib = new THREE.Mesh(new THREE.TorusGeometry(w / 2, 0.05, 6, 24, Math.PI), iron);
+    rib.position.set(0, h, k);
+    g.add(rib);
+  }
+  for (let i = 0; i <= 6; i++) box(0.08, h, 0.08, iron, -w / 2 + (i * w) / 6, h / 2, -d / 2, g);
+  // A green glow inside while cursed, a warm one once won, and the round crowns of orange trees.
+  const inner = glow(0xffd080, 3.5, 0.5);
+  inner.position.set(0, 2.2, 0);
+  g.add(inner);
+  mood.on((f) => inner.material.color.set(f > 0.5 ? 0xffd080 : 0x5aff9a));
+  for (const [tx, tz] of [[-1.6, 0.6], [1.6, 0.6], [0, -1.2]]) sphere(0.9, mood.mat({ dark: 0x1a2a24, bright: 0x3f8a3a, roughness: 0.8 }), tx, 2.4, tz, g, 14);
+  scene.add(g);
+}
+function orangeTree(mood, M, scene, updates, x, z, s = 1) {
+  const g = new THREE.Group();
+  g.position.set(x, 0, z);
+  g.scale.setScalar(s);
+  const pot = mood.mat({ dark: 0x3a2a26, bright: 0xc8643a, roughness: 0.8 });
+  cyl(0.42, 0.3, 0.7, pot, 0, 0.35, 0, g, 18);
+  cyl(0.46, 0.46, 0.08, pot, 0, 0.7, 0, g, 18);
+  cyl(0.06, 0.08, 1.1, M.wood, 0, 1.2, 0, g, 8);
+  const leafM = mood.mat({ dark: 0x18241e, bright: 0x3f8a3a, roughness: 0.75 });
+  for (const [cx, cy, cz, r] of [[0, 2.0, 0, 0.62], [0.35, 1.8, 0.15, 0.42], [-0.32, 1.85, -0.1, 0.45], [0.05, 2.35, -0.1, 0.4]]) {
+    const c = sphere(r, leafM, cx, cy, cz, g, 12);
+    c.castShadow = true;
+  }
+  // Oranges, and blossom, once won (grey dead leaves before).
+  const orangeM = mood.mat({ dark: 0x2a2420, bright: 0xff9a1a, roughness: 0.45, emissive: [0x000000, 0xff7a10], ei: [0, 0.25] });
+  const blossomM = mood.mat({ dark: 0x2a2a2a, bright: 0xffffff, roughness: 0.6, emissive: [0x000000, 0xffffff], ei: [0, 0.2] });
+  const fruit = [];
+  for (let i = 0; i < 12; i++) {
+    const a = rand() * TAU, e = rand() * 1.2 - 0.3, r = 0.6;
+    const o = sphere(i % 4 ? 0.07 : 0.04, i % 4 ? orangeM : blossomM, Math.cos(a) * Math.cos(e) * r, 2.0 + Math.sin(e) * r, Math.sin(a) * Math.cos(e) * r, g, 10);
+    fruit.push(o);
+  }
+  mood.item(g.position, (f) => {
+    for (const o of fruit) o.scale.setScalar(Math.max(0.01, f));
+  });
+  scene.add(g);
+  return g;
+}
+function glasshouse({ scene, mood, M, W, D, H }) {
+  sky(mood, scene);
+  ground(mood, scene, W, D);
+  const t = tiles().clone();
+  t.repeat.set(W / 2, D / 2);
+  t.needsUpdate = true;
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, D).rotateX(-Math.PI / 2), mood.mat({ dark: 0x34343a, bright: 0xffffff, map: t, roughness: 0.6 }));
+  floor.position.y = 0.004;
+  floor.receiveShadow = true;
+  scene.add(floor);
+  const glass = glassMat(mood), iron = ironMat(mood);
+  const wallH = 3.4;
+  // The walls: glass between iron posts, a low brick base; the front one leaves room for the door.
+  const base = mood.mat({ dark: 0x3a2e2e, bright: 0xc87a5a, roughness: 0.9 });
+  const walls = [[0, -D / 2, W, 0], [-W / 2, 0, D, Math.PI / 2], [W / 2, 0, D, -Math.PI / 2], [-W / 4 - 0.6, D / 2, W / 2 - 1.2, Math.PI], [W / 4 + 0.6, D / 2, W / 2 - 1.2, Math.PI]];
+  for (const [x, z, len, ry] of walls) {
+    const g = new THREE.Group();
+    g.position.set(x, 0, z);
+    g.rotation.y = ry;
+    box(len, 0.6, 0.25, base, 0, 0.3, 0, g);
+    const p = new THREE.Mesh(new THREE.PlaneGeometry(len, wallH - 0.6), glass);
+    p.position.y = 0.6 + (wallH - 0.6) / 2;
+    g.add(p);
+    const n = Math.max(1, Math.round(len / 1.2));
+    for (let i = 0; i <= n; i++) box(0.07, wallH, 0.07, iron, -len / 2 + (i * len) / n, wallH / 2, 0, g);
+    box(len, 0.07, 0.07, iron, 0, wallH, 0, g);
+    box(len, 0.05, 0.05, iron, 0, 2.0, 0, g);
+    scene.add(g);
+  }
+  // Over the door: a fanlight of iron and glass.
+  box(2.4, 0.1, 0.1, iron, 0, 2.9, D / 2, scene);
+  // The barrel roof: glass on iron ribs, from wall to wall.
+  const roof = new THREE.Mesh(new THREE.CylinderGeometry(W / 2, W / 2, D, 32, 1, true, -Math.PI / 2, Math.PI), glass);
+  roof.rotation.x = Math.PI / 2;
+  roof.rotation.y = Math.PI / 2;
+  roof.scale.set(1, 1, 0.5);
+  roof.position.y = wallH;
+  scene.add(roof);
+  for (let k = -D / 2; k <= D / 2 + 0.01; k += D / 6) {
+    const rib = new THREE.Mesh(new THREE.TorusGeometry(W / 2, 0.06, 6, 32, Math.PI), iron);
+    rib.scale.set(1, 0.5, 1);
+    rib.position.set(0, wallH, k);
+    scene.add(rib);
+  }
+  void H;
+}
+function furnishOrangery({ scene, mood, M, blockers, updates, W, D }) {
+  for (const [x, z, s] of [[-W / 2 + 1.2, -2.6, 1], [-W / 2 + 1.2, 0.6, 0.95], [-W / 2 + 1.2, 3.2, 0.9], [W / 2 - 1.2, -2.6, 1], [W / 2 - 1.2, 3.2, 0.9], [0, -D / 2 + 1.4, 1.35]]) {
+    orangeTree(mood, M, scene, updates, x, z, s);
+    blockers.push({ minX: x - 0.5 * s, maxX: x + 0.5 * s, minZ: z - 0.5 * s, maxZ: z + 0.5 * s });
+  }
+  // A stone path down the middle, beds of herbs along the walls.
+  const path = new THREE.Mesh(new THREE.PlaneGeometry(1.6, D - 1).rotateX(-Math.PI / 2), mood.mat({ dark: 0x3a3a44, bright: 0xe8dcc8, roughness: 0.9 }));
+  path.position.y = 0.008;
+  scene.add(path);
+  // A bench under the big tree, and on it, once won, the Golden Watering Can.
+  const bench = new THREE.Group();
+  bench.position.set(2.2, 0, -D / 2 + 1.1);
+  box(1.6, 0.08, 0.45, M.cream, 0, 0.48, 0, bench);
+  for (const sx of [-0.7, 0.7]) box(0.08, 0.48, 0.4, M.cream, sx, 0.24, 0, bench);
+  const can = new THREE.Group();
+  can.position.set(0.3, 0.52, 0);
+  const goldCan = mood.mat({ dark: 0x5a5444, bright: 0xf2c96b, roughness: 0.25, metalness: 0.9, emissive: [0x000000, 0xffb040], ei: [0, 0.35] });
+  cyl(0.13, 0.15, 0.26, goldCan, 0, 0.13, 0, can, 16);
+  const spout = cyl(0.025, 0.035, 0.36, goldCan, 0.2, 0.2, 0, can, 8);
+  spout.rotation.z = -1.0;
+  const handle = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.018, 6, 16, Math.PI), goldCan);
+  handle.position.set(-0.02, 0.26, 0);
+  can.add(handle);
+  bench.add(can);
+  const canGlow = glow(0xffd070, 0.8, 0.7);
+  canGlow.position.set(0.3, 0.7, 0);
+  bench.add(canGlow);
+  mood.item(bench.position, (f) => (can.visible = canGlow.visible = f > 0.6));
+  scene.add(bench);
+  blockers.push({ minX: 1.3, maxX: 3.1, minZ: -D / 2 + 0.8, maxZ: -D / 2 + 1.4, tall: false });
+  // The curse: thorny vines all over, and a creeping green glow.
+  brambles(mood, scene, [[-2.6, -1.4, 7], [2.4, 1.2, 7], [-1.8, 2.8, 5], [3.4, -2.0, 5], [0, -2.4, 4]]);
+  updates.push((dt, t, f) => {
+    can.rotation.y = t * 0.6;
+    canGlow.material.opacity = f * (0.6 + Math.sin(t * 2.5) * 0.2);
+  });
+  return null;
 }
 
 addPlaces({ garden: buildGarden });
@@ -781,5 +934,15 @@ addRooms({
     mist: 0x6a5a48,
     battle: { hero: [2.0, 0.2], foes: [[-1.3, -0.8], [-1.9, 0.2]], camera: [0.5, 2.2, 3.7], look: [0.2, 0.85, -0.4] },
     furnish: furnishStables
+  },
+  orangery: {
+    W: 12, D: 10, H: 7,
+    outdoor: (ctx) => glasshouse(ctx),
+    fogDark: 0x10142a, fogBright: 0xf0ecd8, fogDensity: 0.05,
+    sunFrom: [4, 10, 5],
+    chandelier: false,
+    mist: 0x4a7a5a,
+    battle: { hero: [1.1, 0.9], foes: [[-1.3, -0.6], [-2.0, 0.8]], camera: [0.5, 2.6, 4.7], look: [-0.15, 0.9, -0.3] },
+    furnish: furnishOrangery
   }
 });

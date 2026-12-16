@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { makeView, params } from './look.mjs';
 import { loadHeroine, Heroine } from './hero.mjs';
+import { loadPegasus } from './friends.mjs';
 import { buildPlace } from './castle.mjs';
 import { makeExterior } from './exterior.mjs';
 import { Fx } from './fx.mjs';
@@ -25,8 +26,10 @@ import * as Paint from './paint.mjs';
 import * as Stars from './stars.mjs';
 import * as Flowers from './flowers.mjs';
 import * as Pony from './pony.mjs';
+// Round 4: the spellbook, and Pip's cauldron in the Alchemy Lab.
+import * as Cauldron from './cauldron.mjs';
 import { YEARS, SUBJECTS, topicsFor, DEFAULT_YEAR } from './school/school.mjs';
-import { ROOMS, roomById, REWARDS, ITEMS, ITEM_FROM, TIMERS, WARDROBE, DEFAULT_LOOK, POTION_RESPAWN, WAKE_HP, HUBS, HUB_LINKS, roomsIn, FREED, stats as statsOf, hitFor, hitsToKnockOut } from './data.mjs';
+import { ROOMS, roomById, REWARDS, ITEMS, ITEM_FROM, TIMERS, WARDROBE, DEFAULT_LOOK, POTION_RESPAWN, WAKE_HP, HUBS, HUB_LINKS, roomsIn, FREED, stats as statsOf, hitFor, hitsToKnockOut, SPELLS, ABILITIES, levelOf, ELEMENTS, CREATURE_NAMES } from './data.mjs';
 
 const $ = (s) => document.querySelector(s);
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -40,7 +43,7 @@ function freshSave() {
     name: '', chooser: { year: DEFAULT_YEAR, subject: 'maths', topic: null },
     settings: { timer: params.get('timer') ?? 'normal', sound: !params.has('mute'), quality: params.get('quality') ?? 'high' },
     won: (params.get('won') ?? '').split(',').filter((id) => roomById(id)),
-    look: { ...DEFAULT_LOOK }, hp: 100, mp: 30, bag: { heart: 1, star: 1, cake: 0, biscuit: 0 }, cakes: 0, started: false
+    look: { ...DEFAULT_LOOK }, hp: 100, mp: 30, bag: { heart: 1, star: 1, cake: 0, biscuit: 0, soldier: 0, wise: 0, sparks: 0 }, petals: {}, known: {}, cakes: 0, started: false
   };
 }
 function loadSave() {
@@ -398,15 +401,20 @@ async function reward(id) {
   if (id === 'kitchen') placeMirabelle(true);
   if (id === 'tearoom') placePraline(true);
   if (id === 'studio') placePalette(true);
+  // Pip starts her off with a jar of petals, so the cauldron can be tried at once.
+  if (id === 'lab') for (const p of ['rose', 'daisy', 'tulip', 'bluebell', 'sunflower']) save.petals[p] = (save.petals[p] ?? 0) + 4;
   game.fx.rise(game.hero.group.position);
   clampMeters();
   persist();
   renderHud();
   const buttons = [];
-  const OPEN = { wardrobe: ['Try things on!', openWardrobe], cakes: ['Bake a cake!', () => openBake('cake')], books: ['Read with Hoot!', openBooks], piano: ['Play the piano!', openPiano], biscuits: ['Bake biscuits!', () => openBake('biscuit')], dance: ['Dance!', openDance], flowers: ['Grow flowers!', openFlowers], pony: ['Groom Étoile!', openPony], toys: ['Play pairs!', openToys], paint: ['Let’s paint!', openPaint], stars: ['Open the star map!', openStars] }[r.opens];
+  const OPEN = { wardrobe: ['Try things on!', openWardrobe], cakes: ['Bake a cake!', () => openBake('cake')], books: ['Read with Hoot!', openBooks], piano: ['Play the piano!', openPiano], biscuits: ['Bake biscuits!', () => openBake('biscuit')], dance: ['Dance!', openDance], flowers: ['Grow flowers!', openFlowers], pony: ['Groom Étoile!', openPony], toys: ['Play pairs!', openToys], paint: ['Let’s paint!', openPaint], stars: ['Open the star map!', openStars], cauldron: ['Brew a potion!', openCauldron], telescope: ['Look through it!', openTelescope] }[r.opens];
   if (OPEN) buttons.push([OPEN[0], OPEN[1], true], ['Later', null]);
   else buttons.push(['Wonderful!', null, true]);
-  return card(r.icon, r.title, `<i>${freedLine}</i><br><br>${r.text}`, buttons);
+  // Round 4: who in here can teach her something, and how (the spellbook says it all).
+  const taught = [...SPELLS, ...ABILITIES].filter((sp) => sp.room === id);
+  const book = taught.map((sp) => `<p class="small sb-hint">📖 ${sp.teacher.replace(/^./, (c) => c.toUpperCase())} can teach you <b>${sp.icon} ${sp.name}</b>. ${sp.how}${sp.at?.length > 1 ? ': the more you play, the stronger it gets' : ''}!</p>`).join('');
+  return card(r.icon, r.title, `<i>${freedLine}</i><br><br>${r.text}${book}`, buttons);
 }
 
 // ---------- the heroine's clothes ----------
@@ -612,6 +620,8 @@ function nearby() {
     }
     const room = roomById(d.id);
     const won = save.won.includes(room.id);
+    // Round 4: a room found by playing (data.mjs `needs`): locked until then, with how far she has got.
+    if (!won && room.needs && !room.needs.test(save)) return setPrompt(`lock-${room.id}-${room.needs.progress(save)}`, `${room.needs.text}<p class="small">${room.needs.progress(save)}</p>`, [['I’ll find a way', () => hidePrompt(), true]]);
     const s = stats();
     const low = !won && save.hp < s.maxHp * 0.5 ? `<p>You’re low on health. A potion first?</p>` : '';
     return setPrompt(`door-${d.id}-${won}-${s.ward}-${Math.round(save.hp)}`, `<h3>${room.name} <span class="stars">${stars(room.depth)}</span></h3><p>${won ? 'Yours again ✨' : room.blurb}</p>${won ? '' : dangerLine(room)}${low}`, [[won ? 'Go in' : 'Go in and fight', () => enter(room.id), true]]);
@@ -629,13 +639,15 @@ function nearby() {
     if (f.kind === 'toys') return setPrompt('toys', '<h3>Captain Buttons</h3><p>“Attention! The Toy Box is ready. A game of pairs, soldier?”</p>', [['Play pairs', () => openToys(), true]]);
     if (f.kind === 'paint') return setPrompt('paint', '<h3>Madame Palette</h3><p>“Ah, ma chérie! The easel is waiting. Shall we paint?”</p>', [['Paint', () => openPaint(), true]]);
     if (f.kind === 'stars') return setPrompt('stars', '<h3>Great-aunt’s Diary</h3><p>“She drew the whole night sky in me. Shall I show you?”</p>', [['Open the star map', () => openStars(), true]]);
+    if (f.kind === 'cauldron') return setPrompt('cauldron', `<h3>Pip the Salamander</h3><p>“The fire’s lit! Got any petals for me?”</p><p class="small">Petals: ${Object.values(save.petals ?? {}).reduce((a, n) => a + n, 0)}</p>`, [['Brew potions', () => openCauldron(), true]]);
+    if (f.kind === 'telescope') return setPrompt('telescope', '<h3>Great-aunt’s Telescope</h3><p>Brass and glass, pointed at the stars. Two new skies are waiting.</p>', [['Look through it', () => openTelescope(), true]]);
   }
   hidePrompt();
 }
 // The words on the ways between hubs (data.mjs HUB_LINKS says where they go and what opens them).
 const LINKS = {
-  gallery: { name: 'The Swan Wing', go: 'Go in', rooms: 'The Music Room, the Tea Room and the Ballroom.', deeper: 'Deeper in the château: the creatures in there are stronger.', locked: '<h3>The Swan Wing 🔒</h3><p>Locked tight, with a silver swan on the lock. Somebody in the <b>Library</b> is keeping the key…</p>' },
-  landing: { name: 'The Grand Staircase', go: 'Go upstairs', rooms: 'Upstairs: the Nursery, the Painting Studio and the Royal Bedchamber.', deeper: 'The highest rooms of all: the creatures up there are the strongest yet.', locked: '<h3>The Grand Staircase 🥀</h3><p>Thorny brambles block the top of the stairs. They grew from a dark spell in the <b>Ballroom</b>: win it, and they will wither away.</p>' }
+  gallery: { name: 'The Swan Wing', go: 'Go in', rooms: 'The Music Room, the Tea Room, the Alchemy Lab and the Ballroom.', deeper: 'Deeper in the château: the creatures in there are stronger.', locked: '<h3>The Swan Wing 🔒</h3><p>Locked tight, with a silver swan on the lock. Somebody in the <b>Library</b> is keeping the key…</p>' },
+  landing: { name: 'The Grand Staircase', go: 'Go upstairs', rooms: 'Upstairs: the Nursery, the Painting Studio, the Royal Bedchamber and great-aunt’s tower.', deeper: 'The highest rooms of all: the creatures up there are the strongest yet.', locked: '<h3>The Grand Staircase 🥀</h3><p>Thorny brambles block the top of the stairs. They grew from a dark spell in the <b>Ballroom</b>: win it, and they will wither away.</p>' }
 };
 const EXITS = { gallery: ['Back to the Grand Hall', 'Go back'], landing: ['The stairs down', 'Down to the Grand Hall'], garden: ['The château’s front doors', 'Back inside'] };
 
@@ -693,7 +705,8 @@ function renderHud() {
     const b = document.createElement('button');
     b.innerHTML = `${it.icon}<small>×${save.bag[id]}</small>`;
     b.title = `${it.name}: ${it.text}`;
-    b.disabled = !save.bag[id] || game.state === 'battle';
+    b.disabled = !save.bag[id] || game.state === 'battle' || !!it.fight;
+    if (it.fight) b.title += ' (in a fight)';
     b.onclick = () => game.useItem(id);
     bag.appendChild(b);
   }
@@ -982,6 +995,7 @@ const BAKERY = {
 let bake = null, made = null, recipe = null, bakeStep = 0;
 function openBake(kind) {
   hidePrompt();
+  before = levels();
   bake = BAKERY[kind];
   game.state = 'cakes';
   const h = game.hero;
@@ -1093,9 +1107,64 @@ function backToExplore() {
   renderHud();
   game.state = 'explore';
   follow({ fromView: true });
+  void announce();
 }
+
+// ---------- round 4: the spellbook ----------
+// Spells and the friends' help are learnt and strengthened in the mini-games (data.mjs SPELLS / ABILITIES). Before a
+// mini-game opens, `before` keeps every level; when it closes, a card for each one that went up.
+let before = null;
+const levels = () => Object.fromEntries([...SPELLS, ...ABILITIES].map((sp) => [sp.id, levelOf(sp, save)]));
+const levelStars = (sp, l) => (sp.at && sp.at.length > 1 ? `${'★'.repeat(l)}${'☆'.repeat(sp.at.length - l)}` : '');
+async function announce() {
+  if (!before) return;
+  const was = before, now = levels();
+  before = null;
+  for (const sp of [...SPELLS, ...ABILITIES]) {
+    if (now[sp.id] <= was[sp.id]) continue;
+    const l = now[sp.id], spell = SPELLS.includes(sp);
+    sfx('reward');
+    game.fx?.rise(game.hero.group.position, [0xffe28a, 0xffffff, 0xd9c4ff], 70);
+    const who = sp.teacher.replace(/^./, (c) => c.toUpperCase());
+    const title = was[sp.id] === 0 ? (spell ? `A new spell: ${sp.name}!` : `${sp.name}!`) : `${sp.name} is stronger! ${levelStars(sp, l)}`;
+    const next = sp.at && l < sp.at.length ? `<p class="small">Keep going: at ${sp.at[l]} ${sp.unit} it gets stronger still.</p>` : '';
+    await card(sp.icon, title, `${was[sp.id] === 0 ? `${who} taught you ${spell ? 'a spell' : 'something'}!` : 'All that practice is paying off!'}<br><br>${sp.does(l)}${spell ? ` It costs ${sp.cost} magic.` : ''}${next}`, [['Wonderful!', null, true]]);
+  }
+}
+function renderBook() {
+  const row = (sp, spell) => {
+    const l = levelOf(sp, save), max = sp.at?.length ?? 0;
+    const met = !sp.room || save.won.includes(sp.room);
+    const have = sp.count ? sp.count(save) : 0;
+    const goal = sp.at && l < sp.at.length ? sp.at[l] : null;
+    const bar = goal ? `<div class="next" title="${have} of ${goal} ${sp.unit}"><i style="width:${Math.min(100, (100 * have) / goal)}%"></i></div><p class="small">${have} of ${goal} ${sp.unit} for ${l ? 'the next star' : 'this one'}</p>` : '';
+    const how = !sp.room ? '' : met ? `<p class="how">${sp.how}.</p>` : `<p class="how">Win back ${roomById(sp.room).name.replace(/^The /, 'the ')} to meet ${sp.teacher}.</p>`;
+    return `<div class="sp${l ? '' : ' locked'}"><h4><span>${sp.icon} ${sp.name}</span><span class="lvl">${levelStars(sp, l)}</span></h4>${spell && l ? `<p class="small">${sp.cost} magic</p>` : ''}<p>${sp.does(Math.max(1, l))}</p>${how}${bar}</div>`;
+  };
+  const known = Object.entries(save.known ?? {});
+  $('#sb-body').innerHTML = `<p class="small">Every spell is a question: answer right to cast it. You learn spells from your friends in the château, and the more you practise with them, the stronger they get.</p>
+    <h3 class="sec">Spells</h3><div class="grid">${SPELLS.map((sp) => row(sp, true)).join('')}</div>
+    <h3 class="sec">Friends who help</h3><div class="grid">${ABILITIES.map((sp) => row(sp, false)).join('')}</div>
+    <h3 class="sec">Weak spots</h3><p class="known">${known.length ? known.map(([k, e]) => `${CREATURE_NAMES[k]} ${ELEMENTS[e].icon}`).join(' · ') : 'Every creature has a weak spot. Hit it with the right spell (or splash it with paint) and you’ll see it here, and in every fight after.'}</p>
+    <p class="small">Right answers in a row make every spell stronger: 🔥 2 in a row ×1.1, 3 ×1.2… up to ×1.5.</p>`;
+}
+function openBook() {
+  if (game.state !== 'explore') return;
+  game.state = 'book';
+  hidePrompt();
+  renderBook();
+  $('#spellbook').hidden = false;
+}
+$('#book-btn').onclick = () => (sfx('click'), openBook());
+$('#sb-close').onclick = () => {
+  sfx('click');
+  $('#spellbook').hidden = true;
+  game.state = 'explore';
+};
+game.openBook = openBook;
 function standAt(x, z, ry, cam, look) {
   hidePrompt();
+  before = levels();
   const h = game.hero;
   h.target = null;
   h.group.position.set(x, 0, z);
@@ -1166,7 +1235,16 @@ async function playMini(mod, extra, stand) {
 const friendMood = (f) => (m) => f?.mood(m);
 function openToys() {
   const f = game.place.feature;
-  return playMini(Toys, { buttons: friendMood(f.friend) }, [f.x, f.z, f.face, ...f.view]);
+  return playMini(Toys, {
+    buttons: friendMood(f.friend),
+    // A star at pairs: a tin soldier for her bag (true), or none, the bag being full (false).
+    won: () => {
+      save.soldiersEarned = (save.soldiersEarned ?? 0) + 1;
+      if ((save.bag.soldier ?? 0) >= ITEMS.soldier.max) return false;
+      save.bag.soldier = (save.bag.soldier ?? 0) + 1;
+      return true;
+    }
+  }, [f.x, f.z, f.face, ...f.view]);
 }
 function openPaint() {
   const f = game.place.feature;
@@ -1188,7 +1266,16 @@ function openStars() {
 }
 function openFlowers() {
   const f = game.place.feature;
-  return playMini(Flowers, { basile: friendMood(f.friend), bed: f.bed }, [f.x, f.z, f.face, ...f.view]);
+  return playMini(Flowers, {
+    basile: friendMood(f.friend), bed: f.bed,
+    // A grown bed: a petal for each flower in it (two with the Orangery's Golden Watering Can), for Pip's cauldron.
+    grown: (seeds) => {
+      const k = save.won.includes('orangery') ? 2 : 1;
+      save.petals ??= {};
+      for (const sd of seeds) save.petals[sd] = (save.petals[sd] ?? 0) + k;
+      return seeds.length * k;
+    }
+  }, [f.x, f.z, f.face, ...f.view]);
 }
 function openPony() {
   const f = game.place.feature;
@@ -1200,7 +1287,16 @@ function pickOn(meshes, x, y) {
   ray.setFromCamera(new THREE.Vector2(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1), camera);
   return ray.intersectObjects(meshes, false)[0]?.object ?? null;
 }
-Object.assign(game, { openToys, openPaint, openStars, openFlowers, openPony });
+function openCauldron() {
+  const f = game.place.feature;
+  return playMini(Cauldron, { pip: friendMood(f.friend), pot: f.pot }, [f.x, f.z, f.face, ...f.view]);
+}
+// Great-aunt's telescope: her star map again, with the two skies only it can see.
+function openTelescope() {
+  const f = game.place.feature;
+  return playMini(Stars, { diary: () => {} }, [f.x, f.z, f.face, ...f.view]);
+}
+Object.assign(game, { openToys, openPaint, openStars, openFlowers, openPony, openCauldron, openTelescope });
 
 // Madame Palette: a copy of the heroine in a sunny dress with a big bow, her hair pink, no staff (a brush instead).
 let palette = null;
@@ -1259,7 +1355,8 @@ function frame(now) {
 // ---------- boot ----------
 (async () => {
   progress(0.05);
-  const body = await loadHeroine({ renderer: view.renderer, onProgress: (f) => progress(0.05 + f * 0.75) });
+  // Étoile's model loads alongside the heroine: the Stables are built from it below.
+  const [body] = await Promise.all([loadHeroine({ renderer: view.renderer, onProgress: (f) => progress(0.05 + f * 0.75) }), loadPegasus()]);
   game.body = body;
   game.hero = new Heroine(body);
   wearLook();

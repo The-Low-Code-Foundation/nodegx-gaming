@@ -156,7 +156,10 @@ export function open(api) {
         sfx('win');
         api.cheer?.();
         const star = flips <= par(n);
-        say(`All ${n} pairs in ${flips} flips${best && was ? ', your best yet' : ''}! ${star ? 'A star for you. Splendid!' : `Can you do it in ${par(n)} flips or fewer? That wins a star!`}`, 'happy');
+        // Round 4: a star sends a tin soldier to her bag (main.mjs says whether there was room).
+        const soldier = star ? api.won?.() : null;
+        const sent = soldier === true ? ' And a tin soldier for your bag: he will guard you in a fight!' : soldier === false ? ' (Your bag already has three soldiers in it!)' : '';
+        say(`All ${n} pairs in ${flips} flips${best && was ? ', your best yet' : ''}! ${star ? 'A star for you. Splendid!' : `Can you do it in ${par(n)} flips or fewer? That wins a star, and a tin soldier!`}${sent}`, 'happy');
         $('#t-again').hidden = false;
         renderDecks();
       }, 600);

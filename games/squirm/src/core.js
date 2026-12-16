@@ -82,7 +82,30 @@ var SQ = (window.SQ = window.SQ || {});
     ac: null, muted: S.store.get('muted') === true, master: null,
     wake() {
       if (this.ac) { if (this.ac.state === 'suspended') this.ac.resume(); return; }
-      try { this.ac = new (window.AudioContext || window.webkitAudioContext)(); this.master = this.ac.createGain(); this.master.gain.value = this.muted ? 0 : 0.5; this.master.connect(this.ac.destination); } catch (e) { this.ac = null; }
+      try { this.ac = new (window.AudioContext || window.webkitAudioContext)(); this.master = this.ac.createGain(); this.master.gain.value = this.muted ? 0 : 0.5; this.master.connect(this.ac.destination); if (this.amb) this.ambient(this.amb); } catch (e) { this.ac = null; }
+    },
+    /** A quiet bed of sound per stage: water hiss in the drop, crickets in the litter, wind over the garden bed. */
+    amb: '', ambNodes: null, ambTimer: 0,
+    ambient(kind) {
+      this.amb = kind || '';
+      if (this.ambNodes) { try { this.ambNodes.forEach((n) => n.stop ? n.stop() : n.disconnect()); } catch (e) {} this.ambNodes = null; }
+      clearInterval(this.ambTimer); this.ambTimer = 0;
+      if (!this.ac || !kind) return;
+      const ac = this.ac, n = ac.sampleRate * 3, buf = ac.createBuffer(1, n, ac.sampleRate), d = buf.getChannelData(0);
+      let b = 0; for (let i = 0; i < n; i++) { b = b * 0.97 + (Math.random() * 2 - 1) * 0.03; d[i] = b * 6; }   // brown-ish noise
+      const src = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(), lfo = ac.createOscillator(), lg = ac.createGain();
+      src.buffer = buf; src.loop = true;
+      f.type = kind === 'garden' ? 'bandpass' : 'lowpass'; f.frequency.value = kind === 'drop' ? 380 : kind === 'litter' ? 900 : 520; f.Q.value = 0.7;
+      g.gain.value = kind === 'drop' ? 0.05 : kind === 'litter' ? 0.025 : 0.06;
+      lfo.frequency.value = kind === 'garden' ? 0.11 : 0.07; lg.gain.value = kind === 'garden' ? 260 : 120;
+      lfo.connect(lg); lg.connect(f.frequency); src.connect(f); f.connect(g); g.connect(this.master);
+      src.start(); lfo.start();
+      this.ambNodes = [src, lfo, g];
+      if (kind === 'litter') this.ambTimer = setInterval(() => {   // crickets: a few chirps at a time
+        if (this.muted || Math.random() < 0.35) return;
+        const base = 3900 + Math.random() * 900, k = 2 + Math.floor(Math.random() * 3);
+        for (let i = 0; i < k; i++) this.tone(base, 0.035, 'sine', 0.012, null, i * 0.06);
+      }, 700);
     },
     setMuted(m) { this.muted = m; S.store.set('muted', m); if (this.master) this.master.gain.value = m ? 0 : 0.5; },
     tone(f, dur, type, vol, f2, when) {
@@ -119,6 +142,7 @@ var SQ = (window.SQ = window.SQ || {});
         case 'mut': for (let i = 0; i < 10; i++) this.tone(200 + i * 90, 0.05, 'square', 0.03, null, i * 0.045); break;
         case 'click': this.tone(880, 0.04, 'square', 0.03); break;
         case 'scent': this.tone(520, 0.15, 'sine', 0.06, 780); break;
+        case 'shadow': this.noise(1.6, 0.22, 260); this.noise(1.2, 0.12, 700, 0.3); this.tone(196, 1.4, 'sine', 0.05, 98); break;
       }
     }
   };

@@ -18,11 +18,14 @@
     // five species: three ordinary, one shy, one fierce, plus the Old One
     const temps = S.pick([['calm', 'shy', 'fierce', 'calm'], ['shy', 'fierce', 'calm', 'fierce'], ['calm', 'fierce', 'shy', 'shy']]);
     const spots = [[1500, 600], [2700, 700], [2900, 1900], [1600, 2050], [2300, 1300]];
+    // every body plan lives here at least once, so the one you leave wild (your rival in the Swarm) is your choice
+    const plans = S.PLAN_ORDER.slice().sort(() => Math.random() - 0.5); plans.push(S.pick(S.PLAN_ORDER));
     species = [];
     for (let i = 0; i < 5; i++) {
       const epic = i === 4;
-      const g = epic ? S.makeGenome({ segs: 12, girth: 8, parts: ['horn', 'jaws', 'spines', 'spines', 'shell', 'legs', 'legs', 'eye'], pattern: 'bands', hue: 15 }) : S.randomGenome({ stage: 2, parts: S.ri(2, 4), segs: S.ri(5, 10), girth: S.ri(4, 7) });
-      if (!epic && Math.random() < 0.6 && S.count(g, 'legs') === 0) g.parts.push('legs');
+      const g = epic ? S.makeGenome({ segs: 12, girth: 8, parts: ['horn', 'jaws', 'spines', 'spines', 'shell', 'legs', 'legs', 'eye'], pattern: 'bands', hue: 15, plan: 'crawler' }) : S.randomGenome({ stage: 2, plan: plans[i], parts: S.ri(2, 4), segs: S.ri(6, 10), girth: S.ri(4, 7) });
+      if (!epic && Math.random() < 0.6 && S.canAdd(g, 'legs', 2)) g.parts.push('legs');
+      if (!epic) g.name = S.PLANS[g.plan].latin + ' ' + g.name.split(' ')[1];
       if (epic) g.name = 'The Old One';
       const sp = { i, g, epic, temp: epic ? 'fierce' : temps[i], scale: epic ? 2.6 : S.rr(0.95, 1.45), nest: { x: spots[i][0], y: spots[i][1] }, rel: 0, status: 'wild', angry: 0, song: [], members: [] };
       for (let k = 0; k < 9; k++) sp.song.push(S.ri(0, 3));
@@ -44,6 +47,7 @@
     buildPanel();
     buildNotes();
     S.toast('×40 · The leaf litter', 2.5);
+    if (G.genome.plan === 'snail' || G.genome.plan === 'flatworm') S.note('snailhunter');
   };
 
   function zoomFor() { return S.W < 700 ? 0.8 : 1.15; }
@@ -63,8 +67,8 @@
   // ── the rail ──
   function buildPanel() {
     S.setStagePanel('<h3>Who lives here <span id="s2count"></span></h3><div class="species" id="s2list">' +
-      species.map((sp) => '<div class="sp" data-act="track" data-i="' + sp.i + '" role="button" tabindex="0"><canvas></canvas><em>' + S.esc(sp.g.name) + '</em><span class="st" id="s2st' + sp.i + '"></span></div>').join('') +
-      '</div><div class="row"><button class="btn" type="button" data-act="sing">Sing <kbd>Q</kbd></button><button class="btn" type="button" data-act="egg">The egg <kbd>E</kbd></button></div><div class="note" style="margin-top:8px" id="s2note">Settle four of the five: befriend them or wipe them out. Click a name to track its nest.</div><div class="row" id="s2go"></div>');
+      species.map((sp) => '<div class="sp" data-act="track" data-i="' + sp.i + '" role="button" tabindex="0"><canvas></canvas><em title="' + S.esc(sp.g.name) + '"><b>' + S.planOf(sp.g).name + '</b> ' + S.esc(sp.g.name) + '</em><span class="st" id="s2st' + sp.i + '"></span></div>').join('') +
+      '</div><div class="row"><button class="btn" type="button" data-act="sing">Sing <kbd>Q</kbd></button><button class="btn" type="button" data-act="egg">The egg <kbd>E</kbd></button></div><div class="note" style="margin-top:8px" id="s2note">Settle four of the five: befriend them or wipe them out. Click a name to track its nest. ' + matchup() + '</div><div class="row" id="s2go"></div>');
     [...S.$('s2list').querySelectorAll('canvas')].forEach((cv, i) => S.portrait(cv, species[i].g, 2));
   }
   st.act = function (act, el) {
@@ -97,6 +101,12 @@
     S.setDna(G.dna);
     return settled;
   }
+  /** What your body plan means here: who you bite harder, who bites you harder, and the rival you are choosing. */
+  function matchup() {
+    const me = S.game.genome.plan, P = S.PLANS[me]; if (!P || !P.beats) return '';
+    const foe = S.PLAN_ORDER.find((k) => S.PLANS[k].beats === me);
+    return '<b>The one you leave wild becomes your rival in the Swarm.</b> Your kind bites ' + S.PLANS[P.beats].name.toLowerCase() + 's harder; ' + S.PLANS[foe].name.toLowerCase() + 's bite you harder.';
+  }
   function pack() { return members.filter((m) => m.inPack && !m.dead); }
 
   // ── the song: call and response ──
@@ -124,7 +134,7 @@
   function window_() { return 1.7 + P.st.charm * 0.45; }
   function win() {
     const sp = charm.sp, tg = charm.target, G = S.game;
-    sp.rel++; S.earn(5 + sp.rel * 2, tg.x, tg.y - tg.r * 3, 'DNA');
+    sp.rel++; S.earn(5 + sp.rel * 2, tg.x, tg.y - tg.r * 3, 'DNA'); S.note('song');
     for (let k = 0; k < 8; k++) S.float(tg.x + S.rr(-20, 20), tg.y - S.rr(10, 40), '♥', '#ff8fb1');
     if (sp.rel >= 3) ally(sp); else { S.sfx.play('dna'); S.toast('It likes you. ' + (3 - sp.rel) + ' more to win them over.', 2); }
     endCharm();
@@ -139,14 +149,14 @@
   function endCharm(why) { st.lastEnd = why || 'done'; charm = null; S.$('notes').hidden = true; S.prompt(''); }
   function ally(sp) {
     const G = S.game;
-    sp.status = 'allied'; sp.angry = 0; G.allies++; S.sfx.play('ally');
+    sp.status = 'allied'; sp.angry = 0; G.allies++; S.sfx.play('ally'); S.note('ally');
     S.toast('Allied: ' + sp.g.name, 3);
     const cap = 2 + P.st.charm;
     for (const m of sp.members) if (!m.dead && pack().length < cap) m.inPack = true;
   }
   function extinct(sp) {
     const G = S.game;
-    sp.status = 'extinct'; G.extinct++; S.sfx.play('extinct');
+    sp.status = 'extinct'; G.extinct++; S.sfx.play('extinct'); S.note('extinct');
     S.toast('Extinct: ' + sp.g.name, 3);
   }
 
@@ -203,12 +213,12 @@
     if (!charm || charm.phase === 'listen') S.drivePlayer(P, dt); else P.steer(dt, null, 0);
     P.physics(dt);
     S.keepInBox(P, WW, WH, 30); S.pushOut(P, rocks);
-    P.hp = Math.min(P.st.hp, P.hp + dt * 1.2);
+    P.hp = Math.min(P.st.hp, P.hp + dt * 1.2 * P.st.regen);
     // eat
     const mo = P.mouth(), reach = P.r * 1.6;
     for (let i = food.length - 1; i >= 0; i--) {
       const f = food[i];
-      if (S.dist(f.x, f.y, mo.x, mo.y) < reach + f.r) { food.splice(i, 1); G.ate.plant++; S.earn(1 + P.st.graze, f.x, f.y); S.sfx.play('eat'); if (G.traits.indexOf('grazer') >= 0) P.hp = Math.min(P.st.hp, P.hp + 4); }
+      if (S.dist(f.x, f.y, mo.x, mo.y) < reach + f.r) { food.splice(i, 1); G.ate.plant++; S.earn(2 * P.st.graze, f.x, f.y); S.sfx.play('eat'); if (G.traits.indexOf('grazer') >= 0) P.hp = Math.min(P.st.hp, P.hp + 4); }
     }
     for (let i = meat.length - 1; i >= 0; i--) {
       const f = meat[i]; f.life -= dt; if (f.life <= 0) { meat.splice(i, 1); continue; }
@@ -257,7 +267,7 @@
       } else if (sp.status === 'allied') {
         ang = home(m, 220); thr = 0.3;
       } else {
-        const hostile = (sp.angry > 0 || (sp.temp === 'fierce' && d < 170 && !(charm && charm.sp === sp))) && alive;
+        const hostile = (sp.angry > 0 || (sp.temp === 'fierce' && d < 170 * P.st.seen && !(charm && charm.sp === sp))) && alive;
         if (hostile) {
           let tg = P, td = d;
           for (const q of pk) { const qd = S.dist(q.x, q.y, m.x, m.y); if (qd < td) { td = qd; tg = q; } }

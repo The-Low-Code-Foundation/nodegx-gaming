@@ -4,21 +4,80 @@
   const E = window.WormEngine, GL = window.WormGloss;
   S.BASE = new E.Connectome(window.CONNECTOME);
 
-  // slot: where it sits. cell: the sensory cell its new neuron is spliced after. max: how many one body carries.
+  // slot: where it sits (each body has only so many places: S.slotsOf). cell: the sensory cell its new neuron is spliced
+  // after. max: how many one body carries. down: what it costs you besides DNA. Parts sharing a `group` exclude each other.
   S.PARTS = {
-    jaws:   { name: 'Jaws',          slot: 'head', cost: 15, max: 1, cell: 'IL1VL', desc: 'Bite other creatures. Lets you eat meat.', latin: 'mordax' },
-    filter: { name: 'Filter mouth',  slot: 'head', cost: 8,  max: 1, cell: 'ADFL',  desc: 'A sweeping fringe. Bacteria are worth double.', latin: 'colans' },
-    eye:    { name: 'Eyespot',       slot: 'head', cost: 10, max: 2, cell: 'AWCL',  desc: 'See and smell from further away.', latin: 'oculata' },
-    cilia:  { name: 'Cilia',         slot: 'body', cost: 10, max: 4, cell: 'AVBL',  desc: 'Rows of beating hairs. Faster.', latin: 'velox' },
-    spines: { name: 'Spines',        slot: 'body', cost: 12, max: 4, cell: 'PLML',  desc: 'Whatever bites you gets hurt.', latin: 'spinosa' },
-    shell:  { name: 'Cuticle plate', slot: 'body', cost: 12, max: 3, cell: 'ALML',  desc: 'Armour and health. A little slower.', latin: 'loricata' },
-    glow:   { name: 'Glow organ',    slot: 'tail', cost: 8,  max: 1, cell: 'ASKL',  desc: 'Lures food to you. Others find you charming.', latin: 'lucida' },
-    sting:  { name: 'Stinger',       slot: 'tail', cost: 15, max: 1, cell: 'PVDL',  desc: 'Bites leave poison that keeps hurting.', latin: 'aculeata' },
-    legs:   { name: 'Legs',          slot: 'body', cost: 14, max: 3, cell: 'AVBR',  desc: 'A pair of legs. Much faster on land.', latin: 'pedata', from: 2 },
-    song:   { name: 'Song sac',      slot: 'head', cost: 12, max: 1, cell: 'ASIL',  desc: 'A throat that sings. Charming is easier.', latin: 'cantans', from: 2 },
-    horn:   { name: 'Horn',          slot: 'head', cost: 14, max: 1, cell: 'FLPL',  desc: 'A ram. Bites hit harder.', latin: 'cornuta', from: 2 }
+    jaws:   { name: 'Jaws',          slot: 'head', cost: 15, max: 1, cell: 'IL1VL', group: 'mouth', desc: 'Bite other creatures. Lets you eat meat.', down: 'Bacteria and plants are worth half.', latin: 'mordax' },
+    filter: { name: 'Filter mouth',  slot: 'head', cost: 8,  max: 1, cell: 'ADFL',  group: 'mouth', desc: 'A sweeping fringe. Bacteria are worth double.', down: 'No jaws, ever: you can never eat meat.', latin: 'colans' },
+    eye:    { name: 'Eyespot',       slot: 'head', cost: 10, max: 2, cell: 'AWCL',  desc: 'See and smell from further away.', down: 'The pigment shows: hunters spot you sooner.', latin: 'oculata' },
+    cilia:  { name: 'Cilia',         slot: 'body', cost: 10, max: 4, cell: 'AVBL',  desc: 'Rows of beating hairs. Faster.', down: 'Hungry work: you heal slower.', latin: 'velox' },
+    spines: { name: 'Spines',        slot: 'body', cost: 12, max: 4, cell: 'PLML',  desc: 'Whatever bites you gets hurt.', down: 'Stiff: you turn slower.', latin: 'spinosa' },
+    shell:  { name: 'Cuticle plate', slot: 'body', cost: 12, max: 3, cell: 'ALML',  desc: 'Armour and health.', down: 'Heavy: slower.', latin: 'loricata' },
+    glow:   { name: 'Glow organ',    slot: 'tail', cost: 8,  max: 1, cell: 'ASKL',  group: 'tail', desc: 'Lures food to you. Others find you charming.', down: 'Hunters see you from much further.', latin: 'lucida' },
+    sting:  { name: 'Stinger',       slot: 'tail', cost: 15, max: 1, cell: 'PVDL',  group: 'tail', desc: 'Bites leave poison that keeps hurting.', down: 'Venom is costly to make: you heal slower.', latin: 'aculeata' },
+    legs:   { name: 'Legs',          slot: 'body', cost: 14, max: 3, cell: 'AVBR',  desc: 'A pair of legs. Much faster on land.', down: 'Hungry work: you heal slower.', latin: 'pedata', from: 2 },
+    song:   { name: 'Song sac',      slot: 'head', cost: 12, max: 1, cell: 'ASIL',  desc: 'A throat that sings. Charming is easier.', down: 'Fierce creatures hear you coming.', latin: 'cantans', from: 2 },
+    horn:   { name: 'Horn',          slot: 'head', cost: 14, max: 1, cell: 'FLPL',  desc: 'A ram. Bites hit harder.', down: 'Front-heavy: slower, and turns slower.', latin: 'cornuta', from: 2 }
   };
   S.PART_ORDER = ['jaws', 'filter', 'eye', 'cilia', 'spines', 'shell', 'glow', 'sting', 'legs', 'song', 'horn'];
+  /** Every part already carried makes the next dearer: more nerve cells to wire in. */
+  S.PART_TAX = 4;
+  /** Growing longer or thicker in the egg costs this much DNA a step. Shrinking is free and pays nothing back. */
+  S.GROW_COST = 4;
+
+  /** Body plans: at the first zoom-out the worm's line splits, and the split is for good. `needs`: a stage-1 part that
+   *  opens it. `bans`: parts this body has no room for (they are lost when you choose it). `beats`: the plan it bites
+   *  harder (S.EDGE), the rock-paper-scissors of the Swarm. `cells`: the new nerve cells the plan grows, spliced after
+   *  these real cells. The brain stays the worm's, plus these: the game says so (field note 'plans'). */
+  S.PLANS = {
+    worm:     { name: 'Roundworm', latin: '', bans: [], desc: 'A nematode, as you began.' },
+    crawler:  { name: 'Crawler', latin: 'Myriapodella', needs: ['jaws', 'spines'], bans: ['filter', 'cilia'], beats: 'flatworm', cells: [['Leg ganglion', 'AVBL'], ['Leg ganglion', 'AVBR'], ['Antenna nerve', 'FLPL']],
+      desc: 'A jointed body with a pair of legs on every segment and a hard back. Fast on land, armoured, hungry.',
+      edge: 'Bites flatworms harder. Snails shut their shells on it.', keyword: 'legs' },
+    snail:    { name: 'Snail', latin: 'Cochlea', needs: ['shell'], bans: ['legs', 'cilia', 'spines'], beats: 'crawler', cells: [['Pedal ganglion', 'AVBL'], ['Eye-stalk nerve', 'AWCL']],
+      desc: 'One muscular foot under a coiled shell. Slow, very tough, and it can pull in and wait out an attack.',
+      edge: 'Shrugs off crawlers. Flatworms hunt snails.', keyword: 'shell' },
+    flatworm: { name: 'Flatworm', latin: 'Planariella', needs: ['cilia', 'eye', 'filter'], bans: ['shell', 'horn', 'legs'], beats: 'snail', cells: [['Auricle nerve', 'ADFL'], ['Eye nerve', 'ASJL']],
+      desc: 'A flat ribbon gliding on its own cilia. Nimble, keen-sensed, unarmoured, and it regrows what it loses.',
+      edge: 'Hunts snails. Crawlers make a meal of it.', keyword: 'cilia' }
+  };
+  S.PLAN_ORDER = ['crawler', 'snail', 'flatworm'];
+  S.planOf = (g) => S.PLANS[g.plan] || S.PLANS.worm;
+  /** How much harder a bite lands, plan against plan. */
+  S.EDGE = 1.2;
+  S.edgeOf = (a, b) => (a && b && S.PLANS[a] && S.PLANS[a].beats === b ? S.EDGE : 1);
+  /** Which plans a stage-1 body opens. A body that qualifies for none may take the crawler, the plainest. */
+  S.openPlans = function (g) {
+    const open = S.PLAN_ORDER.filter((k) => S.PLANS[k].needs.some((p) => S.count(g, p) > 0));
+    return open.length ? open : ['crawler'];
+  };
+  /** Switch a genome to a plan: drop the parts it bans, grow its cells. Returns the names of the parts lost. */
+  S.setPlan = function (g, key) {
+    const P = S.PLANS[key], lost = [];
+    g.plan = key;
+    g.parts = g.parts.filter((p) => { if (P.bans.indexOf(p) >= 0) { lost.push(S.PARTS[p].name); return false; } return true; });
+    if (g.conn && P.cells) P.cells.forEach(([label, cell]) => S.addCell(g, label, cell));
+    return lost;
+  };
+
+  /** How many parts fit in each slot. Body places come from length: one per three segments. */
+  S.slotsOf = function (g, stage) {
+    const plan = g.plan || 'worm';
+    return { head: stage >= 2 || plan !== 'worm' ? 3 : 2, body: plan === 'snail' ? 2 : Math.max(1, Math.floor(g.segs / 3)) + (plan === 'flatworm' ? 1 : 0), tail: 1 };
+  };
+  S.slotUse = (g, slot) => g.parts.filter((p) => S.PARTS[p].slot === slot).length;
+  /** Can this body take one more of p? Returns null if so, or the reason it cannot. */
+  S.whyNot = function (g, p, stage) {
+    const P = S.PARTS[p];
+    if (P.from && stage < P.from) return 'Grows from stage ' + P.from + '.';
+    if (S.planOf(g).bans.indexOf(p) >= 0) return 'A ' + S.planOf(g).name.toLowerCase() + ' has no room for this.';
+    if (S.count(g, p) >= P.max) return 'You carry all ' + P.max + '.';
+    if (P.group) { const other = g.parts.find((q) => q !== p && S.PARTS[q].group === P.group); if (other) return 'Not with your ' + S.PARTS[other].name.toLowerCase() + '.'; }
+    if (S.slotUse(g, P.slot) >= S.slotsOf(g, stage)[P.slot]) return 'No ' + P.slot + ' place free' + (P.slot === 'body' && g.plan !== 'snail' ? ': grow longer.' : '.');
+    return null;
+  };
+  S.canAdd = (g, p, stage) => !S.whyNot(g, p, stage);
+  S.partCost = (g, p) => S.PARTS[p].cost + S.PART_TAX * g.parts.length;
   S.PATTERNS = ['glass', 'plain', 'stripes', 'bands', 'spots'];
   const GENERA = ['Squirmus', 'Vermiculus', 'Glissandra', 'Nemata', 'Wriggla', 'Spirella', 'Twistia', 'Lumbricella', 'Caenorhabdella', 'Sinuosa', 'Undulina', 'Filaria'];
 
@@ -28,7 +87,7 @@
     o = o || {};
     const g = {
       name: '', hue: o.hue != null ? o.hue : S.ri(0, 359), hue2: 0, pattern: o.pattern || 'glass',
-      segs: o.segs || 7, girth: o.girth || 5, parts: (o.parts || []).slice(), conn: null, cellOf: {}, nextCell: 1, gen: 1
+      segs: o.segs || 7, girth: o.girth || 5, parts: (o.parts || []).slice(), conn: null, cellOf: {}, nextCell: 1, gen: 1, plan: o.plan || 'worm'
     };
     g.hue2 = o.hue2 != null ? o.hue2 : (g.hue + S.pick([40, 150, 180, 200])) % 360;
     if (o.brain) g.conn = S.BASE.clone();
@@ -36,7 +95,7 @@
     return g;
   };
   S.cloneGenome = function (g) {
-    const c = JSON.parse(JSON.stringify({ name: g.name, hue: g.hue, hue2: g.hue2, pattern: g.pattern, segs: g.segs, girth: g.girth, parts: g.parts, cellOf: g.cellOf, nextCell: g.nextCell, gen: g.gen }));
+    const c = JSON.parse(JSON.stringify({ name: g.name, hue: g.hue, hue2: g.hue2, pattern: g.pattern, segs: g.segs, girth: g.girth, parts: g.parts, cellOf: g.cellOf, nextCell: g.nextCell, gen: g.gen, plan: g.plan || 'worm' }));
     c.conn = g.conn ? g.conn.clone() : null;
     return c;
   };
@@ -59,27 +118,41 @@
     return { name, pre: c.names[pi], post };
   };
 
-  /** Numbers the game runs on. stage changes what legs are worth. */
+  /** Numbers the game runs on. stage changes what legs are worth; the body plan (stage 2 on) changes most of it.
+   *  graze: what a bacterium or plant is worth. seen: how far off hunters notice you (×). regen: how fast you heal (×).
+   *  burn: how fast a swarm creature gets hungry (×). */
   S.statsOf = function (g, stage) {
-    const k = (t) => S.count(g, t);
+    const k = (t) => S.count(g, t), plan = g.plan || 'worm';
     const st = {
-      speed: 92 - (g.girth - 5) * 4 - Math.max(0, g.segs - 8) * 2 + k('cilia') * 15 - k('shell') * 6,
-      turn: 3.4, hp: 20 + g.segs * 2.5 + g.girth * 2 + k('shell') * 22, armor: Math.min(0.45, k('shell') * 0.13),
+      speed: 92 - (g.girth - 5) * 4 - Math.max(0, g.segs - 8) * 2 + k('cilia') * 15 - k('shell') * 6 - k('horn') * 8,
+      turn: 3.4 - k('spines') * 0.2 - k('horn') * 0.4, hp: 20 + g.segs * 2.5 + g.girth * 2 + k('shell') * 22, armor: k('shell') * 0.13,
       bite: 2 + g.girth * 0.4 + k('jaws') * 8 + k('horn') * 6, meat: k('jaws') > 0, sense: 150 + k('eye') * 70,
-      thorns: k('spines') * 3, poison: k('sting') * 3, charm: k('glow') + k('song') * 2, lure: k('glow'), graze: 1 + k('filter'), legs: k('legs')
+      thorns: k('spines') * 3, poison: k('sting') * 3, charm: k('glow') + k('song') * 2, lure: k('glow'), legs: k('legs'),
+      graze: k('filter') ? 2 : k('jaws') ? 0.5 : 1, fringe: k('filter'),
+      seen: 1 + k('eye') * 0.2 + k('glow') * 0.6 + k('song') * 0.4,
+      regen: 1 / (1 + (k('cilia') + k('legs')) * 0.15 + k('sting') * 0.25),
+      burn: 0.85 + g.parts.length * 0.035 + (k('cilia') + k('legs')) * 0.05
     };
-    if (stage >= 2) { st.speed = st.speed * 0.72 + k('legs') * 26; st.turn = 3 + Math.min(2, k('legs') * 0.6); }
+    if (stage >= 2) { st.speed = st.speed * 0.72 + k('legs') * 26; st.turn = 3 + Math.min(2, k('legs') * 0.6) - k('spines') * 0.2 - k('horn') * 0.4; }
+    if (plan === 'crawler') { st.speed += 22; st.armor += 0.1; st.turn += 0.3; st.bite += 1; st.burn += 0.15; }
+    else if (plan === 'snail') { st.speed *= 0.85; st.hp *= 1.2; st.armor += 0.08; st.turn -= 0.6; st.regen *= 1.5; st.burn *= 0.5; }   // snails idle on very little food
+    else if (plan === 'flatworm') { st.speed += k('cilia') * 15 * 0.28; st.turn += 1.2; st.regen *= 3; st.sense += 25; }
+    st.armor = Math.min(0.6, st.armor); st.turn = Math.max(1.4, st.turn);
     st.speed = Math.max(40, st.speed);
     st.hp = Math.round(st.hp); st.bite = Math.round(st.bite * 10) / 10;
     return st;
   };
-  S.statLines = (st) => [['speed', Math.round(st.speed)], ['health', st.hp], ['bite', st.bite], ['armour', Math.round(st.armor * 100) + '%'], ['senses', st.sense], ['charm', st.charm], ['spines', st.thorns], ['poison', st.poison], ['diet', st.meat ? 'meat + plants' : 'bacteria']];
+  const pct = (x) => Math.round(x * 100) + '%';
+  S.statLines = (st) => [['speed', Math.round(st.speed)], ['health', st.hp], ['bite', st.bite], ['armour', pct(st.armor)], ['senses', st.sense], ['charm', st.charm], ['spines', st.thorns], ['poison', st.poison],
+    ['heals', pct(st.regen)], ['noticed at', pct(st.seen)], ['diet', st.meat ? (st.graze < 1 ? 'meat, some plants' : 'meat + plants') : st.graze > 1 ? 'bacteria ×2' : 'bacteria']];
+  /** Stat lines where a bigger number is worse (the editor colours them the other way). */
+  S.WORSE_UP = { 'noticed at': 1 };
 
   /** Nature's roll at hatching: one change nobody chose. Returns { text, tone: 'good' | 'bad' | 'odd' }. */
   S.mutate = function (g, stage) {
     const body = g.parts.filter((p) => S.PARTS[p].slot === 'body');
     const options = [
-      { w: 3, ok: () => body.length > 0, run: () => { const p = S.pick(body); if (S.count(g, p) >= S.PARTS[p].max) return null; g.parts.push(p); return { text: 'A copying slip: a second ' + S.PARTS[p].name.toLowerCase() + ', free.', tone: 'good', part: p }; } },
+      { w: 3, ok: () => body.length > 0, run: () => { const p = S.pick(body); if (!S.canAdd(g, p, stage || 1)) return null; g.parts.push(p); return { text: 'A copying slip: a second ' + S.PARTS[p].name.toLowerCase() + ', free.', tone: 'good', part: p }; } },
       { w: 2, ok: () => g.parts.length > 1, run: () => { const i = S.ri(0, g.parts.length - 1), p = g.parts[i]; g.parts.splice(i, 1); return { text: 'A gene broke: the ' + S.PARTS[p].name.toLowerCase() + ' did not grow. Its nerve cell stays, wired to nothing useful.', tone: 'bad' }; } },
       { w: 2, ok: () => g.segs < 12, run: () => { g.segs++; return { text: 'One more segment. Longer, tougher.', tone: 'good' }; } },
       { w: 1, ok: () => g.segs > 5, run: () => { g.segs--; return { text: 'One segment fewer. Shorter, nimbler.', tone: 'odd' }; } },
@@ -109,14 +182,14 @@
       o = o || {};
       this.g = g; this.x = x; this.y = y; this.h = o.h != null ? o.h : S.rr(-Math.PI, Math.PI);
       this.v = 0; this.phase = S.rr(0, 6); this.scale = o.scale || 1; this.stage = o.stage || 1;
-      this.kind = o.kind || 'npc'; this.team = o.team || 0; this.cd = 0; this.flash = 0; this.poison = 0; this.biteAnim = 0; this.singing = 0;
+      this.kind = o.kind || 'npc'; this.team = o.team || 0; this.cd = 0; this.flash = 0; this.poison = 0; this.biteAnim = 0; this.singing = 0; this.hide = 0; this.hideCd = 0;
       this.dead = false; this.spine = []; this.age = 0;
       this.rebuild();
       this.hp = this.st.hp;
     }
     rebuild() {
-      const g = this.g; this.st = S.statsOf(g, this.stage);
-      this.r = g.girth * this.scale; this.n = g.segs * 2 + 2; this.gap = this.r * 0.62;
+      const g = this.g; this.st = S.statsOf(g, this.stage); this.plan = g.plan || 'worm';
+      this.r = g.girth * this.scale; this.n = (this.plan === 'snail' ? Math.min(g.segs, 6) : g.segs) * 2 + 2; this.gap = this.r * 0.62;
       const s = this.spine;
       while (s.length < this.n) { const last = s[s.length - 1] || { x: this.x, y: this.y }; s.push({ x: last.x - Math.cos(this.h) * this.gap, y: last.y - Math.sin(this.h) * this.gap }); }
       s.length = this.n;
@@ -127,12 +200,12 @@
     steer(dt, ang, thr) {
       if (ang != null) { const d = S.wrap(ang - this.h), m = this.st.turn * dt * (thr < 0 ? 0.6 : 1); this.h += S.clamp(d, -m, m); }
       const slow = this.poison > 0 ? 0.8 : 1;
-      const target = this.st.speed * S.clamp(thr, -0.5, 1) * slow * (this.boost > 0 ? 1.8 : 1);
+      const target = this.hide > 0 ? 0 : this.st.speed * S.clamp(thr, -0.5, 1) * slow * (this.boost > 0 ? 1.8 : 1);
       this.v += (target - this.v) * Math.min(1, dt * 5);
     }
     physics(dt) {
       this.age += dt;
-      const legs = this.st.legs, A = legs ? 0.18 : 0.62, sp = Math.abs(this.v) / Math.max(1, this.st.speed);
+      const legs = this.st.legs, A = ({ crawler: 0.1, snail: 0.04, flatworm: 0.15 })[this.plan] || (legs ? 0.18 : 0.62), sp = Math.abs(this.v) / Math.max(1, this.st.speed);
       this.phase += dt * (2 + sp * 9);
       const dir = this.h + Math.sin(this.phase) * A * Math.min(1, sp + 0.1);
       this.x += Math.cos(dir) * this.v * dt; this.y += Math.sin(dir) * this.v * dt;
@@ -147,6 +220,8 @@
       if (this.biteAnim > 0) this.biteAnim -= dt * 4;
       if (this.singing > 0) this.singing -= dt;
       if (this.boost > 0) this.boost -= dt;
+      if (this.hide > 0) this.hide -= dt;
+      if (this.hideCd > 0) this.hideCd -= dt;
       if (this.poison > 0) { this.poison -= dt; this.hp -= dt * 2.2; }
     }
     mouth() { return { x: this.x + Math.cos(this.h) * this.r * 1.1, y: this.y + Math.sin(this.h) * this.r * 1.1 }; }
@@ -159,7 +234,15 @@
     teleport(x, y) { this.x = x; this.y = y; this.v = 0; for (const p of this.spine) { p.x = x; p.y = y; } this.spine.length = 0; this.rebuild(); }
 
     // ── drawing ──
-    radiusAt(u) { return this.r * (u < 0.18 ? 0.86 + 0.14 * (u / 0.18) : 1 - 0.62 * Math.pow((u - 0.18) / 0.82, 1.25)); }
+    radiusAt(u) {
+      const r = this.r;
+      switch (this.plan) {
+        case 'crawler': return r * (u < 0.08 ? 0.75 + 3 * u : 1 - 0.3 * u);
+        case 'snail': return r * (this.hide > 0 ? 0.45 : 1) * (u < 0.15 ? 0.8 + u * 1.3 : 1 - 0.55 * Math.pow((u - 0.15) / 0.85, 1.5));
+        case 'flatworm': return r * 1.3 * (u < 0.12 ? 0.75 + 2 * u : 1 - 0.7 * Math.pow((u - 0.12) / 0.88, 1.6));
+        default: return r * (u < 0.18 ? 0.86 + 0.14 * (u / 0.18) : 1 - 0.62 * Math.pow((u - 0.18) / 0.82, 1.25));
+      }
+    }
     draw(ctx, t, o) {
       o = o || {};
       const g = this.g, s = this.spine, n = s.length, hue = g.hue, alpha = o.alpha == null ? 1 : o.alpha;
@@ -173,6 +256,7 @@
         for (let i = 0; i < n; i += 2) { ctx.beginPath(); ctx.arc(s[i].x, s[i].y, R[i] * 2.3, 0, 6.283); ctx.fill(); }
         ctx.globalCompositeOperation = 'source-over';
       }
+      this.drawPlan(ctx, t, R, 'under');
       this.drawParts(ctx, t, R, 'under');
       // outline then fill: the outline only shows outside the union of circles
       ctx.fillStyle = this.flash > 0 ? '#ff5d73' : S.hsl(hue, 55, o.flat ? 25 : 10, 1);
@@ -199,6 +283,7 @@
       ctx.fillStyle = 'rgba(255,255,255,0.16)';
       for (let i = 0; i < n - 2; i += 2) { const nx = this.normal(i); ctx.beginPath(); ctx.arc(s[i].x + nx.x * R[i] * 0.4, s[i].y + nx.y * R[i] * 0.4, R[i] * 0.32, 0, 6.283); ctx.fill(); }
       this.drawParts(ctx, t, R, 'over');
+      this.drawPlan(ctx, t, R, 'over');
       if (this.poison > 0) { ctx.fillStyle = 'rgba(140,255,120,0.5)'; for (let i = 0; i < 3; i++) { const p = s[S.ri(0, n - 1)]; ctx.beginPath(); ctx.arc(p.x + S.rr(-4, 4), p.y + S.rr(-4, 4), 1.5 * this.scale, 0, 6.283); ctx.fill(); } }
       ctx.restore();
     }
@@ -215,6 +300,71 @@
         else { const u = 0.22 + ((bi + 0.5) / body.length) * 0.56; out.push({ p, i: Math.round(u * (n - 1)), side: 0, k: bi++ }); }
       }
       return out;
+    }
+    /** What the body plan adds: a crawler's legs, plates and feelers; a snail's coil and eye-stalks; a flatworm's
+     *  ear-flaps, beating fringe and crossed eyes. */
+    drawPlan(ctx, t, R, layer) {
+      const s = this.spine, n = s.length, r = this.r, g = this.g, dark = S.hsl(g.hue, 50, 18);
+      if (this.plan === 'worm') return;
+      ctx.lineCap = 'round';
+      const at = (i) => { const a = this.dirAt(i); return { P: s[i], a, nx: -Math.sin(a), ny: Math.cos(a), cx: Math.cos(a), cy: Math.sin(a), R: R[i] }; };
+      if (this.plan === 'crawler') {
+        if (layer === 'under') {
+          ctx.strokeStyle = dark; ctx.lineWidth = Math.max(0.7, r * 0.18);
+          for (let i = 2, k = 0; i < n - 1; i += 2, k++) {
+            const q = at(i);
+            for (const sd of [-1, 1]) {
+              const sw = Math.sin(this.phase * 2.4 + k * 1.1 + (sd > 0 ? 0 : Math.PI)) * 0.5;
+              const hx = q.P.x + q.nx * sd * q.R * 0.7, hy = q.P.y + q.ny * sd * q.R * 0.7;
+              const kx = hx + q.nx * sd * r * 1.1 + q.cx * r * sw, ky = hy + q.ny * sd * r * 1.1 + q.cy * r * sw;
+              ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(kx, ky); ctx.lineTo(kx + q.nx * sd * r * 0.4 - q.cx * r * 0.5, ky + q.ny * sd * r * 0.4 - q.cy * r * 0.5); ctx.stroke();
+            }
+          }
+        } else {
+          ctx.strokeStyle = S.hsl(g.hue, 45, 22, 0.7); ctx.lineWidth = Math.max(0.6, r * 0.14);
+          for (let i = 2; i < n - 1; i += 2) { const q = at(i); ctx.beginPath(); ctx.moveTo(q.P.x + q.nx * q.R * 0.95, q.P.y + q.ny * q.R * 0.95); ctx.lineTo(q.P.x - q.nx * q.R * 0.95, q.P.y - q.ny * q.R * 0.95); ctx.stroke(); }
+          const h = at(0), sw = Math.sin(t * 3 + this.phase) * 0.2;
+          ctx.strokeStyle = dark; ctx.lineWidth = Math.max(0.6, r * 0.12);
+          for (const sd of [-1, 1]) {
+            const a1 = h.a + sd * (0.5 + sw);
+            ctx.beginPath(); ctx.moveTo(h.P.x + h.cx * h.R * 0.6, h.P.y + h.cy * h.R * 0.6);
+            ctx.quadraticCurveTo(h.P.x + Math.cos(a1) * r * 2, h.P.y + Math.sin(a1) * r * 2, h.P.x + Math.cos(h.a + sd * 0.9) * r * 3.4, h.P.y + Math.sin(h.a + sd * 0.9) * r * 3.4); ctx.stroke();
+          }
+        }
+      } else if (this.plan === 'snail') {
+        if (layer !== 'over') return;
+        const h = at(0);
+        if (!(this.hide > 0)) {
+          ctx.strokeStyle = S.hsl(g.hue, 40, 55); ctx.lineWidth = Math.max(0.7, r * 0.16);
+          for (const sd of [-1, 1]) {
+            const a1 = h.a + sd * (0.45 + Math.sin(t * 2 + sd) * 0.08), ex = h.P.x + Math.cos(a1) * r * 2.1, ey = h.P.y + Math.sin(a1) * r * 2.1;
+            ctx.beginPath(); ctx.moveTo(h.P.x, h.P.y); ctx.lineTo(ex, ey); ctx.stroke();
+            ctx.fillStyle = '#111'; ctx.beginPath(); ctx.arc(ex, ey, Math.max(0.8, r * 0.22), 0, 6.283); ctx.fill();
+          }
+        }
+        const q = at(Math.round(0.42 * (n - 1))), sr = r * (1.9 + 0.3 * S.count(g, 'shell'));
+        ctx.save(); ctx.translate(q.P.x, q.P.y); ctx.rotate(q.a);
+        ctx.fillStyle = S.hsl(g.hue2, 40, 42); ctx.beginPath(); ctx.arc(0, 0, sr, 0, 6.283); ctx.fill();
+        ctx.strokeStyle = S.hsl(g.hue2, 45, 75, 0.9); ctx.lineWidth = Math.max(0.6, sr * 0.09); ctx.beginPath();
+        for (let k = 0; k <= 60; k++) { const a = k / 60 * 12.57, rr = sr * (0.95 - k / 60 * 0.85); const x = Math.cos(a) * rr, y = Math.sin(a) * rr; if (k) ctx.lineTo(x, y); else ctx.moveTo(x, y); }
+        ctx.stroke();
+        ctx.strokeStyle = S.hsl(g.hue2, 40, 20, 0.8); ctx.lineWidth = Math.max(0.6, sr * 0.06); ctx.beginPath(); ctx.arc(0, 0, sr, 0, 6.283); ctx.stroke();
+        ctx.restore();
+      } else if (this.plan === 'flatworm') {
+        const h = at(1);
+        if (layer === 'under') {
+          ctx.fillStyle = S.hsl(g.hue, 55, 45, 0.9);
+          for (const sd of [-1, 1]) { ctx.beginPath(); ctx.moveTo(h.P.x + h.nx * sd * h.R * 0.6 + h.cx * h.R * 0.3, h.P.y + h.ny * sd * h.R * 0.6 + h.cy * h.R * 0.3); ctx.lineTo(h.P.x + h.nx * sd * h.R * 1.55 + h.cx * h.R * 0.5, h.P.y + h.ny * sd * h.R * 1.55 + h.cy * h.R * 0.5); ctx.lineTo(h.P.x + h.nx * sd * h.R * 0.8 - h.cx * h.R * 0.5, h.P.y + h.ny * sd * h.R * 0.8 - h.cy * h.R * 0.5); ctx.closePath(); ctx.fill(); }
+          ctx.strokeStyle = S.hsl(g.hue, 70, 80, 0.35); ctx.lineWidth = Math.max(0.4, r * 0.06);
+          for (let i = 1; i < n - 1; i++) { const q = at(i), w = Math.sin(t * 16 + i) * 0.25; for (const sd of [-1, 1]) { ctx.beginPath(); ctx.moveTo(q.P.x + q.nx * sd * q.R, q.P.y + q.ny * sd * q.R); ctx.lineTo(q.P.x + q.nx * sd * q.R * (1.25 + w), q.P.y + q.ny * sd * q.R * (1.25 + w)); ctx.stroke(); } }
+        } else {
+          for (const sd of [-1, 1]) {
+            const ex = h.P.x + h.nx * sd * h.R * 0.3 + h.cx * h.R * 0.2, ey = h.P.y + h.ny * sd * h.R * 0.3 + h.cy * h.R * 0.2;
+            ctx.fillStyle = '#f4f0e6'; ctx.beginPath(); ctx.arc(ex, ey, h.R * 0.24, 0, 6.283); ctx.fill();
+            ctx.fillStyle = '#111'; ctx.beginPath(); ctx.arc(ex - h.nx * sd * h.R * 0.08, ey - h.ny * sd * h.R * 0.08, h.R * 0.13, 0, 6.283); ctx.fill();
+          }
+        }
+      }
     }
     drawParts(ctx, t, R, layer) {
       const s = this.spine, hue = this.g.hue, r = this.r, bone = S.hsl(hue, 25, 88), dark = S.hsl(hue, 50, 18);
@@ -259,7 +409,7 @@
               }
             }
             break;
-          case 'shell': if (layer !== 'over') break;
+          case 'shell': if (layer !== 'over' || this.plan === 'snail') break;   // a snail's plates thicken its coil instead
             ctx.fillStyle = S.hsl(this.g.hue2, 35, 38, 0.92); ctx.strokeStyle = S.hsl(this.g.hue2, 40, 70, 0.8); ctx.lineWidth = Math.max(0.6, r * 0.12);
             ctx.save(); ctx.translate(P.x, P.y); ctx.rotate(a); ctx.beginPath(); ctx.ellipse(0, 0, Ri * 1.5, Ri * 1.08, 0, 0, 6.283); ctx.fill(); ctx.stroke();
             ctx.beginPath(); ctx.moveTo(-Ri * 1.2, 0); ctx.lineTo(Ri * 1.2, 0); ctx.stroke(); ctx.restore();
@@ -304,10 +454,17 @@
   /** A random species for the world to hold: a body plan and a few parts, no brain. */
   S.randomGenome = function (o) {
     o = o || {};
-    const parts = [], budget = o.parts != null ? o.parts : S.ri(1, 4), pool = S.PART_ORDER.filter((p) => !S.PARTS[p].from || (o.stage || 1) >= S.PARTS[p].from);
-    for (let i = 0; i < budget * 3 && parts.length < budget; i++) { const p = S.pick(pool); if (parts.filter((x) => x === p).length < S.PARTS[p].max) parts.push(p); }
-    if (o.jaws && parts.indexOf('jaws') < 0) parts.unshift('jaws');
-    return S.makeGenome({ hue: o.hue, segs: o.segs || S.ri(5, 10), girth: o.girth || S.ri(4, 7), parts, pattern: S.pick(S.PATTERNS) });
+    const stage = o.stage || 1, budget = o.parts != null ? o.parts : S.ri(1, 4);
+    const g = S.makeGenome({ hue: o.hue, segs: o.segs || S.ri(5, 10), girth: o.girth || S.ri(4, 7), parts: [], pattern: S.pick(S.PATTERNS), plan: o.plan });
+    if (o.jaws && S.canAdd(g, 'jaws', stage)) g.parts.push('jaws');
+    S.fillParts(g, budget, stage);
+    g.name = S.speciesName(g);
+    return g;
+  };
+  /** Add random parts that fit (slots, exclusions, the plan) until the body carries n, or nothing more fits. */
+  S.fillParts = function (g, n, stage) {
+    for (let i = 0; i < 40 && g.parts.length < n; i++) { const p = S.pick(S.PART_ORDER); if (S.canAdd(g, p, stage)) g.parts.push(p); }
+    return g;
   };
 
   /** A portrait of a genome, curled in a small canvas: species lists and the editor use it. */
@@ -315,7 +472,7 @@
     const ctx = cv.getContext('2d'), dpr = Math.min(2, window.devicePixelRatio || 1), w = cv.clientWidth || cv.width, h = cv.clientHeight || cv.height;
     cv.width = w * dpr; cv.height = h * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, w, h);
     const c = new Creature(g, 0, 0, { h: 0, stage: stage || 1 });
-    const sc = Math.min(w, h) / (c.length + c.r * 4) * 1.3;
+    const sc = Math.min(w / (c.length * 0.85 + c.r * 7), h / (c.r * 7));   // fill a wide frame as well as a square one
     c.spine.forEach((p, i) => { const u = i / (c.n - 1); p.x = (0.5 - u) * c.length * 0.8; p.y = Math.sin(u * 4) * c.r * 1.2; });
     c.x = c.spine[0].x; c.y = c.spine[0].y; c.h = Math.atan2(c.spine[0].y - c.spine[1].y, c.spine[0].x - c.spine[1].x);
     ctx.translate(w / 2, h / 2); ctx.scale(sc, sc); c.draw(ctx, 0, { flat: true });

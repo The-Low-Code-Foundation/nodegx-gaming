@@ -13,6 +13,7 @@
 |---|---|---|---|---|
 | The heroine: `VRM1_Constraint_Twist_Sample`, textures shrunk | `assets/vrm/sample-slim.vrm` | pixiv Inc. (c) 2022 | VRM Public License 1.0 (https://vrm.dev/licenses/1.0/). The model's own metadata says: avatar use by everyone, corporate commercial use, redistribution allowed, modification and redistribution of modifications allowed, credit not required. | https://github.com/pixiv/three-vrm/tree/dev/packages/three-vrm/examples/models |
 | Universal Animation Library (Standard), Godot export | `assets/anim/AnimationLibrary_Godot_Standard.gltf` + `.bin` | Quaternius | CC0 1.0 | https://github.com/J-Ponzo/gltf-universal-animation-library (from https://quaternius.com) |
+| Étoile the pegasus: "White Horse" (rigged, 13 animations), recoloured and given wings in code (`src/friends.mjs`) | `assets/animals/white-horse.glb` | Quaternius | CC0 1.0 | https://poly.pizza/m/bEdE4rmZy9 (from Quaternius's Ultimate Animated Animals pack, https://quaternius.com) |
 
 ## Fonts (loaded from Google Fonts, not vendored)
 
@@ -30,7 +31,7 @@ same licence as this code). `src/school/france.mjs` and `src/school/stem.mjs` we
 
 ## Everything else
 
-The château, the creatures, the cakes, the piano, the sound effects (Web Audio) and the music are drawn or synthesised
+The château, the creatures, the other castle friends, the cakes, the piano, the sound effects (Web Audio) and the music are drawn or synthesised
 in code.
 
 ## Left out

@@ -5,20 +5,34 @@
   const WW = 3400, WH = 2300, CAP = 80, EGG = 4;
   const E = window.WormEngine;
   const st = (S.stage3 = { id: 3, name: 'The Swarm', mag: '×1' });
-  let t, teams, all, food, markers, lineages, linSeq, samples, focus, warcry, warCd, raidT, dragging, downAt, wasDown, railT, over, spawnT, history;
+  // The war cry is a short burst with a long recovery, and fighting burns food: a hungry swarm cannot storm anything.
+  const CRY = 12, CRY_CD = 40, NEST_HP = 1400, SIEGE = 9, FIGHT_HUNGER = 2.6, QUEEN = 6, WELL_FED = 0.65;
+  let t, teams, all, food, markers, lineages, linSeq, samples, focus, warcry, warCd, raidT, dragging, downAt, wasDown, railT, over, spawnT, history, bird, birdT, rivalCd, trail, trailX;
 
   st.enter = function () {
     const G = S.game;
-    t = 0; all = []; food = []; markers = []; lineages = []; linSeq = 0; samples = []; focus = null; warcry = 0; warCd = 0; raidT = 40; dragging = false; wasDown = false; railT = 0; over = false; spawnT = 0; history = [];
+    t = 0; all = []; food = []; markers = []; lineages = []; linSeq = 0; samples = []; focus = null; warcry = 0; warCd = 0; raidT = 50; dragging = false; wasDown = false; railT = 0; over = false; spawnT = 0; history = [];
+    bird = null; birdT = S.rr(70, 90); rivalCd = 60;
     const rivalSp = G.species && G.species.find((s) => s.status === 'wild');
     let rg;
     if (rivalSp) { rg = S.cloneGenome(rivalSp.g); }
-    else { rg = S.randomGenome({ stage: 2, parts: 3, segs: 7, girth: 5, jaws: true }); rg.name = rg.name.split(' ')[0] + ' invasor'; }
+    else {   // nobody left wild (or a jump straight here): an invader with a body plan other than yours
+      const plan = S.pick(S.PLAN_ORDER.filter((k) => k !== G.genome.plan));
+      rg = S.randomGenome({ stage: 2, plan, parts: 3, segs: 7, girth: 5, jaws: true }); rg.name = S.PLANS[plan].latin + ' invasor';
+    }
+    // the rival evolved too while you were busy: it carries as many parts as you do (as many as its body has room for),
+    // and always has jaws
+    const mine = G.genome;
+    if (!S.count(rg, 'jaws')) { rg.parts = rg.parts.filter((p) => p !== 'filter'); if (S.canAdd(rg, 'jaws', 3)) rg.parts.push('jaws'); }
+    rg.segs = Math.max(rg.segs, mine.segs - 1); rg.girth = Math.max(rg.girth, mine.girth - 1);
+    S.fillParts(rg, mine.parts.length, 3);
     rg.conn = S.BASE.clone(); rg.cellOf = {}; rg.nextCell = 1; rg.parts.forEach((p) => S.addCell(rg, S.PARTS[p].name, S.PARTS[p].cell));
+    (S.planOf(rg).cells || []).forEach(([label, cell]) => S.addCell(rg, label, cell));
     teams = [
-      { id: 1, nest: { x: 520, y: WH / 2, hp: 600, max: 600 }, store: 6, founder: S.cloneGenome(G.genome), pop: 0, born: 0, died: 0, kills: 0, name: G.genome.name },
-      { id: 2, nest: { x: WW - 520, y: WH / 2, hp: 600, max: 600 }, store: 6, founder: rg, pop: 0, born: 0, died: 0, kills: 0, name: rg.name }
+      { id: 1, nest: { x: 520, y: WH / 2, hp: NEST_HP, max: NEST_HP }, store: 6, founder: S.cloneGenome(G.genome), pop: 0, born: 0, died: 0, kills: 0, name: G.genome.name, siege: 0, foe: null },
+      { id: 2, nest: { x: WW - 520, y: WH / 2, hp: NEST_HP, max: NEST_HP }, store: 6, founder: rg, pop: 0, born: 0, died: 0, kills: 0, name: rg.name, siege: 0, foe: null, cry: 0, dna: S.game.dna }
     ];
+    trail = null; trailX = null;
     for (const tm of teams) {
       tm.lin0 = newLineage(tm, tm.founder, null, tm.founder.hue);
       for (let i = 0; i < 14; i++) born(tm, tm.founder, tm.lin0, false);
@@ -30,9 +44,9 @@
     for (let i = 0; i < 220; i++) addFood();
     S.cam.x = WW * 0.3; S.cam.y = WH / 2; S.cam.z = zoomFor();
     S.setDial(st.mag, st.name, 'stage 3 of 3 · a garden bed');
-    S.setKeys([['click the ground', 'a "food here" scent'], ['right-click or <kbd>Shift</kbd>-click', 'a "danger" scent'], ['click a creature', 'look inside its head'], ['<kbd>WASD</kbd> · drag · wheel', 'look around'], ['<kbd>R</kbd>', 'war cry: all to the rival nest'], ['<kbd>C</kbd>', 'lay a clutch (25 DNA)']]);
+    S.setKeys([['click the ground', 'a "food here" scent'], ['right-click or <kbd>Shift</kbd>-click', 'a "danger" scent'], ['click a creature', 'look inside its head'], ['<kbd>WASD</kbd> · drag · wheel', 'look around'], ['<kbd>R</kbd>', 'war cry: the well-fed storm the rival nest'], ['<kbd>C</kbd>', 'lay a clutch (25 DNA)']]);
     buildPanel();
-    S.toast('×1 · You are a species now', 3);
+    S.toast('×1 · You are a species now', 3); S.note('swarm');
     S.setAuto(false);
   };
   const patches = [];
@@ -49,12 +63,12 @@
     const L = { id: ++linSeq, team: tm.id, hue, parent: parent ? parent.id : 0, born: t, alive: 0, total: 0, peak: 0, favour: false, parts: g.parts.slice(), name: '' };
     L.name = (parent ? S.speciesName(g).split(' ')[1] : 'founders');
     if (lineages.some((x) => x.team === tm.id && x.name === L.name && x.alive > 0)) L.name += ' ' + ['II', 'III', 'IV', 'V', 'VI'][S.ri(0, 4)];
-    lineages.push(L); return L;
+    lineages.push(L); if (parent && tm.id === 1 && t > 1) S.note('newline'); return L;
   }
   function mutate(tm, g, L) {
     const G = S.game, rate = tm.id === 1 ? 0.32 + (G.traits.indexOf('diplomat') >= 0 ? 0.15 : 0) : 0.32;
     if (Math.random() > rate) return L;
-    const pool = S.PART_ORDER.filter((p) => S.count(g, p) < S.PARTS[p].max);
+    const pool = S.PART_ORDER.filter((p) => S.canAdd(g, p, 3));
     const r = Math.random();
     let structural = false, what = '';
     if (r < 0.28 && pool.length) { const p = S.pick(pool); g.parts.push(p); S.addCell(g, S.PARTS[p].name, S.PARTS[p].cell); structural = true; what = '+' + S.PARTS[p].name; }
@@ -76,7 +90,7 @@
     if (doMutate) L = mutate(tm, g, L);
     const a = Math.random() * 6.283;
     const c = new S.Creature(g, tm.nest.x + Math.cos(a) * 50, tm.nest.y + Math.sin(a) * 50, { stage: 3, scale: 0.85, kind: 'swarm', h: a });
-    c.team = tm.id; c.lin = L; c.brain = g.conn ? new E.Brain(g.conn) : null; c.eaten = 0; c.life = S.rr(75, 110); c.energy = S.rr(0.6, 0.8);
+    c.team = tm.id; c.lin = L; c.brain = g.conn ? new E.Brain(g.conn) : null; c.eaten = 0; c.kills = 0; c.life = S.rr(75, 110); c.energy = S.rr(0.6, 0.8);
     c.decideT = Math.random() * 0.1; c.brainT = Math.random() * 0.1; c.bturn = 0; c.goal = null; c.target = null; c.thr = 0.5; c.wander = S.rr(-3, 3); c.raid = 0;
     L.alive++; L.total++; L.peak = Math.max(L.peak, L.alive); tm.pop++; tm.born++;
     all.push(c); return c;
@@ -84,7 +98,8 @@
   function pickParent(tm) {
     let tot = 0; const live = all.filter((c) => c.team === tm.id && !c.dead);
     if (!live.length) return null;
-    const w = live.map((c) => { const x = (c.eaten + 0.5) * (c.lin.favour ? 3 : 1); tot += x; return x; });
+    // who ate breeds; a nest under siege breeds from whoever fought for it, so a war you keep losing breeds fighters
+    const w = live.map((c) => { const x = (c.eaten + 0.5 + c.kills * (tm.siege > 0 ? 4 : 1.5)) * (c.lin.favour ? 3 : 1); tot += x; return x; });
     let r = Math.random() * tot;
     for (let i = 0; i < live.length; i++) { r -= w[i]; if (r <= 0) return live[i]; }
     return live[live.length - 1];
@@ -120,11 +135,22 @@
   st.act = function (act, el) {
     if (act === 'war') warCry();
     if (act === 'clutch') clutch();
-    if (act === 'fav') { const L = lineages.find((x) => x.id === +el.dataset.id); if (L) { L.favour = !L.favour; S.sfx.play('click'); railT = 0; } }
+    if (act === 'fav') { const L = lineages.find((x) => x.id === +el.dataset.id); if (L) { L.favour = !L.favour; S.sfx.play('click'); railT = 0; if (L.favour) S.note('favour'); } }
     if (act === 'look') { const L = lineages.find((x) => x.id === +el.dataset.id); const c = L && all.find((q) => q.lin === L && !q.dead); if (c) { focus = c; S.cam.x = c.x; S.cam.y = c.y; } }
     if (act === 'again') S.startStage(3, true);
   };
-  function warCry() { if (warCd > 0) { S.toast('Still hoarse: ' + Math.ceil(warCd) + ' s', 1.2); return; } warcry = 24; warCd = 36; S.sfx.play('ally'); S.toast('War cry! Everyone to the rival nest', 2); }
+  function warCry() {
+    if (warCd > 0) { S.toast('Still hoarse: ' + Math.ceil(warCd) + ' s', 1.2); return; }
+    warcry = CRY; warCd = CRY + CRY_CD; S.sfx.play('ally'); answerCry(1);
+    const mine = all.filter((c) => c.team === 1 && !c.dead), fed = mine.filter((c) => c.energy >= 0.4).length;
+    S.toast('War cry! ' + fed + ' of ' + mine.length + ' are fed enough to go', 2.4);
+  }
+  /** A creature that answers a war cry keeps going until it could have reached the rival nest at its own speed: the cry
+   *  is short, a snail is slow, and it should not turn back halfway. Fast bodies get nothing extra. */
+  function answerCry(team) {
+    const foe = teams[2 - team].nest;
+    for (const c of all) if (c.team === team && !c.dead && c.energy >= 0.4) c.raid = Math.max(c.raid, Math.min(12, S.dist(c.x, c.y, foe.x, foe.y) / c.st.speed - CRY + 3));
+  }
   function clutch() {
     const G = S.game;
     if (G.dna < 25) { S.toast('A clutch costs 25 DNA', 1.4); return; }
@@ -135,6 +161,10 @@
   /** A screen point with no creature within 80 world px, for a test click that must land on bare ground. */
   st.emptySpot = () => { for (let y = 120; y < S.H - 120; y += 40) for (let x = 120; x < S.W - 120; x += 40) { const w = S.toWorld(x, y); if (w.x > 0 && w.y > 0 && w.x < WW && w.y < WH && !all.some((c) => !c.dead && S.dist(c.x, c.y, w.x, w.y) < 80)) return { x, y }; } return null; };
   st.razeRival = () => { teams[1].nest.hp = -100; };
+  /** For tests and the balance harness: lay a scent at a world point, and read the world. */
+  st.scent = (x, y, danger) => { markers.push({ x, y, kind: danger ? 'danger' : 'food', t: 0, life: danger ? 22 : 26 }); };
+  st.world = () => ({ patches, teams, all, food, warCd, bird });
+  st.summonBird = () => { birdT = 0; };
 
   // ── a frame ──
   st.update = function (dt) {
@@ -150,18 +180,33 @@
     if (S.tapped('KeyC')) clutch();
     if (warcry > 0) warcry -= dt; if (warCd > 0) warCd -= dt;
     for (let i = markers.length - 1; i >= 0; i--) { markers[i].t += dt; if (markers[i].t > markers[i].life) markers.splice(i, 1); }
-    // the rival raids now and then
-    raidT -= dt;
+    // the rival raids now and then, bolder as the game goes on, and calls its own war cry when it outnumbers you
+    const rv = all.filter((c) => c.team === 2 && !c.dead), RV = teams[1];
+    raidT -= dt; if (RV.cry > 0) RV.cry -= dt; if (rivalCd > 0) rivalCd -= dt;
     if (raidT <= 0) {
       raidT = S.rr(35, 55);
-      const rv = all.filter((c) => c.team === 2 && !c.dead);
-      if (rv.length > 12) { rv.forEach((c) => { if (Math.random() < 0.45) c.raid = 25; }); S.toast('A raid! ' + teams[1].name + ' is coming for your nest', 2.6); S.sfx.play('hurt'); }
+      const share = Math.min(0.7, 0.4 + t / 600);
+      if (rv.length > 12) { rv.forEach((c) => { if (Math.random() < share && c.energy >= 0.4) c.raid = 25; }); S.toast('A raid! ' + RV.name + ' is coming for your nest', 2.6); S.sfx.play('hurt'); }
     }
+    // it waits for the numbers; after a few minutes of stalemate it stops waiting
+    const nerve = t > 240 ? 0.9 : 1.3;
+    if (rivalCd <= 0 && rv.length >= 18 && rv.length > teams[0].pop * nerve) {
+      RV.cry = CRY; rivalCd = CRY + CRY_CD + 10; answerCry(2);
+      S.toast(RV.name + (t > 240 ? ' has had enough. Its war cry!' : ' outnumbers you. Its war cry!'), 2.8); S.sfx.play('hurt'); S.cam.shake = 4;
+    }
+    for (const tm of teams) if (tm.siege > 0) tm.siege -= dt;
+    updateBird(dt);
     // food regrows
     spawnT += dt; while (spawnT > 0.12) { spawnT -= 0.12; if (food.length < 260) addFood(); }
     // births
     for (const tm of teams) {
-      tm.nest.hp = Math.min(tm.nest.max, tm.nest.hp + dt * 1.5);
+      tm.nest.hp = Math.min(tm.nest.max, tm.nest.hp + dt * 2.5);
+      tm.atNest = 0;
+      // the mound's queen lays on her own while the mound stands: wiping out a swarm is not enough, you must raze its nest
+      tm.queen = (tm.queen || 0) + dt;
+      if (tm.queen >= QUEEN) { tm.queen -= QUEEN; tm.store += EGG; }
+      // the rival spends its DNA on clutches the way you can
+      if (tm.id === 2 && tm.dna >= 25) { tm.dna -= 25; tm.store += EGG * 5; }
       tm.store = Math.min(tm.store, 40);
       while (tm.store >= EGG && tm.pop < CAP) {
         tm.store -= EGG;
@@ -169,7 +214,10 @@
         born(tm, par ? par.g : tm.founder, par ? par.lin : tm.lin0, true);
       }
     }
-    const mult = { 1: (G.traits.indexOf('predator') >= 0 ? 1.4 : 1) * (G.traits.indexOf('hunter') >= 0 ? 1.25 : 1) * (G.traits.indexOf('omnivore') >= 0 ? 1.1 : 1), 2: 1 };
+    // the rival is wild and hungry: a fifth harder than a raw newcomer, whatever your traits are
+    const mult = { 1: (G.traits.indexOf('predator') >= 0 ? 1.4 : 1) * (G.traits.indexOf('hunter') >= 0 ? 1.25 : 1) * (G.traits.indexOf('omnivore') >= 0 ? 1.1 : 1), 2: 1.2 };
+    // count who is battering each nest: only so many fit round a mound at once
+    for (const c of all) if (!c.dead && c.goal && c.goal.nest && !c.target && S.dist(c.x, c.y, c.goal.nest.x, c.goal.nest.y) < 70) teams[c.goal.nest === teams[0].nest ? 0 : 1].atNest++;
     const charmer = G.traits.indexOf('charmer') >= 0, grazer = G.traits.indexOf('grazer') >= 0;
     for (let i = all.length - 1; i >= 0; i--) {
       const c = all[i];
@@ -197,21 +245,31 @@
         else if (S.dist(mo.x, mo.y, f.x, f.y) < c.r * 1.8 + f.r) {
           f.gone = true; food.splice(food.indexOf(f), 1); c.goal = null; c.eaten++; c.energy = 1;
           teams[c.team - 1].store += 1; if (grazer && c.team === 1) c.hp = Math.min(c.st.hp, c.hp + 5);
-          if (c.team === 1) { G.dna += 0.5; G.earned += 0.5; }
+          if (c.team === 1) { G.dna += 0.5; G.earned += 0.5; } else teams[1].dna += 0.5;
         }
       }
       // fight
       if (c.target && !c.target.dead) {
         const home = teams[c.team - 1].nest, atHome = S.dist(c.x, c.y, home.x, home.y) < 550;   // defenders fight harder on their own ground
-        const dmg = S.tryBite(c, c.target, { mult: mult[c.team] * (atHome ? 1.5 : 1) });
+        const dmg = S.tryBite(c, c.target, { mult: mult[c.team] * (atHome ? 1.5 : 1) * (c.storming && c.energy >= WELL_FED ? 1.3 : 1) });
         if (dmg && charmer && c.team === 1 && c.target.team === 2 && Math.random() < 0.06) convert(c.target);
-        if (dmg && c.target.hp <= 0 && c.team === 1) { G.dna += 2; G.earned += 2; teams[0].kills++; }
+        if (dmg && c.target.hp <= 0) { c.kills++; teams[c.team - 1].kills++; if (c.team === 1) { G.dna += 2; G.earned += 2; } }
       } else if (c.goal && c.goal.nest) {
-        const n = c.goal.nest;
-        if (S.dist(c.x, c.y, n.x, n.y) < 70) { n.hp -= c.st.bite * dt * 0.6 * mult[c.team]; if (Math.random() < dt * 6) S.burst(n.x + S.rr(-30, 30), n.y + S.rr(-30, 30), '#e7c08a', 2, 50, 0.4, 2); }
+        const n = c.goal.nest, owner = teams[n === teams[0].nest ? 0 : 1];
+        if (S.dist(c.x, c.y, n.x, n.y) < 70) {
+          n.hp -= c.st.bite * dt * 0.6 * mult[c.team] * (c.energy >= WELL_FED ? 1.3 : 1) * Math.min(1, 8 / Math.max(1, owner.atNest));
+          c.hp -= dt * 3 * (1 - c.st.armor);   // the mound's guards bite back
+          if (owner.siege <= 0 && owner.id === 1) { S.toast('Your nest is under attack! Your kind comes home to fight', 2.6); S.sfx.play('hurt'); }
+          owner.siege = SIEGE;
+          if (Math.random() < dt * 6) S.burst(n.x + S.rr(-30, 30), n.y + S.rr(-30, 30), '#e7c08a', 2, 50, 0.4, 2);
+        }
       }
-      // living costs
-      c.energy -= dt / 55; c.life -= dt;
+      // living costs: fighting far from home burns food three times faster
+      const storming = c.storming && S.dist(c.x, c.y, teams[c.team - 1].nest.x, teams[c.team - 1].nest.y) > 700;
+      c.energy -= dt / 55 * (storming ? FIGHT_HUNGER : 1) * c.st.burn; c.life -= dt;   // every part has to be fed
+      if (c.st.regen > 1.2) c.hp = Math.min(c.st.hp, c.hp + dt * (c.st.regen - 1) * 0.6);   // snails and flatworms heal on the move
+      // a flatworm cut down in a fight sometimes regrows from what is left (planarians really do)
+      if (c.hp <= 0 && c.plan === 'flatworm' && !c.regrown && Math.random() < 0.35) { c.regrown = true; c.hp = c.st.hp * 0.4; c.target = null; S.float(c.x, c.y - 14, 'regrows', '#62e3b5'); }
       if (c.hp <= 0 || c.energy <= 0 || c.life <= 0) kill(c, c.hp <= 0 ? 'fight' : c.energy <= 0 ? 'hunger' : 'age');
     }
     // the end
@@ -219,7 +277,7 @@
       const alive = tm.pop > 0 || tm.store >= EGG;
       if (tm.nest.hp <= 0 || (!alive && !(tm.id === 1 && G.dna >= 25))) { finish(tm.id === 2); return; }
     }
-    railT -= dt; if (railT <= 0) { railT = 0.25; panelTick(); }
+    railT -= dt; if (railT <= 0) { railT = 0.25; panelTick(); paintTrail(); if (t > 30) S.note('trail'); }
     if (t % 2 < dt) sample();
     if (focus && focus.dead) focus = null;
     if (!focus) focus = all.find((c) => c.team === 1 && !c.dead) || null;
@@ -227,20 +285,94 @@
     S.prompt(warcry > 0 ? 'War cry: ' + Math.ceil(warcry) + ' s' : t < 12 ? 'Click the ground to lay a food scent. They will follow it.' : '');
   };
 
+  // ── the shadow: at ×1 something far bigger than you lives here. A bird crosses the bed now and then and stoops on the
+  // thickest crowd it can see, so a swarm massed in one place is a meal. Fast lineages, and ones with eyespots, get away.
+  function updateBird(dt) {
+    if (!bird) {
+      birdT -= dt;
+      if (birdT > 0 || all.length < 10) return;
+      birdT = S.rr(75, 105);
+      let tgt = null, best = -1;
+      for (let k = 0; k < 24; k++) {
+        const c = S.pick(all); if (!c || c.dead) continue;
+        let n = 0; for (const o of all) if (!o.dead && Math.abs(o.x - c.x) < 260 && Math.abs(o.y - c.y) < 260) n++;
+        if (n > best) { best = n; tgt = c; }
+      }
+      if (!tgt) return;
+      const a = Math.random() * 6.283, sp = 300, far = 1500;
+      bird = { x: tgt.x - Math.cos(a) * far, y: tgt.y - Math.sin(a) * far, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, h: a, r: 125, warn: 3.2, t: 0, took: 0, tx: tgt.x, ty: tgt.y };
+      S.toast('A shadow falls across the garden bed', 2.6); S.sfx.play('shadow');
+      st.birds = (st.birds || 0) + 1;
+      S.note && S.note('bird');
+      return;
+    }
+    bird.t += dt;
+    if (bird.warn > 0) { bird.warn -= dt; return; }
+    bird.x += bird.vx * dt; bird.y += bird.vy * dt;
+    // it takes what is under it, a few a pass
+    if (bird.took < 12) for (const c of all) {
+      if (c.dead || bird.took >= 12) continue;
+      if (S.dist(c.x, c.y, bird.x, bird.y) < bird.r * 0.75 && Math.random() < dt * 1.6) {
+        bird.took++; kill(c, 'bird'); S.burst(c.x, c.y, 'rgba(240,235,220,0.8)', 10, 140, 0.6, 2); S.cam.shake = Math.max(S.cam.shake, 3);
+        if (c.team === 1 && bird.took === 1) S.sfx.play('hurt');
+      }
+    }
+    if (Math.random() < dt * 8) S.burst(bird.x + S.rr(-90, 90), bird.y + S.rr(-90, 90), 'rgba(30,25,20,0.35)', 1, 30, 1.2, 3);
+    const gone = bird.x < -1700 || bird.y < -1700 || bird.x > WW + 1700 || bird.y > WH + 1700;
+    if (gone || bird.t > 18) { if (bird.took) S.toast('The shadow took ' + bird.took, 2); bird = null; }
+  }
+  function drawBird(ctx) {
+    if (!bird) return;
+    const k = bird.warn > 0 ? 1 - bird.warn / 3.2 : 1;   // fades in as it comes
+    ctx.save(); ctx.translate(bird.x, bird.y); ctx.rotate(bird.h);
+    const flap = Math.sin(bird.t * 3.2) * 0.25 + 1, R = bird.r * 2.2;
+    for (let pass = 0; pass < 3; pass++) {   // three soft layers make a blurred edge: a shadow, not a sticker
+      const s = 1 + pass * 0.08; ctx.fillStyle = 'rgba(8,6,4,' + (0.16 * k) + ')';
+      ctx.beginPath();
+      ctx.ellipse(0, 0, R * 0.5 * s, R * 0.13 * s, 0, 0, 6.283);   // body
+      ctx.moveTo(R * 0.55 * s, 0); ctx.lineTo(R * 0.38 * s, -R * 0.06 * s); ctx.lineTo(R * 0.38 * s, R * 0.06 * s);   // beak
+      for (const side of [-1, 1]) {   // wings: swept back, flapping
+        ctx.moveTo(R * 0.15, 0);
+        ctx.quadraticCurveTo(-R * 0.05, side * R * 0.75 * flap * s, -R * 0.42 * s, side * R * 0.95 * flap * s);
+        ctx.quadraticCurveTo(-R * 0.18, side * R * 0.3, -R * 0.22, 0);
+      }
+      ctx.moveTo(-R * 0.45 * s, 0); ctx.lineTo(-R * 0.72 * s, -R * 0.12 * s); ctx.lineTo(-R * 0.72 * s, R * 0.12 * s);   // tail
+      ctx.fill();
+    }
+    ctx.restore();
+    if (bird.warn > 0) {   // where it means to stoop: a ring that tightens
+      ctx.strokeStyle = 'rgba(255,93,115,' + (0.5 * k) + ')'; ctx.lineWidth = 3 / S.cam.z; ctx.setLineDash([12, 10]);
+      ctx.beginPath(); ctx.arc(bird.tx, bird.ty, 260 + bird.warn * 60, 0, 6.283); ctx.stroke(); ctx.setLineDash([]);
+    }
+  }
+  st.peekBird = () => bird && { x: Math.round(bird.x), y: Math.round(bird.y), warn: bird.warn, took: bird.took };
+
   function decide(c) {
     const me = teams[c.team - 1], foe = teams[2 - c.team];
     const sense = c.st.sense * 1.4;
     let enemy = null, ed = sense;
     for (const o of all) if (o.team !== c.team && !o.dead) { const d = Math.abs(o.x - c.x) + Math.abs(o.y - c.y); if (d < ed * 1.3) { const dd = S.dist(o.x, o.y, c.x, c.y); if (dd < ed) { ed = dd; enemy = o; } } }
-    c.fear = !!enemy; c.target = null; c.thr = 0.6;
+    c.fear = !!enemy; c.target = null; c.thr = 0.6; c.storming = false;
     // danger scents push away
     if (c.team === 1) for (const m of markers) if (m.kind === 'danger' && S.dist(m.x, m.y, c.x, c.y) < 280) { c.goal = { x: c.x + (c.x - m.x), y: c.y + (c.y - m.y) }; c.thr = 1; return; }
+    // the shadow: whoever sees it coming bolts (eyespots see further); the rest find out
+    if (bird && !bird.warn) {
+      const bd = S.dist(bird.x, bird.y, c.x, c.y);
+      if (bd < bird.r + c.st.sense * 0.9) { c.fear = true; c.goal = { x: c.x + (c.x - bird.x) * 2 - bird.vy * 0.5, y: c.y + (c.y - bird.y) * 2 + bird.vx * 0.5 }; c.thr = 1; return; }
+    }
     const hpLow = c.hp < c.st.hp * 0.3;
     if (enemy && hpLow) { c.goal = { x: c.x + (c.x - enemy.x), y: c.y + (c.y - enemy.y) }; c.thr = 1; return; }
-    const attacking = (c.team === 1 && warcry > 0) || c.raid > 0;
+    // home under siege: everyone near enough comes back to fight on their own ground
+    if (me.siege > 0 && S.dist(c.x, c.y, me.nest.x, me.nest.y) < 1500) {
+      let foeAt = null, fd = 420;
+      for (const o of all) if (o.team !== c.team && !o.dead) { const d = S.dist(o.x, o.y, me.nest.x, me.nest.y); if (d < fd) { fd = d; foeAt = o; } }
+      if (foeAt) { c.goal = foeAt; c.target = S.dist(foeAt.x, foeAt.y, c.x, c.y) < 160 ? foeAt : null; c.thr = 1; return; }
+    }
     if (c.raid > 0) c.raid -= 0.15;
-    if (enemy && (c.st.bite >= 4 || ed < c.length * 1.2 || attacking)) { c.goal = enemy; c.target = enemy; c.thr = 1; return; }
-    if (attacking) { c.goal = { x: foe.nest.x, y: foe.nest.y, nest: foe.nest }; c.thr = 1; return; }
+    const called = (c.team === 1 && warcry > 0) || (c.team === 2 && teams[1].cry > 0) || c.raid > 0;
+    const attacking = called && c.energy >= 0.3;   // too hungry to fight: it forages instead
+    if (enemy && (c.st.bite >= 4 || ed < c.length * 1.2 || attacking)) { c.goal = enemy; c.target = enemy; c.thr = 1; c.storming = attacking; return; }
+    if (attacking) { c.goal = { x: foe.nest.x, y: foe.nest.y, nest: foe.nest }; c.thr = 1; c.storming = true; return; }
     // food: the nearest within reach of its senses
     let best = null, bd = sense;
     for (const f of food) { const d = Math.abs(f.x - c.x) + Math.abs(f.y - c.y); if (d < bd) { bd = d; best = f; } }
@@ -274,6 +406,17 @@
     if (why === 'fight') S.burst(c.x, c.y, S.hsl(c.g.hue, 90, 60), 10, 80, 0.6, 2);
     else S.burst(c.x, c.y, 'rgba(200,200,220,0.6)', 5, 30, 0.6, 1.5);
     if (why === 'fight') for (let k = 0; k < 2; k++) food.push({ x: c.x + S.rr(-10, 10), y: c.y + S.rr(-10, 10), hue: 355, r: 4 });
+  }
+  function paintTrail() {
+    if (!trail) { trail = document.createElement('canvas'); trail.width = Math.ceil(WW / 8); trail.height = Math.ceil(WH / 8); trailX = trail.getContext('2d'); }
+    const x = trailX, hue1 = S.game.genome.hue;
+    x.globalCompositeOperation = 'destination-out'; x.fillStyle = 'rgba(0,0,0,0.035)'; x.fillRect(0, 0, trail.width, trail.height);
+    x.globalCompositeOperation = 'source-over';
+    for (const c of all) {
+      if (c.dead) continue;
+      x.fillStyle = c.team === 1 ? S.hsl(hue1, 70, 55, 0.22) : 'rgba(255,93,115,0.22)';
+      x.fillRect(c.x / 8 - 0.8, c.y / 8 - 0.8, 1.6, 1.6);
+    }
   }
   function sample() {
     const row = {};
@@ -309,15 +452,27 @@
   // ── the rail ──
   function buildPanel() {
     S.setStagePanel('<h3>The swarm <span id="s3pop"></span></h3>' +
-      '<div class="bars" style="margin:0 0 8px"><div class="bar hp"><span>your nest</span><div><i id="s3n1"></i></div><b id="s3n1t"></b></div><div class="bar hp"><span>rival</span><div><i id="s3n2"></i></div><b id="s3n2t"></b></div></div>' +
+      '<div class="bars" style="margin:0 0 8px"><div class="bar hp"><span>your nest</span><div><i id="s3n1"></i></div><b id="s3n1t"></b></div><div class="bar hp"><span>rival</span><div><i id="s3n2"></i></div><b id="s3n2t"></b></div><div class="bar dna"><span>fed</span><div><i id="s3fed"></i></div><b id="s3fedt"></b></div></div>' +
       '<canvas id="chartCv" aria-label="Your lineages over time"></canvas>' +
       '<div class="species" id="s3lin" style="margin-top:8px"></div>' +
       '<div class="row"><button class="btn" type="button" data-act="war" id="s3war">War cry <kbd>R</kbd></button><button class="btn" type="button" data-act="clutch" id="s3clutch">Clutch: 25 DNA <kbd>C</kbd></button></div>' +
-      '<div class="note" style="margin-top:8px">You cannot design any more. You can choose who breeds: <b>favour</b> a lineage and its members are picked to breed three times as often.</div>');
+      matchup() +
+      '<div class="note" style="margin-top:8px">You cannot design any more. You can choose who breeds: <b>favour</b> a lineage and its members are picked to breed three times as often.</div>' +
+      '<div class="note" style="margin-top:6px">Feed them before you send them: a creature that storms on a full belly bites a third harder, and one that is starving will not go. Fighting far from home burns food fast. Nests lay eggs while they stand, so only a razed nest ends it. Watch the sky.</div>');
+  }
+  function matchup() {
+    const me = S.game.genome.plan, them = teams[1].founder.plan, e1 = S.edgeOf(me, them), e2 = S.edgeOf(them, me);
+    const name = (k) => S.planOf({ plan: k }).name.toLowerCase() + 's';
+    const txt = e1 > 1 ? 'Your ' + name(me) + ' bite their ' + name(them) + ' harder. Press the advantage.'
+      : e2 > 1 ? 'Their ' + name(them) + ' bite your ' + name(me) + ' harder. Pick your fights: feed, favour fighters, strike late.'
+      : 'Your ' + name(me) + ' and their ' + name(them) + ' are evenly matched.';
+    return '<div class="note" style="margin:0 0 8px"><b>' + txt + '</b></div>';
   }
   function panelTick() {
     const G = S.game, A = teams[0], B = teams[1];
     S.$('s3pop').textContent = A.pop + ' vs ' + B.pop;
+    const mine = all.filter((c) => c.team === 1 && !c.dead), fed = mine.filter((c) => c.energy >= WELL_FED).length;
+    S.$('s3fed').style.width = (mine.length ? fed / mine.length * 100 : 0) + '%'; S.$('s3fedt').textContent = fed + '/' + mine.length;
     S.$('s3n1').style.width = Math.max(0, A.nest.hp / A.nest.max * 100) + '%'; S.$('s3n1t').textContent = Math.max(0, Math.round(A.nest.hp));
     S.$('s3n2').style.width = Math.max(0, B.nest.hp / B.nest.max * 100) + '%'; S.$('s3n2t').textContent = Math.max(0, Math.round(B.nest.hp));
     const top = lineages.filter((L) => L.team === 1 && L.alive > 0).sort((a, b) => b.alive - a.alive).slice(0, 6);
@@ -377,6 +532,8 @@
       for (let r = 0; r < 3; r++) { const rad = 30 + ((t * 40 + r * 40) % 120); ctx.strokeStyle = 'rgba(' + col + ',' + (0.5 * k * (1 - (rad - 30) / 120)) + ')'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(m.x, m.y, rad, 0, 6.283); ctx.stroke(); }
       ctx.fillStyle = 'rgba(' + col + ',' + k + ')'; ctx.font = '700 22px Gluten, cursive'; ctx.textAlign = 'center'; ctx.fillText(m.kind === 'food' ? 'food here' : 'danger', m.x, m.y + 7);
     }
+    // scent trails: every creature leaves a faint track in its nest's colour, the way ant roads show up from above
+    if (trail) { ctx.save(); ctx.globalAlpha = 0.7; ctx.globalCompositeOperation = 'lighter'; ctx.imageSmoothingEnabled = true; ctx.drawImage(trail, 0, 0, WW, WH); ctx.restore(); }
     for (const tm of teams) drawMound(ctx, tm);
     const simple = S.cam.z < 0.5, mid = S.cam.z < 0.85, vw = S.W / S.cam.z / 2 + 60, vh = S.H / S.cam.z / 2 + 60;
     for (const c of all) {
@@ -384,6 +541,7 @@
       if (simple) drawSimple(ctx, c); else if (mid) drawMid(ctx, c); else c.draw(ctx, t, { flat: true });
       if (c.team === 2) { ctx.fillStyle = '#ff5d73'; ctx.beginPath(); ctx.arc(c.x, c.y - c.r * 2.4, 2.4 / S.cam.z * 0.6, 0, 6.283); ctx.fill(); }
     }
+    drawBird(ctx);
     if (focus && !focus.dead) { ctx.strokeStyle = '#ffc94d'; ctx.lineWidth = 2 / S.cam.z; ctx.beginPath(); ctx.arc(focus.x, focus.y, focus.r * 4, 0, 6.283); ctx.stroke(); }
     S.drawFx(ctx);
     S.screenTx(ctx);

@@ -121,6 +121,7 @@ kbd { font-family: var(--mono); font-size: 11px; border: 1px solid var(--line); 
 .part b { font-size: 13.5px; display: flex; justify-content: space-between; gap: 6px }
 .part b i { font-style: normal; font-family: var(--mono); font-size: 12px; color: var(--dna) }
 .part span { font-size: 11.5px; color: var(--muted); line-height: 1.25 }
+.part .down { color: var(--hurt); opacity: 0.85 }
 .part .n { font-family: var(--mono); font-size: 10.5px; color: var(--good) }
 .sliders { display: grid; gap: 8px }
 .sliders label { display: grid; grid-template-columns: 70px minmax(0, 1fr) 34px; gap: 8px; align-items: center; font-size: 12.5px; color: var(--muted) }
@@ -141,6 +142,34 @@ kbd { font-family: var(--mono); font-size: 11px; border: 1px solid var(--line); 
 #notes button { width: 58px; height: 58px; border-radius: 50%; border: 2px solid var(--line); background: var(--glass); font-family: var(--display); font-weight: 900; font-size: 22px; display: grid; place-items: center; line-height: 1 }
 #notes button small { font-family: var(--mono); font-size: 9.5px; font-weight: 400; color: var(--muted) }
 #notes button.lit { transform: scale(1.12); box-shadow: 0 0 24px currentColor }
+
+/* field notes: real biology, slid in on the eyepiece */
+.fieldnote { position: absolute; right: 14px; bottom: 72px; width: min(360px, 48%); background: var(--label); color: var(--label-ink); border-radius: 4px; padding: 10px 13px 9px; box-shadow: 0 18px 50px rgba(0,0,0,.55); transform: translateX(24px); opacity: 0; transition: transform .35s, opacity .35s; z-index: 4; cursor: pointer; font-size: 13.5px; line-height: 1.4 }
+.fieldnote.in { transform: none; opacity: 1 }
+.fieldnote .eyebrow { font-family: var(--mono); font-size: 10px; letter-spacing: .14em; text-transform: uppercase; color: #7a6e58 }
+.fieldnote b { display: block; font-family: var(--display); font-size: 19px; font-weight: 700; margin: 2px 0 3px }
+.fieldnote p { margin: 0 }
+.fieldnote .fn-close { display: block; text-align: right; font-family: var(--mono); font-size: 10px; color: #8a7f68; margin-top: 4px }
+.card.wide { max-width: 760px; max-height: 100%; overflow: auto }
+.plans { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px }
+@media (max-width: 640px) { .plans { grid-template-columns: 1fr } }
+.plan { display: flex; flex-direction: column; gap: 4px; text-align: left; padding: 8px; border: 1px solid #bdb39a; border-radius: 4px; background: rgba(0,0,0,.03); color: var(--label-ink); font: inherit; cursor: pointer }
+.plan:hover:not(:disabled), .plan:focus-visible { background: rgba(0,0,0,.08); border-color: #23201a }
+.plan:disabled { opacity: .45; cursor: not-allowed }
+#eye .plan canvas { position: static; width: 100%; height: 70px; cursor: inherit; background: #1a2014; border-radius: 3px }
+.plan b { font-family: var(--display); font-size: 20px }
+.plan span { font-size: 12.5px; line-height: 1.3 }
+.plan .edge { color: #2f6b4f }
+.plan .lose { font-family: var(--mono); font-size: 11px; color: #8a3b3b }
+.card.book { max-width: 640px; max-height: 100%; overflow: auto }
+.card.book details { border-top: 1px dashed var(--label-rule); padding: 6px 0 }
+.card.book summary { font-weight: 700; cursor: pointer }
+.card.book details p { margin: 6px 0 2px; font-size: 14px }
+.card.book .locked { border-top: 1px dashed var(--label-rule); padding: 6px 0; font-family: var(--mono); font-size: 12px; color: #8a7f68 }
+.card.book .locked span { font-family: var(--body); font-style: italic; margin-left: 8px }
+#brainTip { font-family: var(--mono); font-size: 11px; color: var(--fg); min-height: 15px; margin-top: 2px }
+#brainTip i { color: var(--muted); font-style: normal }
+#brainCv { cursor: pointer }
 
 @media (max-width: 860px) {
   body { overflow: auto }
@@ -179,6 +208,7 @@ kbd { font-family: var(--mono); font-size: 11px; border: 1px solid var(--line); 
       <h3>Its brain <span id="cellCount">302 cells</span></h3>
       <canvas id="brainCv" aria-label="The creature's nerve cells, lit as they fire"></canvas>
       <div class="firing" id="firing">—</div>
+      <div id="brainTip"><i>Point at a cell to see what it is. Click one to make it fire.</i></div>
       <div class="row"><button class="btn" id="autoBtn" type="button" aria-pressed="false">Let the brain drive <kbd>B</kbd></button></div>
       <div class="note" id="autoNote" hidden style="margin-top:6px">With nothing to sense, this table falls silent. Busbice kept his robot going by pulsing the food-smell cells every few seconds; so does this.</div>
     </div>
@@ -195,6 +225,7 @@ kbd { font-family: var(--mono); font-size: 11px; border: 1px solid var(--line); 
 <script src="src/creature.js"></script>
 <script src="src/hud.js"></script>
 <script src="src/play.js"></script>
+<script src="src/notes.js"></script>
 <script src="src/editor.js"></script>
 <script src="src/stage1.js"></script>
 <script src="src/stage2.js"></script>

@@ -20,7 +20,7 @@ export const BEDS = [
 
 // A little flower drawn in SVG, in the seed's colour (no emoji: the same on every tablet).
 const hex = (n) => `#${n.toString(16).padStart(6, '0')}`;
-function icon(seed) {
+export function icon(seed) {
   if (!seed) return '<svg viewBox="0 0 40 40" class="flower-ic"><circle cx="20" cy="22" r="9" class="hole" /><text x="20" y="27" text-anchor="middle">?</text></svg>';
   const s = SEEDS[seed], c = hex(s.colour);
   let petals = '';
@@ -177,11 +177,14 @@ export function open(api) {
     api.cheer?.();
     const first = !save.flowers.done[order.id];
     save.flowers.done[order.id] = true;
+    // Round 4: a grown bed gives its petals, for Pip's cauldron in the Alchemy Lab.
+    const got = api.grown?.(row.filter(Boolean));
     persist();
     step = 'done';
     busy = false;
     const all = BEDS.every((o) => save.flowers.done[o.id]);
-    say(all && first ? 'Every bed in bloom! You are a real gardener now. The château has never looked so pretty!' : first ? 'Look at them! A star for this bed. Shall we plant the next one?' : 'Beautiful, just beautiful. Another bed?', 'happy');
+    const petals = got ? ` I've put ${got} petals in your basket, for potions!` : '';
+    say((all && first ? 'Every bed in bloom! You are a real gardener now. The château has never looked so pretty!' : first ? 'Look at them! A star for this bed. Shall we plant the next one?' : 'Beautiful, just beautiful. Another bed?') + petals, 'happy');
     render();
   }
   const handle = {

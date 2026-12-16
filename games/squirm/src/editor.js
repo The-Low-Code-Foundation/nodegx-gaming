@@ -10,7 +10,11 @@
   S.openEditor = function (o) {
     const base = o.genome, draft = S.cloneGenome(base), stage = o.stage || 1;
     let dna = o.dna, named = false, phase = 'edit', roll = null;
-    const added = {}; // parts bought this visit (full refund on removal)
+    const added = {}; // parts bought this visit: p → the DNA paid for each (full refund on removal)
+    const nAdded = (p) => (added[p] ? added[p].length : 0);
+    // growing longer or thicker costs DNA; shrinking is free and pays nothing back
+    const sizeCost = () => S.GROW_COST * (Math.max(0, draft.segs - base.segs) + Math.max(0, draft.girth - base.girth));
+    const left = () => dna - sizeCost();
     const wrap = document.createElement('div'); wrap.className = 'over'; wrap.id = 'editor';
     wrap.innerHTML =
       '<div class="editor" role="dialog" aria-label="The egg: change your creature">' +
@@ -19,8 +23,8 @@
       '<div class="ed-stats" id="edStats"></div></div>' +
       '<div class="ed-side">' +
       '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><div><h3>' + S.esc(o.title || 'The egg') + '</h3><div class="note" style="margin-top:2px">' + S.esc(o.sub || '') + '</div></div><div class="ed-dna"><span id="edDna"></span> <small>DNA</small></div></div>' +
-      '<div><h3 style="margin-bottom:6px">Parts</h3><div class="parts" id="edParts"></div></div>' +
-      '<div><h3 style="margin-bottom:6px">Carried <span class="note" style="text-transform:none;letter-spacing:0">(click to drop one)</span></h3><div class="have" id="edHave"></div></div>' +
+      '<div><h3 style="margin-bottom:6px">Parts <span class="note" id="edSlots" style="text-transform:none;letter-spacing:0"></span></h3><div class="parts" id="edParts"></div></div>' +
+      '<div><h3 style="margin-bottom:6px">Carried <span class="note" style="text-transform:none;letter-spacing:0">(click to drop one: a part bought just now is refunded; an inherited one is simply lost)</span></h3><div class="have" id="edHave"></div></div>' +
       '<div class="sliders">' +
       '<label for="edSegs">Length<input type="range" id="edSegs" min="5" max="12" step="1"><output id="edSegsO"></output></label>' +
       '<label for="edGirth">Girth<input type="range" id="edGirth" min="3" max="8" step="1"><output id="edGirthO"></output></label></div>' +
@@ -35,21 +39,29 @@
     nameEl.addEventListener('input', () => { draft.name = nameEl.value || draft.name; named = true; });
     const segs = $('edSegs'), girth = $('edGirth');
     segs.value = draft.segs; girth.value = draft.girth;
-    segs.addEventListener('input', () => { draft.segs = +segs.value; changed(); });
-    girth.addEventListener('input', () => { draft.girth = +girth.value; changed(); });
+    // a size change that costs more than you have, or leaves body parts with no segment to sit on, springs back
+    function resize(key, el) {
+      const was = draft[key]; draft[key] = +el.value;
+      if (left() < 0 || S.slotUse(draft, 'body') > S.slotsOf(draft, stage).body) { draft[key] = was; el.value = was; S.toast(left() < 0 ? 'Not enough DNA to grow' : 'Your body parts need those segments', 1.4); }
+      changed();
+    }
+    segs.addEventListener('input', () => resize('segs', segs));
+    girth.addEventListener('input', () => resize('girth', girth));
     $('edHue').innerHTML = HUES.map((h) => '<button type="button" data-h="' + h + '" style="background:' + S.hsl(h, 70, 58) + '" aria-label="hue ' + h + '"></button>').join('');
     $('edHue').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; draft.hue = +b.dataset.h; draft.hue2 = (draft.hue + 170) % 360; changed(); S.sfx.play('click'); });
     $('edPat').innerHTML = S.PATTERNS.map((p) => '<button class="btn" type="button" data-p="' + p + '">' + p + '</button>').join('');
     $('edPat').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; draft.pattern = b.dataset.p; changed(); S.sfx.play('click'); });
     $('edParts').addEventListener('click', (e) => {
       const b = e.target.closest('button[data-part]'); if (!b || b.disabled || phase !== 'edit') return;
-      const p = b.dataset.part; draft.parts.push(p); dna -= S.PARTS[p].cost; added[p] = (added[p] || 0) + 1;
+      const p = b.dataset.part, cost = S.partCost(draft, p);
+      if (cost > left() || !S.canAdd(draft, p, stage)) return;
+      draft.parts.push(p); dna -= cost; (added[p] = added[p] || []).push(cost);
       S.sfx.play('dna'); changed();
     });
     $('edHave').addEventListener('click', (e) => {
       const b = e.target.closest('button[data-i]'); if (!b || phase !== 'edit') return;
       const i = +b.dataset.i, p = draft.parts[i]; draft.parts.splice(i, 1);
-      if (added[p]) { added[p]--; dna += S.PARTS[p].cost; } else dna += Math.floor(S.PARTS[p].cost / 2);
+      if (nAdded(p)) dna += added[p].pop();
       S.sfx.play('click'); changed();
     });
 
@@ -60,25 +72,30 @@
       render();
     }
     function render() {
-      $('edDna').textContent = dna;
+      $('edDna').textContent = left();
+      const sl = S.slotsOf(draft, stage);
+      $('edSlots').textContent = '(' + S.planOf(draft).name.toLowerCase() + ' · head ' + S.slotUse(draft, 'head') + '/' + sl.head + ' · body ' + S.slotUse(draft, 'body') + '/' + sl.body + ' · tail ' + S.slotUse(draft, 'tail') + '/' + sl.tail + ' · each part dearer than the last)';
       $('edSegsO').textContent = draft.segs; $('edGirthO').textContent = draft.girth;
       [...$('edHue').children].forEach((b) => b.classList.toggle('on', +b.dataset.h === draft.hue));
       [...$('edPat').children].forEach((b) => b.classList.toggle('on', b.dataset.p === draft.pattern));
       $('edParts').innerHTML = S.PART_ORDER.map((p) => {
-        const P = S.PARTS[p], have = S.count(draft, p), locked = P.from && stage < P.from;
-        const dis = locked || have >= P.max || dna < P.cost || phase !== 'edit';
-        return '<button class="part" type="button" data-part="' + p + '"' + (dis ? ' disabled' : '') + '><b>' + P.name + '<i>' + P.cost + '</i></b><span>' + (locked ? 'Grows from stage ' + P.from + '.' : P.desc) + '</span><span class="n">' + (have ? have + ' of ' + P.max : P.slot) + '</span></button>';
+        const P = S.PARTS[p], have = S.count(draft, p), why = S.whyNot(draft, p, stage), cost = S.partCost(draft, p);
+        const dis = !!why || left() < cost || phase !== 'edit';
+        return '<button class="part" type="button" data-part="' + p + '"' + (dis ? ' disabled' : '') + '><b>' + P.name + '<i>' + cost + '</i></b><span>' + (why || P.desc) + '</span>' +
+          (why ? '' : '<span class="down">' + P.down + '</span>') + '<span class="n">' + (have ? have + ' of ' + P.max : P.slot) + '</span></button>';
       }).join('');
-      $('edHave').innerHTML = draft.parts.length ? draft.parts.map((p, i) => '<button type="button" data-i="' + i + '">' + S.PARTS[p].name + (added[p] ? '' : ' ·½') + '</button>').join('') : '<span class="note">Nothing yet: a bare tube that eats.</span>';
+      $('edHave').innerHTML = draft.parts.length ? draft.parts.map((p, i) => '<button type="button" data-i="' + i + '">' + S.PARTS[p].name + (nAdded(p) ? '' : ' ·0') + '</button>').join('') : '<span class="note">Nothing yet: a bare tube that eats.</span>';
       const st = S.statsOf(draft, stage);
       $('edStats').innerHTML = S.statLines(st).map(([k, v]) => {
         const b = S.statLines(baseSt).find((x) => x[0] === k)[1];
-        const d = typeof v === 'number' && typeof b === 'number' ? v - b : 0;
+        const num = (x) => (typeof x === 'number' ? x : typeof x === 'string' && /%$/.test(x) ? parseFloat(x) : NaN);
+        let d = num(v) - num(b); if (!(d === d)) d = 0;
+        if (S.WORSE_UP[k]) d = -d;
         return '<div><span>' + k + '</span><b' + (d ? ' style="color:' + (d > 0 ? 'var(--good)' : 'var(--hurt)') + '"' : '') + '>' + v + '</b></div>';
       }).join('');
       const cells = draft.conn ? draft.conn.neuronCount : 302;
       const ev = draft.conn ? draft.conn.n - draft.conn.muscleEnd : 0;
-      const newParts = Object.values(added).reduce((a, b) => a + b, 0);
+      const newParts = Object.values(added).reduce((a, b) => a + b.length, 0);
       $('edMeta').textContent = 'generation ' + (base.gen + 1) + ' · ' + cells + ' cells' + (ev ? ' + ' + ev + ' evolved' : '') + (newParts ? ' · +' + newParts + ' new on hatching' : '');
       if (!named) nameEl.value = draft.name;
     }
@@ -88,7 +105,7 @@
       if (phase === 'edit') {
         phase = 'roll'; render();
         // one new nerve cell per part bought
-        for (const p in added) for (let k = 0; k < added[p]; k++) S.addCell(draft, S.PARTS[p].name, S.PARTS[p].cell);
+        for (const p in added) for (let k = 0; k < nAdded(p); k++) S.addCell(draft, S.PARTS[p].name, S.PARTS[p].cell);
         const before = draft.parts.length;
         roll = S.mutate(draft, stage);
         if (roll.part && draft.parts.length > before) S.addCell(draft, S.PARTS[roll.part].name, S.PARTS[roll.part].cell);
@@ -107,7 +124,7 @@
         close();
         draft.gen = base.gen + 1;
         S.sfx.play('hatch');
-        o.onHatch(draft, dna, roll);
+        o.onHatch(draft, left(), roll);
       }
     });
 

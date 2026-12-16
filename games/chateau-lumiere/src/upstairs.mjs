@@ -140,7 +140,8 @@ function buildLanding() {
   }
   blockers.push({ minX: -HOLE.w / 2 - 0.2, maxX: HOLE.w / 2 + 0.2, minZ: z0 - 0.15, maxZ: HOLE.z + HOLE.d / 2 + 0.2, tall: false });
   // Windows down the long walls near the far end, portraits nearer, urns of roses, two chandeliers, sconces.
-  for (const [x, ry] of [[-W / 2 + 0.02, Math.PI / 2], [W / 2 - 0.02, -Math.PI / 2]]) windowOn(mood, M, scene, { x, z: -6.6, ry, w: 1.4, h: 2.8, sill: 1.2, curtainBright: 0x5a6ad8 });
+  // (Round 4: the left window made way for the door to great-aunt's tower.)
+  windowOn(mood, M, scene, { x: W / 2 - 0.02, z: -6.6, ry: -Math.PI / 2, w: 1.4, h: 2.8, sill: 1.2, curtainBright: 0x5a6ad8 });
   for (const [x, z, ry, seed] of [[-W / 2 + 0.05, 2.4, Math.PI / 2, 33], [W / 2 - 0.05, 2.4, -Math.PI / 2, 36]]) frame(M, mood, scene, { x, y: 2.9, z, ry, w: 1.0, h: 1.3, map: portrait(seed), eyes: 0xb6ff9a });
   // Great-aunt herself, a big portrait on the end wall over the stairwell: she watches over the way up.
   frame(M, mood, scene, { x: 0, y: 3.0, z: D / 2 - 0.05, ry: Math.PI, w: 1.6, h: 2.1, map: portrait(51), eyes: 0xffd27a });
@@ -162,6 +163,7 @@ function buildLanding() {
       nursery: { x: -W / 2 + 0.14, z: -2.6, ry: Math.PI / 2 },
       studio: { x: W / 2 - 0.14, z: -2.6, ry: -Math.PI / 2 },
       bedchamber: { x: 0, z: -D / 2 + 0.14, ry: 0, big: true },
+      observatory: { x: -W / 2 + 0.14, z: -6.4, ry: Math.PI / 2 },
       // The top of the stairs: the way back down to the Hall.
       out: { x: 0, z: z0 - 0.7, ry: Math.PI, door: false }
     },
@@ -590,6 +592,91 @@ function furnishBedchamber({ scene, mood, M, blockers, updates, W, D, H }) {
   return { kind: 'stars', x: -0.3, z: -1.2, face: 1.33, friend: diary, view: [[-1.2, 1.8, 2.9], [1.38, 1.15, -1.04]] };
 }
 
+// ── The Observatory ★★★★★ (round 4): the Eclipse Moth → great-aunt's telescope ──────────────────────────────────
+// The top of her tower: a ceiling painted with stars, a great round window on the night, her brass telescope on its
+// mount pointing out of it, an orrery that turns once the room is won, a celestial globe, star charts on the walls.
+function furnishObservatory({ scene, mood, M, blockers, updates, W, D, H }) {
+  scene.add(starryPlane(mood, W, D, H - 0.03, [2, 2]));
+  const brass = mood.mat({ dark: 0x4a4436, bright: 0xd8a848, roughness: 0.3, metalness: 0.85 });
+  // The round window on the back wall: the night sky through it, in a gold ring.
+  const win = new THREE.Group();
+  win.position.set(0, 3.6, -D / 2 + 0.04);
+  const skyT = starCeiling().clone();
+  skyT.repeat.set(1, 1);
+  skyT.needsUpdate = true;
+  const pane = new THREE.Mesh(new THREE.CircleGeometry(1.7, 48), mood.mat({ dark: 0x0a0a1a, bright: 0xffffff, map: skyT, emissive: [0x05050c, 0xffffff], ei: [0.4, 0.9], roughness: 0.4 }));
+  pane.material.emissiveMap = skyT;
+  win.add(pane);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(1.75, 0.09, 10, 48), M.gold);
+  win.add(ring);
+  for (let i = 0; i < 8; i++) {
+    const bar = box(0.04, 3.4, 0.04, M.gold, 0, 0, 0.02, win);
+    bar.rotation.z = (i / 8) * Math.PI;
+  }
+  scene.add(win);
+  // The telescope: a stepped round dais, a pillar, a fork, the long brass tube aimed up at the window.
+  const scope = new THREE.Group();
+  scope.position.set(0, 0, -D / 2 + 2.4);
+  cyl(1.1, 1.2, 0.16, M.cream, 0, 0.08, 0, scope, 32);
+  cyl(0.8, 0.9, 0.14, M.cream, 0, 0.23, 0, scope, 32);
+  cyl(0.12, 0.2, 1.3, brass, 0, 0.95, 0, scope, 14);
+  for (const sx of [-0.2, 0.2]) box(0.05, 0.4, 0.12, brass, sx, 1.75, 0, scope);
+  const tube = new THREE.Group();
+  tube.position.y = 1.85;
+  tube.rotation.x = 0.55;
+  cyl(0.16, 0.12, 2.4, brass, 0, 0, -0.3, tube, 20).rotation.x = Math.PI / 2;
+  cyl(0.2, 0.2, 0.14, M.gold, 0, 0, -1.45, tube, 20).rotation.x = Math.PI / 2;
+  cyl(0.05, 0.05, 0.3, brass, 0, 0, 0.95, tube, 10).rotation.x = Math.PI / 2;
+  const lens = new THREE.Mesh(new THREE.CircleGeometry(0.15, 20), new THREE.MeshBasicMaterial({ color: 0x9fd0ff, toneMapped: false }));
+  lens.position.z = -1.53;
+  lens.rotation.y = Math.PI;
+  tube.add(lens);
+  scope.add(tube);
+  scene.add(scope);
+  blockers.push({ minX: -1.2, maxX: 1.2, minZ: -D / 2 + 1.1, maxZ: -D / 2 + 3.6 });
+  // The orrery on a round table at the left: a glowing sun, three rings, a planet on each.
+  const orrery = new THREE.Group();
+  orrery.position.set(-W / 2 + 1.6, 0, 0.4);
+  cyl(0.55, 0.55, 0.06, M.wood, 0, 0.9, 0, orrery, 24);
+  cyl(0.08, 0.14, 0.9, M.wood, 0, 0.45, 0, orrery, 10);
+  const sunM = mood.mat({ dark: 0x3a3a2a, bright: 0xffe08a, emissive: [0x000000, 0xffb040], ei: [0, 1.6], roughness: 0.3 });
+  sphere(0.11, sunM, 0, 1.35, 0, orrery, 16);
+  cyl(0.015, 0.015, 0.45, brass, 0, 1.12, 0, orrery, 6);
+  const arms = [];
+  for (const [r, c, sz] of [[0.22, 0x9fd0ff, 0.035], [0.34, 0xff9a6a, 0.045], [0.48, 0xc8a8ff, 0.06]]) {
+    const arm = new THREE.Group();
+    arm.position.y = 1.35;
+    const hoop = new THREE.Mesh(new THREE.TorusGeometry(r, 0.006, 4, 40), brass);
+    hoop.rotation.x = Math.PI / 2;
+    orrery.add(hoop);
+    hoop.position.y = 1.35;
+    sphere(sz, mood.mat({ dark: 0x30303a, bright: c, roughness: 0.4 }), r, 0, 0, arm, 12);
+    orrery.add(arm);
+    arms.push([arm, 1.2 / r]);
+  }
+  scene.add(orrery);
+  blockers.push({ minX: -W / 2 + 1.0, maxX: -W / 2 + 2.2, minZ: -0.2, maxZ: 1.0, tall: false });
+  // The celestial globe on a stand at the right.
+  const globe = new THREE.Group();
+  globe.position.set(W / 2 - 1.5, 0, 0.6);
+  cyl(0.06, 0.2, 0.8, M.wood, 0, 0.4, 0, globe, 10);
+  const ball = sphere(0.42, mood.mat({ dark: 0x1a1e3a, bright: 0x2a3a8a, map: starCeiling(), roughness: 0.5 }), 0, 1.25, 0, globe, 24);
+  const meridian = new THREE.Mesh(new THREE.TorusGeometry(0.47, 0.02, 6, 32), brass);
+  meridian.position.y = 1.25;
+  globe.add(meridian);
+  scene.add(globe);
+  blockers.push({ minX: W / 2 - 2.0, maxX: W / 2 - 1.0, minZ: 0.1, maxZ: 1.1, tall: false });
+  // Her star charts on the side walls.
+  for (const [x, z, ry] of [[-W / 2 + 0.05, -2.4, Math.PI / 2], [W / 2 - 0.05, -2.4, -Math.PI / 2], [-W / 2 + 0.05, 2.6, Math.PI / 2]]) frame(M, mood, scene, { x, y: 2.8, z, ry, w: 1.3, h: 1.0, map: starCeiling() });
+  updates.push((dt, t, f) => {
+    if (f > 0.6) for (const [arm, k] of arms) arm.rotation.y += dt * k * 0.3;
+    ball.rotation.y = t * 0.05;
+    lens.material.color.setHex(f > 0.5 ? 0xffe8a0 : 0x5a3aff);
+  });
+  // She stands at the eyepiece end, to the right of the dais; the camera looks over her shoulder at the window.
+  return { kind: 'telescope', x: 1.1, z: -D / 2 + 3.9, face: Math.PI - 0.3, view: [[2.9, 2.4, -D / 2 + 7.0], [1.0, 1.7, -D / 2 + 2.2]] };
+}
+
 addPlaces({ landing: buildLanding });
 addRooms({
   nursery: {
@@ -624,5 +711,17 @@ addRooms({
     fogDark: 0x06060e,
     battle: { hero: [1.4, 0.0], foes: [[-1.5, -1.3]], camera: [0.3, 2.5, 4.3], look: [-0.05, 1.2, -0.7] },
     furnish: furnishBedchamber
+  },
+  observatory: {
+    W: 10, D: 10, H: 7,
+    shell: { floorMap: marble(), floorDark: 0x2a2a3c, floorBright: 0xd8d0dc, wallMap: damask('#2a3266', '#3c4a8a', 'nightblue'), wallDark: 0x1e2036, wallBright: 0x9aa4d8 },
+    windows: [],
+    sunFrom: [2, 9, -6],
+    sconces: [[-4.94, 2.6, -0.4, Math.PI / 2], [4.94, 2.6, -0.4, -Math.PI / 2], [-2.2, 2.6, 4.94, Math.PI], [2.2, 2.6, 4.94, Math.PI]],
+    chandelier: false,
+    mist: 0x3a3a90,
+    fogDark: 0x04040c,
+    battle: { hero: [0.9, 0.5], foes: [[-1.4, -0.4]], camera: [0.7, 2.9, 4.6], look: [-0.4, 1.3, -0.8] },
+    furnish: furnishObservatory
   }
 });

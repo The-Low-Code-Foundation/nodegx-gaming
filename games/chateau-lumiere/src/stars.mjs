@@ -61,12 +61,30 @@ export const SKIES = [
     extra: [[8, 3]],
     figure: 'M14 30 Q10 14 26 8 Q42 6 46 22 Q50 34 60 36 Q76 36 86 46 Q94 50 96 40 M86 46 Q92 58 88 66 L88 80 L82 80 L80 68 Q70 70 62 68 L60 80 L54 80 L52 66 Q40 68 32 72 L30 84 L24 84 L24 68 Q18 56 22 44 Q14 40 14 30 Z',
     fact: 'Regulus, the bright star at the Lion’s heart, is the “little king”. The Lion shines high in the spring sky.'
+  },
+  // Round 4: two skies more, seen through great-aunt's telescope once the Observatory is won (`needs`).
+  {
+    id: 'pegasus', title: 'Pegasus, the Winged Horse', fr: 'Pégase', count: { start: 6, step: 6 }, needs: 'observatory',
+    // The Great Square (Algenib, Markab, Scheat, Alpheratz), then from Markab along his neck to Enif, his nose.
+    stars: [[70, 50], [40, 50], [40, 26], [70, 24], [28, 58], [17, 64], [8, 74]],
+    from: [null, 0, 1, 2, 1, 4, 5],
+    extra: [[3, 0]],
+    figure: 'M74 20 Q90 10 96 22 Q84 24 76 30 L74 54 Q60 60 42 56 Q30 64 20 70 Q12 78 4 78 Q4 70 14 64 Q24 56 34 52 L36 22 Q50 16 74 20 Z M40 22 Q30 8 18 6 Q26 14 30 22 M58 20 Q56 6 66 2 Q66 12 62 20',
+    fact: 'Pegasus is a winged horse, like Étoile! Look for the Great Square, four stars making a giant box in the autumn sky.'
+  },
+  {
+    id: 'twins', title: 'The Twins', fr: 'Les Gémeaux', count: { start: 8, step: 8 }, needs: 'observatory',
+    // Castor and Pollux, the twins' heads, then down Pollux's body; then down Castor's.
+    stars: [[30, 12], [52, 16], [50, 44], [48, 76], [28, 42], [22, 74]],
+    from: [null, 0, 1, 2, 0, 4],
+    figure: 'M30 4 Q38 4 38 12 Q38 20 30 20 Q22 20 22 12 Q22 4 30 4 Z M52 8 Q60 8 60 16 Q60 24 52 24 Q44 24 44 16 Q44 8 52 8 Z M28 20 L24 46 L20 86 M30 20 L34 46 L32 86 M50 24 L46 50 L44 88 M54 24 L58 50 L56 88 M34 34 L46 34',
+    fact: 'Castor and Pollux are twin brothers holding hands across the sky. Pollux, the brighter one, is a little orange.'
   }
 ];
 
 const SCALE = [60, 62, 64, 65, 67, 69, 71, 72, 74, 76, 77, 79];
 const label = (sky, i) => sky.count.start + i * sky.count.step;
-const ruleName = (step) => ({ 1: 'one at a time', 2: 'by twos', 3: 'by threes', 4: 'by fours', 5: 'by fives', 10: 'by tens' })[step] ?? `by ${step}s`;
+const ruleName = (step) => ({ 1: 'one at a time', 2: 'by twos', 3: 'by threes', 4: 'by fours', 5: 'by fives', 6: 'by sixes', 8: 'by eights', 10: 'by tens' })[step] ?? `by ${step}s`;
 
 // A field of faint background stars, the same every time.
 const FIELD = (() => {
@@ -96,6 +114,8 @@ function ensure() {
 
 export function open(api) {
   const { save, persist, sfx } = api;
+  // The skies she can see: the telescope's only once the Observatory is won.
+  const skies = SKIES.filter((sk) => !sk.needs || save.won?.includes(sk.needs));
   save.stars ??= { done: {} };
   save.stars.done ??= {};
   ensure();
@@ -109,7 +129,7 @@ export function open(api) {
   const renderChips = () => {
     const m = $('#s-skies');
     m.innerHTML = '';
-    for (const sk of SKIES) {
+    for (const sk of skies) {
       const b = document.createElement('button');
       b.className = `chip${sk === sky ? ' on' : ''}`;
       b.textContent = `${sk.title.replace(/,.*/, '')}${save.stars.done[sk.id] ? ' ★' : ''}`;
@@ -138,7 +158,7 @@ export function open(api) {
     for (const g of $('#s-sky').querySelectorAll('.star')) g.onpointerdown = (e) => (e.preventDefault(), tap(Number(g.dataset.i)));
   };
   function start(id) {
-    sky = SKIES.find((s) => s.id === id) ?? SKIES[0];
+    sky = skies.find((s) => s.id === id) ?? skies[0];
     pos = 0;
     misses = 0;
     finished = false;
@@ -181,11 +201,11 @@ export function open(api) {
     api.cheer?.();
     $('#s-name').innerHTML = `<h3>${sky.title} <span>· ${sky.fr}</span></h3><p>${sky.fact}</p>`;
     $('#s-name').hidden = false;
-    const left = SKIES.filter((s) => !save.stars.done[s.id]);
+    const left = skies.filter((s) => !save.stars.done[s.id]);
     say(left.length ? `Oh, well done! ${first ? 'A new star on the map.' : ''} Try <b>${left[0].title}</b> next?` : 'Every sky on her map! Ah, you have her eyes, my dear. She would be so proud.', 'happy');
     renderChips();
   }
-  const first = SKIES.find((s) => !save.stars.done[s.id]) ?? SKIES[0];
+  const first = skies.find((s) => !save.stars.done[s.id]) ?? skies[0];
   start(first.id);
   say(Object.keys(save.stars.done).length ? 'Back again? The sky is waiting. Pick a picture of stars above.' : 'Ah, you have her eyes, my dear. These are her stars. Join them by counting, and see what she saw.', 'happy');
   const handle = { kind: 'stars', get sky() { return sky?.id ?? null; }, next: () => (finished ? -1 : pos), tap, start, get done() { return finished; } };
