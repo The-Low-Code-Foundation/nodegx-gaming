@@ -371,6 +371,37 @@ Checks: [tests/r17-polish.md](tests/r17-polish.md).
 
 Checks: [tests/r18-fit.md](tests/r18-fit.md). The round's tasks: [tasks/](tasks/README.md).
 
+## Round 19: the rest of round 17's list
+
+- The broke start's job (starts.mjs `career: 'any'`) is any career open in the game, chosen at the start and named in
+  its welcome; its workplace is built straight away.
+- Likes (likes.mjs): the hobbies (`HOBBIES`, only with skills on: `rollLikes(random, skills)`) and the pet are
+  favourite activities and dislikes. Traits like the pet's offers and the hobbies (traits.mjs `likes`; free will never
+  picks a `free: false` offer, so walking the dog and busking are wishes instead).
+- Wishes (wants.mjs) for selling paintings, picking the ripe crop, busking from music level 2 and the day's odd job
+  from handiness level 2; `wantCtx` gives `side` (page.mjs `sideNow`) and `calendar`.
+- Rewards (rewards.mjs `skills`, `calendar`; `rewardsOn`): four hobby perks (traits.mjs PERKS `skills`), the
+  show-stopper (PERKS `contest`: a level more in `enterContest`) and the four hobby things.
+- The town champion (goals.mjs `champion`, with skills and the calendar on: `openGoals(done, skills, calendar)`):
+  `enterContest` counts `rosette`, `rosette.<event id>` and `firstPlace`.
+- Snow (weather.mjs) also stops busking, the bench, the garden and the stars.
+- Hands on things (sim.mjs `grip`): each arm reaches a point on a thing (shoulder, elbow and wrist as a triangle of the
+  arm's own lengths, the elbow towards `pole`), the hand turned by `fingers` and `palm` and its fingers curled, laid over
+  the clip every frame (after any pose), coming in after `delay` over `fade`; `move` sways the point (strumming, licking).
+  props.mjs uses it three ways: `PLAYED` (the busker's guitar, hung from the spine just clear of the belly, measured by
+  rays at the start), `WORKED` (a thing on the table or the ground the hands work at: the snowflakes, the seed pot;
+  `tick` moves its parts, the paper and scissors following the fingers) and `BROUGHT` (a thing in the hand brought to the
+  face: the ice cream to the lips). `UPRIGHT` keeps a held thing upright. The hands' points were tuned by pictures from
+  the front, the sides, above and close up, on three people.
+- Kneeling (characters.mjs `Kneel_Down`, `Kneel_Work`, cut from Quaternius's `Fixing_Kneeling`, which got up again every
+  five seconds): sim.mjs `LEAD_IN` plays the one once before the other loops. The pets' play and stroke use it too.
+- One thing a season (actions.mjs `season`, page.mjs `inWeather`): planting seeds in a pot beside the park's flowers in
+  spring (kneeling, turned to the pot), an ice cream by the pond in summer, a pile of leaves on the plaza in autumn
+  (`act: 'splash'` with `splash`, the leaves' colour; dressing.mjs `leafHeap` under the jumper), paper snowflakes cut
+  at the table in winter; a wish and a moodlet each.
+
+Checks: [tests/r19-list.md](tests/r19-list.md).
+
 ## How to add a house to the street (the nearest thing to a level)
 
 Round 16: `HOUSES` is filled by `makeTown`. The classic town (seed 0) is the `CLASSIC` list; a seeded town follows

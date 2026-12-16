@@ -1661,26 +1661,27 @@ export function splashLook() {
     }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(seeds, 3));
-  const uniforms = { time: { value: 0 }, origin: { value: Array.from({ length: BURSTS }, () => new THREE.Vector3(0, -99, 0)) }, start: { value: new Array(BURSTS).fill(-99) } };
+  const uniforms = { time: { value: 0 }, origin: { value: Array.from({ length: BURSTS }, () => new THREE.Vector3(0, -99, 0)) }, start: { value: new Array(BURSTS).fill(-99) }, tint: { value: Array.from({ length: BURSTS }, () => new THREE.Color(0.82, 0.88, 0.96)) } };
   const material = new THREE.ShaderMaterial({
     uniforms,
     transparent: true,
     depthWrite: false,
-    vertexShader: `uniform float time; uniform vec3 origin[${BURSTS}]; uniform float start[${BURSTS}]; varying float vA;
+    vertexShader: `uniform float time; uniform vec3 origin[${BURSTS}]; uniform float start[${BURSTS}]; uniform vec3 tint[${BURSTS}]; varying float vA; varying vec3 vC;
       void main() {
         int b = int(floor(position.z));
         float up = fract(position.z), age = time - start[b];
+        vC = tint[b];
         vec3 p = origin[b] + vec3(position.x * age * 1.3, (1.2 + up * 2.0) * age - 4.9 * age * age, position.y * age * 1.3);
         vA = age < 0.0 || p.y < origin[b].y - 0.02 ? 0.0 : 1.0 - age * 1.4;
         vec4 mv = modelViewMatrix * vec4(p, 1.0);
         gl_Position = projectionMatrix * mv;
         gl_PointSize = vA <= 0.0 ? 0.0 : min((40.0 + 50.0 * up) / -mv.z, 16.0);
       }`,
-    fragmentShader: `varying float vA;
+    fragmentShader: `varying float vA; varying vec3 vC;
       void main() {
         float a = smoothstep(0.5, 0.1, length(gl_PointCoord - 0.5)) * vA;
         if (a < 0.02) discard;
-        gl_FragColor = vec4(0.82, 0.88, 0.96, a * 0.9);
+        gl_FragColor = vec4(vC, a * 0.9);
         #include <colorspace_fragment>
       }`
   });
@@ -1690,9 +1691,11 @@ export function splashLook() {
   let next = 0;
   return {
     points,
-    // A burst at `at` (world position, on the ground) now.
-    burst(at) {
+    // A burst at `at` (world position, on the ground) now; `colour` (round 19): water's, or the autumn leaves'.
+    burst(at, colour = null) {
       uniforms.origin.value[next].copy(at);
+      if (colour == null) uniforms.tint.value[next].setRGB(0.82, 0.88, 0.96, THREE.LinearSRGBColorSpace);
+      else uniforms.tint.value[next].set(colour);
       uniforms.start.value[next] = uniforms.time.value;
       next = (next + 1) % BURSTS;
     },
@@ -1914,4 +1917,25 @@ export function streetTraffic({ w, d, fronts, seed = 7 }) {
       }
     }
   };
+}
+
+// Round 19: a heap of autumn leaves (the park's leaf pile, actions.mjs `leafPile`), about 1.2 m across: one merged
+// geometry of small flat leaves in four colours, vertex-coloured. The page puts it under whoever jumps in it.
+export function leafHeap() {
+  const r = rand(41), parts = [], colours = [0xd9772b, 0xc2452a, 0xe0a83a, 0x8a5a2b].map((c) => new THREE.Color(c));
+  for (let i = 0; i < 140; i++) {
+    const a = r() * Math.PI * 2, d = Math.sqrt(r()) * 0.6, h = (1 - d / 0.6) * 0.28;
+    const g = new THREE.CircleGeometry(0.07 + r() * 0.04, 5).toNonIndexed();
+    g.rotateX(-Math.PI / 2 + (r() - 0.5) * 1.2);
+    g.rotateY(r() * Math.PI * 2);
+    g.translate(Math.cos(a) * d, 0.02 + h * r(), Math.sin(a) * d);
+    const c = colours[Math.floor(r() * colours.length)], n = g.attributes.position.count;
+    g.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: n }, () => [c.r, c.g, c.b]).flat(), 3));
+    g.deleteAttribute('uv');
+    parts.push(g);
+  }
+  const heap = new THREE.Mesh(mergeGeometries(parts), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide }));
+  heap.receiveShadow = true;
+  heap.visible = false;
+  return heap;
 }

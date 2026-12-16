@@ -49,12 +49,76 @@ const M = {
   sponge: std(0xe8c48a, { roughness: 0.8 }),
   icing: std(0xf7c6d9, { roughness: 0.4 }),
   candle: std(0x7fb8e8),
-  flame: new THREE.MeshBasicMaterial({ color: 0xffc94a })
+  flame: new THREE.MeshBasicMaterial({ color: 0xffc94a }),
+  // Round 19.
+  guitarWood: std(0xc8843c, { roughness: 0.45 }),
+  guitarDark: std(0x3b2a20, { roughness: 0.5 }),
+  wafer: std(0xd9a25a, { roughness: 0.8 }),
+  scoop: std(0xf3b6c8, { roughness: 0.6 }),
+  paper: std(0xffffff, { roughness: 0.95, side: THREE.DoubleSide }),
+  soil: std(0x4a3222, { roughness: 1 }),
+  pot: std(0xb8643c, { roughness: 0.9, side: THREE.DoubleSide }),
+  hole: std(0x2e1f15, { roughness: 1 }),
+  sprout: std(0x6fae3c, { roughness: 0.7 }),
+  packet: std(0xe7c24a, { roughness: 0.8 }),
+  packetBand: std(0x3f8a3a, { roughness: 0.8 }),
+  handle: std(0xd23b3b, { roughness: 0.5 })
 };
 
 // Each prop in metres, made to sit in a right hand whose palm faces the body's middle: its origin is where the fingers
 // close round it. `hold` places it in the hand bone's own frame (tuned by eye on round 10's shots).
 const PROPS = {
+  // Round 19: a busker's guitar, about a metre long: its body round the origin, the neck along +X, the strings' face +Y.
+  guitar: () => {
+    const body = (r, x) => mesh(new THREE.CylinderGeometry(r, r, 0.1, 18), M.guitarWood, [x, 0, 0]);
+    return group(
+      body(0.19, -0.1), body(0.15, 0.13),
+      mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.012, 16), M.guitarDark, [0.05, 0.051, 0]),
+      mesh(new THREE.BoxGeometry(0.46, 0.035, 0.055), M.guitarDark, [0.48, 0.03, 0]),
+      mesh(new THREE.BoxGeometry(0.15, 0.03, 0.08), M.guitarDark, [0.77, 0.03, 0]),
+      mesh(new THREE.BoxGeometry(0.04, 0.012, 0.1), M.guitarDark, [-0.17, 0.052, 0]),
+      ...[-0.015, -0.005, 0.005, 0.015].map((z) => mesh(new THREE.BoxGeometry(0.88, 0.003, 0.002), M.steel, [0.28, 0.06, z]))
+    );
+  },
+  // Round 19: an ice cream in a cone (held as a glass is: its axis +Y).
+  iceCream: () => group(mesh(new THREE.ConeGeometry(0.03, 0.11, 12).rotateX(Math.PI), M.wafer, [0, 0.005, 0]), mesh(new THREE.SphereGeometry(0.036, 14, 10), M.scoop, [0, 0.075, 0])),
+  // Round 19: paper snowflakes on the table, and the scissors.
+  // The ones done lie on the table; one is being cut, held up in the left hand, the scissors in the right (`WORKED`).
+  // Its frame is the Sim's (+X their left, +Z away from them), on the table top.
+  snowflakes: () => {
+    const done = [[0.16, 0.1, 0.05], [0.2, -0.02, 0.045], [-0.2, 0.08, 0.05], [-0.16, -0.04, 0.04]].map(([x, z, r], i) => mesh(new THREE.CircleGeometry(r, 6), M.paper, [x, 0.003 + i * 0.001, z], [-Math.PI / 2, 0, i * 0.4]));
+    const paper = mesh(new THREE.CircleGeometry(0.06, 6), M.paper, [0.03, 0.13, 0.02], [0.64, 0, 0]);
+    paper.name = 'paper';
+    // Scissors: two halves turning about the pivot, the blades along +X into the paper's edge, opening out of its plane.
+    const half = (sign) => {
+      const h = group(mesh(new THREE.BoxGeometry(0.065, 0.003, 0.011), M.steel, [0.034, 0, 0]), mesh(new THREE.TorusGeometry(0.012, 0.004, 6, 12), M.handle, [-0.03, sign * 0.012, 0], [Math.PI / 2, 0, 0]));
+      h.name = sign > 0 ? 'bladeA' : 'bladeB';
+      return h;
+    };
+    const scissors = group(half(1), half(-1));
+    scissors.name = 'scissors';
+    scissors.position.set(-0.05, 0.13, 0.02);
+    scissors.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 0.6, -0.8), new THREE.Vector3(0, 0.8, 0.6)));
+    return group(...done, paper, scissors);
+  },
+  // Round 19: planting seeds: a pot of soil set down at the flower bed (as high as a kneeling Sim's hands work), with
+  // holes and two seedlings, and the seed packet (in the left hand: `WORKED`). On the ground, in the Sim's frame.
+  seeds: () => {
+    const packet = group(mesh(new THREE.BoxGeometry(0.07, 0.1, 0.006), M.packet), mesh(new THREE.BoxGeometry(0.071, 0.03, 0.007), M.packetBand, [0, 0.025, 0]));
+    packet.name = 'packet';
+    packet.position.set(0.09, 0.5, -0.12);
+    packet.rotation.set(-0.5, 0.3, 0.4);
+    const top = 0.335;
+    return group(
+      mesh(new THREE.CylinderGeometry(0.19, 0.14, 0.34, 20, 1, true), M.pot, [0, 0.17, 0]),
+      mesh(new THREE.TorusGeometry(0.19, 0.014, 6, 24), M.pot, [0, 0.34, 0], [Math.PI / 2, 0, 0]),
+      mesh(new THREE.CircleGeometry(0.185, 20), M.soil, [0, top, 0], [-Math.PI / 2, 0, 0]),
+      ...[[-0.08, 0.05], [0.02, 0.09], [0.1, 0.03]].map(([x, z]) => mesh(new THREE.CircleGeometry(0.016, 10), M.hole, [x, top + 0.002, z], [-Math.PI / 2, 0, 0])),
+      ...[[0.08, -0.06], [-0.1, -0.04]].map(([x, z]) => group(mesh(new THREE.CylinderGeometry(0.002, 0.003, 0.05, 5), M.sprout, [x, top + 0.025, z]), mesh(new THREE.SphereGeometry(0.012, 6, 4), M.sprout, [x - 0.01, top + 0.05, z], [0, 0, 0.6]), mesh(new THREE.SphereGeometry(0.012, 6, 4), M.sprout, [x + 0.01, top + 0.05, z], [0, 0, -0.6]))),
+      packet
+    );
+  },
+
   fork: () => group(mesh(new THREE.BoxGeometry(0.016, 0.006, 0.11), M.steel, [0, 0, 0.02]), mesh(new THREE.BoxGeometry(0.03, 0.006, 0.035), M.steel, [0, 0, 0.09]), mesh(new THREE.SphereGeometry(0.024, 10, 8), M.stew, [0, 0.012, 0.1])),
   sandwich: () => group(mesh(new THREE.BoxGeometry(0.1, 0.012, 0.09), M.bread, [0, -0.02, 0.04]), mesh(new THREE.BoxGeometry(0.104, 0.008, 0.094), M.lettuce, [0, -0.01, 0.04]), mesh(new THREE.BoxGeometry(0.1, 0.006, 0.09), M.tomato, [0, -0.003, 0.04]), mesh(new THREE.BoxGeometry(0.1, 0.012, 0.09), M.bread, [0, 0.007, 0.04])),
   glass: () => group(mesh(new THREE.CylinderGeometry(0.032, 0.028, 0.11, 14), M.glass), mesh(new THREE.CylinderGeometry(0.028, 0.025, 0.08, 14), M.juice, [0, -0.012, 0])),
@@ -119,7 +183,87 @@ const HOLD = {
   pizzaSlice: [[0.08, 0.03, -0.02], [0, 0, 0]],
   bread: [[0.09, 0.03, -0.04], [0, 0, 0]],
   bottle: [[0.075, 0.045, 0], [Math.PI / 2, 0, 0]],
-  baby: [[0.06, 0.1, 0.06], [0, 0, 0]]
+  baby: [[0.06, 0.1, 0.06], [0, 0, 0]],
+  iceCream: [[0.075, 0.045, 0], [Math.PI / 2, 0, 0]]
+};
+// Round 19: held upright whatever the hand does (an ice cream is licked, not drunk like a glass): each frame the prop is
+// turned from where the hand holds it until its +Y is up again, about where the fingers close.
+const UPRIGHT = new Set(['iceCream']);
+// Round 19: a thing in the right hand brought to the face (sim.mjs `grip`, the hand in a frame on `bone` turned as the
+// Sim faces: +X their left, +Z forward). The ice cream: thumb up, fingers round the cone, the scoop raised to the lips
+// and lowered again (`move`'s fourth number keeps it a moment at each end).
+const BROUGHT = {
+  iceCream: { bone: 'ls_head', hands: [{ side: 'right', at: [-0.075, -0.17, 0.21], pole: [-0.6, -1, -0.2], fingers: [1, 0, 0], palm: [0, 0, -1], curl: 50, thumb: 20, move: [[0, 0.957, -0.29], 0.094, 0.2, 1.6] }] }
+};
+function upright(object) {
+  const base = object.quaternion.clone(), up = new THREE.Vector3(0, 1, 0), q = new THREE.Quaternion(), p = new THREE.Quaternion();
+  return () => {
+    object.quaternion.copy(base);
+    object.getWorldQuaternion(q);
+    const turn = new THREE.Quaternion().setFromUnitVectors(up.clone().set(0, 1, 0).applyQuaternion(q), up.set(0, 1, 0));
+    object.quaternion.copy(object.parent.getWorldQuaternion(p).invert().multiply(turn.multiply(q)));
+  };
+}
+// Round 19: a thing played in both hands in front of the body. It hangs from `bone` (so it moves with the body), put in
+// the Sim's own frame (x: their left, y: up, z: forward): its origin `at` [x, y] (z is fitted: just clear of the belly
+// by `gap`, sampled on its back, `back`), its `neck` and `face` directions. The hands (sim.mjs `grip`) are in its own
+// frame (+X along the neck, +Y out of the strings, +Z the neck's lower edge): the left wrist under the neck with the
+// fingers round it, the right over the sound hole, strumming.
+// Round 19: things on the table or the ground that the hands work at (sim.mjs `grip`, the hands in the thing's own
+// frame: the Sim's, +X their left, +Z away from them). `ground`: put on the ground that far ahead (else on the table, as
+// a plate is), or to a side if the thing they use is there (`radius`: the prop's own). `delay`: seconds before the hands go to it (sitting down first). `lean`: a pose (sim.mjs `hold`) to
+// reach it. `tick`: what moves on it meanwhile.
+const LEAN_DOWN = [['spine', [1, 0, 0], 6], ['chest', [1, 0, 0], 6], ['upperChest', [1, 0, 0], 6], ['neck', [1, 0, 0], 4]];
+const WORKED = {
+  snowflakes: {
+    delay: 1.6, states: ['sit'],
+    hands: [
+      { side: 'left', at: [0.17, 0.1, 0.0], pole: [1, -0.6, -0.3], fingers: [-1, 0.35, 0.6], palm: [-0.6, -0.8, 0], curl: 22, thumb: 25 },
+      { side: 'right', at: [-0.17, 0.1, 0.0], pole: [-1, -0.6, -0.3], fingers: [1, 0.35, 0.6], palm: [0.6, -0.8, 0], curl: 50, thumb: 30 }
+    ],
+    // The paper and the scissors go where the fingers are: the paper pinched in the left hand's thumb and index, the
+    // scissors' rings in the right's, their blades on the paper's edge, snipping; the paper turns as it is cut.
+    tick: (o, t, sim) => {
+      const tip = (side) => {
+        const a = sim.body.outer.getObjectByName(`Bip01_${side}_Finger02`), b = sim.body.outer.getObjectByName(`Bip01_${side}_Finger12`);
+        return a && b ? a.getWorldPosition(new THREE.Vector3()).add(b.getWorldPosition(new THREE.Vector3())).multiplyScalar(0.5) : null;
+      };
+      const L = tip('L'), R = tip('R'), paper = o.getObjectByName('paper'), scissors = o.getObjectByName('scissors');
+      if (!L || !R || !sim.gripping) return;
+      const u = R.clone().sub(L).normalize(), up = new THREE.Vector3(0, 1, 0);
+      const w = up.addScaledVector(u, -up.dot(u)).normalize(), n = u.clone().cross(w);
+      const centre = L.clone().addScaledVector(u, 0.05).add(R.clone().addScaledVector(u, -0.125)).multiplyScalar(0.5);
+      const inv = o.matrixWorld.clone().invert(), local = new THREE.Quaternion().setFromRotationMatrix(inv);
+      const put = (obj, at, x, y, z) => {
+        obj.position.copy(at).applyMatrix4(inv);
+        obj.quaternion.copy(local).multiply(new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z)));
+      };
+      put(paper, centre, u, w, n);
+      paper.rotateZ(t * 0.5);
+      const cut = u.clone().negate();
+      put(scissors, R.clone().addScaledVector(cut, 0.03), cut, w.clone().cross(cut), w);
+      const snip = 0.18 + 0.16 * Math.sin(t * Math.PI * 2 * 1.6);
+      o.getObjectByName('bladeA').rotation.z = snip;
+      o.getObjectByName('bladeB').rotation.z = -snip;
+    }
+  },
+  seeds: {
+    ground: 0.45, radius: 0.21, lean: LEAN_DOWN, delay: 0.7, states: ['interact'],
+    hands: [
+      { side: 'left', at: [0.12, 0.44, -0.17], pole: [1, -0.4, -0.6], fingers: [-0.3, 0.7, 0.6], palm: [-1, 0, 0], curl: 30, thumb: 20 },
+      { side: 'right', at: [-0.04, 0.45, -0.09], pole: [-1, -0.2, -0.6], fingers: [0.1, -1, 0.4], palm: [0, -0.3, -1], curl: 25, thumb: 15, move: [[0, 1, 0], 0.02, 1.1] }
+    ]
+  }
+};
+const PLAYED = {
+  guitar: {
+    bone: 'ls_spine', at: [-0.06, 0.95], neck: [1, 0.55, 0.22], face: [0, 0.15, 1], gap: 0.02,
+    back: [[-0.1, -0.05, 0, 0.19], [0.13, -0.05, 0, 0.15], [0.48, 0.012, 0, 0.03]],
+    hands: [
+      { side: 'left', at: [0.45, 0.02, 0.085], pole: [0.1, -1, -0.4], fingers: [0, 0.62, -0.78], palm: [0, -0.77, -0.63], curl: 42, thumb: 10 },
+      { side: 'right', at: [0.03, 0.125, -0.06], pole: [-1, 0.4, -0.6], fingers: [0, -0.35, 1], palm: [0, -1, -0.2], curl: 35, thumb: 10, move: [[0, 0, 1], 0.035, 2.2] }
+    ]
+  }
 };
 export const PROP_NAMES = Object.keys(PROPS);
 // `name` may carry one setting after a colon: 'baby:#f4b6c8' is a baby in a pink blanket.
@@ -152,6 +296,9 @@ export class Props {
       this.hold(l, s?.hand ?? null);
       this.put(l, s?.table ? s : null);
     }
+    // Round 19: what moves on a thing in use (the scissors snipping), and an ice cream kept upright at the mouth.
+    this.clock = (this.clock ?? 0) + dt;
+    for (const { object } of [...this.placed.values(), ...this.held.values()]) object.userData.tick?.(this.clock);
     for (const m of view.moving) m.update(dt, everyone.some((l) => l.present && l.place === view && on(l.showing, m)));
   }
 
@@ -159,8 +306,11 @@ export class Props {
     const now = this.held.get(l);
     if ((now?.name ?? null) === name) return;
     now?.object.removeFromParent();
+    now?.frame?.removeFromParent();
+    if (now && (PLAYED[split(now.name)[0]] || now.frame)) l.sim.grip(null);
     this.held.delete(l);
     if (!name) return;
+    if (PLAYED[split(name)[0]]) return this.play(l, name);
     const hand = l.sim.body.outer.getObjectByName('ls_rightHand');
     const object = makeProp(name);
     if (!hand || !object) return;
@@ -174,7 +324,52 @@ export class Props {
     object.position.set(x, y, z);
     object.rotation.set(rx, ry, rz);
     hand.add(holder);
+    if (UPRIGHT.has(split(name)[0])) holder.userData.tick = upright(object);
+    const brought = BROUGHT[split(name)[0]], bone = brought && l.sim.body.outer.getObjectByName(brought.bone);
+    if (bone) {
+      const frame = new THREE.Object3D();
+      bone.getWorldPosition(frame.position);
+      l.sim.group.getWorldQuaternion(frame.quaternion);
+      bone.attach(frame);
+      l.sim.grip({ object: frame, states: ['interact'], hands: brought.hands });
+      this.held.set(l, { name, object: holder, frame });
+      return;
+    }
     this.held.set(l, { name, object: holder });
+  }
+
+  // Round 19: a thing played in both hands (`PLAYED`): put in front of the body just clear of it, hung from its bone,
+  // and the hands put on it (sim.mjs `grip`).
+  play(l, name) {
+    const how = PLAYED[split(name)[0]], sim = l.sim, object = makeProp(name), bone = sim.body.outer.getObjectByName(how.bone);
+    if (!object || !bone) return;
+    sim.group.updateMatrixWorld(true);
+    const neck = new THREE.Vector3(...how.neck).normalize(), face = new THREE.Vector3(...how.face);
+    face.addScaledVector(neck, -face.dot(neck)).normalize();
+    object.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(neck, face, neck.clone().cross(face)));
+    object.position.set(how.at[0], how.at[1], 0);
+    sim.group.add(object);
+    // How far forward: rays from in front back onto the body, through points on the thing's back (only over the
+    // body's own width, so arms hanging at the sides don't count), and the thing moved out until all are clear.
+    const meshes = [];
+    sim.body.outer.traverse((o) => o.isSkinnedMesh && o.visible && meshes.push(o));
+    const ray = new THREE.Raycaster(), inv = sim.group.matrixWorld.clone().invert();
+    let out = 0;
+    object.updateMatrixWorld(true);
+    const faceWorld = face.clone().transformDirection(sim.group.matrixWorld);
+    for (const [x, y, z, r] of how.back) for (let i = 0; i < 25; i++) {
+      const p = new THREE.Vector3(x + r * ((i % 5) / 2 - 1), y, z + r * (Math.floor(i / 5) / 2 - 1)).applyMatrix4(object.matrixWorld);
+      if (Math.abs(p.clone().applyMatrix4(inv).x) > 0.17) continue;
+      ray.set(p.clone().addScaledVector(faceWorld, 0.6), faceWorld.clone().negate());
+      ray.far = 1;
+      const hit = ray.intersectObjects(meshes, false)[0];
+      if (hit) out = Math.max(out, hit.point.clone().sub(p).dot(faceWorld));
+    }
+    object.position.addScaledVector(face, out + how.gap);
+    object.updateMatrixWorld(true);
+    bone.attach(object);
+    sim.grip({ object, states: ['interact'], hands: how.hands });
+    this.held.set(l, { name, object });
   }
 
   // On the table in front of a Sim who sits (their plate), or on top of the thing they stand at (the pan on the hob).
@@ -183,11 +378,35 @@ export class Props {
     const now = this.placed.get(l);
     if ((now?.key ?? null) === key) return;
     now?.object.removeFromParent();
+    if (now?.worked) (l.sim.grip(null), now.worked.lean && l.sim.hold(null));
     this.placed.delete(l);
     if (!s) return;
     const object = makeProp(s.table);
     if (!object) return;
-    const sim = l.sim, item = s.item;
+    const sim = l.sim, item = s.item, worked = WORKED[s.table];
+    if (worked) {
+      // Worked at: turned to the Sim, on the table in front of them or on the ground ahead; the hands go to it.
+      const yaw = sim.group.rotation.y, fwd = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw));
+      object.rotation.y = yaw;
+      if (worked.ground) {
+        // Beside the thing they kneel at, not on it (the flowers): they turn a little until the place ahead clears it.
+        const size = item?.footprint.getSize(new THREE.Vector3()), c = item?.footprint.getCenter(new THREE.Vector3());
+        const clear = size ? Math.max(size.x, size.z) / 2 + (worked.radius ?? 0) : 0;
+        const ahead = (turn) => sim.position.clone().add(new THREE.Vector3(Math.sin(yaw + turn), 0, Math.cos(yaw + turn)).multiplyScalar(worked.ground));
+        const turn = [0, 0.4, -0.4, 0.7, -0.7, 1, -1].find((t) => !c || Math.hypot(ahead(t).x - c.x, ahead(t).z - c.z) >= clear) ?? 0;
+        sim.group.rotation.y = yaw + turn;
+        object.rotation.y = yaw + turn;
+        object.position.copy(ahead(turn)).setY(0.002);
+      }
+      else object.position.copy(sim.position).addScaledVector(fwd, 0.16).setY(0.765);
+      this.scene.add(object);
+      object.updateMatrixWorld(true);
+      if (worked.lean) sim.hold(worked.lean, worked.states);
+      sim.grip({ object, states: worked.states, hands: worked.hands, delay: worked.delay });
+      if (worked.tick) object.userData.tick = (t) => worked.tick(object, t, sim);
+      this.placed.set(l, { key, object, worked });
+      return;
+    }
     if (s.sits) {
       const fwd = new THREE.Vector3(Math.sin(sim.group.rotation.y), 0, Math.cos(sim.group.rotation.y));
       // Where they stand to sit is already at the table's edge (the chair is behind them): just past it.

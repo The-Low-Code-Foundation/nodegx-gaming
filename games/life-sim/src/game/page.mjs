@@ -25,7 +25,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { makeSky, tick as tickDressing, daylight, partyDecor, weatherLook, greySky, snowman, seasonLook, eventDecor, splashLook, boardNotes, streetTraffic } from '../dressing.mjs';
+import { makeSky, tick as tickDressing, daylight, partyDecor, weatherLook, greySky, snowman, seasonLook, eventDecor, splashLook, boardNotes, streetTraffic, leafHeap } from '../dressing.mjs';
 import { CAR_COLOURS } from '../cars.mjs';
 import { CANDIDATES, loadTemplate } from '../characters.mjs';
 import { buildPlace, STATIONS, MADE, measure, ghost, placementOf, houseFurniture, stallModel, wetPuddles, PUDDLE_TIME } from '../world.mjs';
@@ -49,7 +49,7 @@ import { Baby, BABY_NEEDS, BABY_NAMES, BLANKETS, MAX_BABIES } from './baby.mjs';
 import { CHILDCARE, NURSERY_CARED, careNow, careCost, nurseryOpen } from './childcare.mjs';
 import { STARTS, startById, surprise } from './starts.mjs';
 import { TRAITS, TRAIT_IDS, PERKS, rollTraits, cleanTraits, fits } from './traits.mjs';
-import { REWARDS, rewardById, cantBuy } from './rewards.mjs';
+import { REWARDS, rewardById, cantBuy, rewardsOn } from './rewards.mjs';
 import { rollLikes, cleanLikes, GIFT, COLOUR_HEX } from './likes.mjs';
 import { GOALS, goalById, openGoals, rollGoal, stepsDone, STEP_POINTS, GOAL_POINTS } from './goals.mjs';
 import { WANTS, WANT_SLOTS, WANT_LASTS, rollWant, wantById } from './wants.mjs';
@@ -259,12 +259,12 @@ const mate = saved ? null : params.get('flatmate') === 'none' ? null : params.ha
 // Round 16, phase 2: and what do they dream of? (goals.mjs) One card each, and "surprise me".
 function goalCard(name) {
   return new Promise((resolve) => {
-    $('card').innerHTML = `<h2>${t('goal.title', { name })}</h2><p class="intro">${t('goal.intro')}</p>${goalRows(openGoals([], skillsOn))}
+    $('card').innerHTML = `<h2>${t('goal.title', { name })}</h2><p class="intro">${t('goal.intro')}</p>${goalRows(openGoals([], skillsOn, calendarOn))}
       <div class="actions"><button class="go" id="goal-surprise">🎲 ${t('start.surprise')}</button></div>`;
     $('card').hidden = $('card-back').hidden = false;
     const done = (id) => (($('card').hidden = $('card-back').hidden = true), resolve(id));
     for (const b of $('card').querySelectorAll('[data-goal]')) b.onclick = () => done(b.dataset.goal);
-    $('goal-surprise').onclick = () => done(rollGoal([], Math.random, skillsOn));
+    $('goal-surprise').onclick = () => done(rollGoal([], Math.random, skillsOn, calendarOn));
   });
 }
 // (A function, not a const: the start screen asks before this line has run.)
@@ -441,15 +441,15 @@ for (const [i, m] of members.entries()) {
   // Round 16 (traits.mjs): who they are. A new game: the ones chosen on the make-your-Sim screen (or rolled), and any
   // three for the flatmate. A test's URL: none unless ?traits= (so a seeded test's free will chooses as it did).
   // And (likes.mjs) their favourites; none on a test's URL, for the same reason.
-  if (!m.s) life.likes = quick ? null : rollLikes();
+  if (!m.s) life.likes = quick ? null : rollLikes(Math.random, skillsOn);
   // A save from before round 16 (v1, v2): three traits and favourites for each of them now (save.mjs).
   if (m.s && !cleanTraits(life.traits).length) life.traits = rollTraits();
-  if (m.s && !cleanLikes(life.likes)) life.likes = rollLikes();
+  if (m.s && !cleanLikes(life.likes)) life.likes = rollLikes(Math.random, skillsOn);
   // Round 16, phase 2: their dream (chosen on the start screen, or rolled; the flatmate's rolled). `quiet`: steps that
   // are already true when it begins are ticked off without points (a Team member's first career steps).
   if (!m.s && aimsOn) {
     const asked = i === 0 ? start?.goal ?? params.get('goal') : params.get('goal2');
-    const id = goalById(asked) && !goalById(asked).later && (skillsOn || !goalById(asked).skills) ? asked : rollGoal([], Math.random, skillsOn);
+    const id = goalById(asked) && !goalById(asked).later && (skillsOn || !goalById(asked).skills) && (calendarOn || !goalById(asked).calendar) ? asked : rollGoal([], Math.random, skillsOn, calendarOn);
     life.goal = id ? { id, step: 0, quiet: true } : null;
   }
   if (!m.s) life.traits = params.has(i ? 'traits2' : 'traits') ? cleanTraits(params.get(i ? 'traits2' : 'traits').split(',')) : quick ? [] : rollTraits(Math.random, cleanTraits(m.traits));
@@ -459,7 +459,13 @@ for (const [i, m] of members.entries()) {
 if (saved) setBonds(saved.bonds);
 // Round 16: how the household get on at the start, and a job from day one (starts.mjs).
 if (story?.bond && lives[1]) Object.assign(bondOf(lives[0], lives[1]), story.bond);
-if (story?.job) lives[0].job = { ...story.job, performance: 0, lastDay: -1 };
+if (story?.job) {
+  // Round 19: 'any' is any career open in this game (the broke start's job offer), and its place built ready.
+  const open = Object.entries(CAREERS).filter(([, c]) => !c.skills || skillsOn).map(([id]) => id);
+  const career = story.job.career === 'any' ? open[Math.floor(Math.random() * open.length)] : story.job.career;
+  lives[0].job = { ...story.job, career, performance: 0, lastDay: -1 };
+  if (workPlaceOf(lives[0].job) !== 'office') await careerPlace(workPlaceOf(lives[0].job));
+}
 // What stands in the household's home, in order: saved, and put back. Round 14: all of it, the flat's own things too
 // (shop.mjs FLAT_FURNITURE, `base`: they came with the flat, and make it no lovelier), so anything can be moved, sold
 // or put in the boxes. `extras` (round 10's name, the checks'): what was added, bought or a cot or a camp bed.
@@ -1071,7 +1077,7 @@ const npcTraits = (who) => {
   const was = cleanTraits(saved?.traits?.[who]);
   return was.length ? was : rollTraits(TOWN.seed ? townDice(TOWN.seed, 100 + who) : Math.random);
 };
-const npcLikes = (who) => cleanLikes(saved?.likes?.[who]) ?? rollLikes(TOWN.seed ? townDice(TOWN.seed, 200 + who) : Math.random);
+const npcLikes = (who) => cleanLikes(saved?.likes?.[who]) ?? rollLikes(TOWN.seed ? townDice(TOWN.seed, 200 + who) : Math.random, skillsOn);
 // The colleagues (round 9): four other people who work at the office, there on work days from 08:30 to 15:00, each
 // with free will. Loaded once the flat is up (they are not needed before the first work day). Math.random picks them,
 // never the seeded dice. ?colleagues=2,3 pins them; ?colleagues=none: nobody.
@@ -2210,7 +2216,7 @@ function dreamComeTrue(l, g) {
 }
 function openGoalPicker(l, done = null) {
   if (card) closeCard();
-  const open = openGoals(l.goalsDone, skillsOn);
+  const open = openGoals(l.goalsDone, skillsOn, calendarOn);
   const head = done ? `<h2>🎉 ${t('goal.cameTrue', { name: l.name, goal: t(`goal.${done.id}`) })}</h2><p class="intro">${t('goal.cameTrueText', { name: l.name, points: GOAL_POINTS })}</p>` : `<h2>${t('goal.title', { name: l.name })}</h2>`;
   openCard(l, 'goal', `${head}${open.length ? `<p class="intro">${t('goal.next', { name: l.name })}</p>${goalRows(open)}` : `<p class="intro">${t('goal.allDone', { name: l.name })}</p>`}
     <div class="actions"><button id="goal-later">${t('goal.later')}</button>${open.length ? `<button class="go" id="goal-roll">🎲 ${t('start.surprise')}</button>` : ''}</div>`);
@@ -2223,7 +2229,7 @@ function openGoalPicker(l, done = null) {
     save();
   };
   for (const b of $('card').querySelectorAll('[data-goal]')) b.onclick = () => pick(b.dataset.goal);
-  $('goal-roll')?.addEventListener('click', () => pick(rollGoal(l.goalsDone, Math.random, skillsOn)));
+  $('goal-roll')?.addEventListener('click', () => pick(rollGoal(l.goalsDone, Math.random, skillsOn, calendarOn)));
   $('goal-later').onclick = closeCard;
 }
 // ---- wishes (round 16, phase 2: wants.mjs) ----
@@ -2238,7 +2244,12 @@ function stepKey(l, g, k) {
 }
 function wantCtx(l) {
   const f = factsOf(l);
-  return { traits: l.traits, likes: l.likes, goal: l.goal?.id ?? null, needs: l.needs, hour: (minutes % 1440) / 60, money: household.money, job: f.job, friends: f.friends, romance: f.romance, babies: f.babies, has: f.has, weather: weatherNow(), season: seasonNow(), off: offNow(), skills: skillsOn ? f.skills : null, pet: homePet()?.kind ?? null, board: townLifeOn, car: !!household.car };
+  return { traits: l.traits, likes: l.likes, goal: l.goal?.id ?? null, needs: l.needs, hour: (minutes % 1440) / 60, money: household.money, job: f.job, friends: f.friends, romance: f.romance, babies: f.babies, has: f.has, weather: weatherNow(), season: seasonNow(), off: offNow(), skills: skillsOn ? f.skills : null, pet: homePet()?.kind ?? null, board: townLifeOn, car: !!household.car, side: skillsOn ? sideNow() : null, calendar: calendarOn };
+}
+// Round 19 (wants.mjs): what the household could earn from today.
+function sideNow() {
+  const s = household.side, job = oddJobToday();
+  return { paintings: s.paintings.length, ripe: s.veg >= 100, oddJob: !!job.house && !job.done };
 }
 function wantsTick() {
   if (!aimsOn) return;
@@ -2327,9 +2338,9 @@ function openRewards(l) {
     return `<div class="offer"><div class="big">${r.icon}</div><div><b>${name}</b><div>${does}</div></div><button class="go" data-reward="${r.id}" ${why ? 'disabled' : ''}>${why === 'have' ? t('reward.have') : `🌟 ${r.cost}`}</button></div>`;
   };
   openCard(l, 'rewards', `<h2>🎁 ${t('reward.title', { name: l.name })}</h2><p class="intro">${t('reward.intro', { name: l.name, n: l.points })}</p>
-    <h3>${t('reward.kind.perk')}</h3>${REWARDS.filter((r) => r.kind === 'perk').map(row).join('')}
-    <h3>${t('reward.kind.item')}</h3>${REWARDS.filter((r) => r.kind === 'item').map(row).join('')}
-    <h3>${t('reward.kind.trait')}</h3>${REWARDS.filter((r) => r.kind === 'trait').map(row).join('')}
+    <h3>${t('reward.kind.perk')}</h3>${rewardsOn(skillsOn, calendarOn).filter((r) => r.kind === 'perk').map(row).join('')}
+    <h3>${t('reward.kind.item')}</h3>${rewardsOn(skillsOn, calendarOn).filter((r) => r.kind === 'item').map(row).join('')}
+    <h3>${t('reward.kind.trait')}</h3>${rewardsOn(skillsOn, calendarOn).filter((r) => r.kind === 'trait').map(row).join('')}
     <div class="actions"><button id="card-close">${t('ui.close')}</button></div>`);
   $('card-close').onclick = closeCard;
   for (const b of $('card').querySelectorAll('[data-reward]')) b.onclick = () => buyReward(l, rewardById(b.dataset.reward));
@@ -2718,14 +2729,25 @@ function puddlesTick(raining) {
 const splashFx = splashLook();
 if (splashFx) scene.add(splashFx.points);
 const splashSeen = new Map();
+// Round 19: the autumn's pile of leaves, put down where someone starts jumping in it and taken away when they stop.
+const leaves = leafHeap();
+scene.add(leaves);
+let leavesFor = null;
 function splashTick(dt) {
   PUDDLE_TIME.value += dt;
   if (!splashFx) return;
   splashFx.tick(dt);
   for (const l of everyone) {
     const n = l.sim.splashes ?? 0;
-    if (n !== (splashSeen.get(l) ?? 0) && inView(l) && l.sim.state === 'splash') splashFx.burst(l.sim.position.clone().setY(0.03));
+    // Round 19: an offer's `splash` colour (the autumn's pile of leaves), or water.
+    if (n !== (splashSeen.get(l) ?? 0) && inView(l) && l.sim.state === 'splash') splashFx.burst(l.sim.position.clone().setY(0.03), l.doing?.offer.splash ?? null);
     splashSeen.set(l, n);
+  }
+  const jumper = everyone.find((l) => inView(l) && l.doing?.offer.id === 'leafPile' && l.sim.state === 'splash');
+  if (jumper !== leavesFor) {
+    leavesFor = jumper ?? null;
+    leaves.visible = !!jumper;
+    if (jumper) leaves.position.copy(jumper.sim.position).setY(0);
   }
 }
 // ---- the calendar's day (round 16, phase 6; calendar.mjs) ----
@@ -2893,7 +2915,8 @@ function enterContest(l) {
   if (st.entered[l.name] === day) return toast(t('townEvent.contest.again', { name: l.name, contest }));
   st.entered[l.name] = day;
   // A career's head start (calendar.mjs `edge`: a baker at the bake-off).
-  const edge = e.edge?.[l.job?.career] ?? 0;
+  // Round 19: and the show-stopper perk's (traits.mjs PERKS `contest`).
+  const edge = (e.edge?.[l.job?.career] ?? 0) + (l.perks.includes('showStopper') ? PERKS.showStopper.contest : 0);
   const place = contestPlace(skillLevel(l.skills[e.contest] ?? 0) + edge, Math.random);
   window.__life.lastContest = { name: l.name, event: e.id, skill: e.contest, place, edge };
   if (!place) return toast(t('townEvent.contest.none', { name: l.name, contest, skill: t(`skill.${e.contest}`) }));
@@ -2901,6 +2924,10 @@ function enterContest(l) {
   household.money += coins;
   if (aimsOn) l.points += PRIZES.points[place - 1];
   l.addMoodlet('rosette');
+  // Round 19: for the town champion's dream (goals.mjs).
+  l.count('rosette');
+  l.count(`rosette.${e.id}`);
+  if (place === 1) l.count('firstPlace');
   milestone('🏅', 'diary.rosette', { name: l.name, place: t(`townEvent.place.${place}`), contest, event: evName(e) });
   toast(t('townEvent.contest.won', { name: l.name, place: t(`townEvent.place.${place}`), contest, coins }));
 }
@@ -2986,7 +3013,8 @@ function offerWhy(l, offer) {
   return null;
 }
 // An offer only in one weather (actions.mjs `weather`: a snowman) isn't there at all in another.
-const inWeather = (offer) => !offer.weather || offer.weather === weatherNow();
+// Round 19: and the season's (`season`: only then, with the calendar on).
+const inWeather = (offer) => (!offer.weather || offer.weather === weatherNow()) && (!offer.season || offer.season === seasonNow());
 // What isn't on offer now, by id (wishes for them don't come up).
 const offNow = () => [...WEATHER[weatherNow()].off, ...(deck.powerOff > minutes ? POWER_CUT.off : [])];
 const eventFree = (l) => l.present && !l.card && !l.doing?.offer.task && l.doing?.offer.act !== 'sleep' && l.doing?.offer.act !== 'travel';
@@ -3936,4 +3964,5 @@ if (!saved) {
   for (const l of lives) if (l.goal) milestone(goalById(l.goal.id).icon, 'diary.newGoal', { name: l.name, goal: `goal.${l.goal.id}` });
 }
 // Round 16: how this life began, said once (a new game, or a test's ?story=).
-if (story) toast(t(`start.${story.id}.toast`, { name: life.name, mate: lives[1]?.name ?? '', house: houseName(houseById(homeState.id)), coins: household.money }));
+const startJob = story?.job && life.job ? t(`job.${life.job.career}.${careerOf(life.job).levels[life.job.level].id}`) : '';
+if (story) toast(t(`start.${story.id}.toast`, { name: life.name, mate: lives[1]?.name ?? '', house: houseName(houseById(homeState.id)), coins: household.money, job: startJob }));

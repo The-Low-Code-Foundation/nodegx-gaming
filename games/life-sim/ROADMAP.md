@@ -142,9 +142,32 @@ activities and dislikes don't include painting, music, a workout, gardening, tin
 about the pet or the new hobbies; no wishes for selling paintings, picking vegetables, busking or odd jobs; nothing
 from phases 5 and 6 to buy with happy points; a "Town champion" dream (a rosette at each town event); snow doesn't stop
 busking, the bench or the garden; busking has no guitar; and each season one thing to do only then, as the snowman is.
+All of these were built in round 19 (below).
 
 ## Round 18: from play-testing
 
 Six tasks, one file each, in [tasks/](tasks/README.md): a pot of flowers that has flowers; Sims that fit the furniture
 (beds, seats, the table, the pet); puddles you can see and splash in; a new cat and dog made in Blender; putting your
-own note on the notice board; and cars, to drive and to see in the town. None is started.
+own note on the notice board; and cars, to drive and to see in the town. All six are built and live; what each left for
+later is in its task file.
+
+## Round 19: the rest of round 17's list
+
+Built on branch `life-sim-r19`, checks in [tests/r19-list.md](tests/r19-list.md):
+
+- The broke start's job is in any career open in the game (the café, the lab, the vet's and the bakery with skills on),
+  named in its welcome.
+- Favourite activities and dislikes include painting, music, a workout, gardening, tinkering and the pet (the hobbies
+  only with skills on); traits care about the pet and the hobbies.
+- Wishes to sell a painting, pick the ripe crop, busk in the park and do a neighbour's odd job.
+- Happy points buy four hobby perks (a skill learnt half as fast again), a show-stopper perk (a level more in every
+  town contest) and the four hobby things.
+- A "Town champion" dream: a rosette at each of the four town events.
+- Snow stops busking, the park's bench, the garden and stargazing.
+- A guitar for busking, held and strummed: the left hand round the neck, the right over the sound hole.
+- One thing a season: planting seeds in spring, an ice cream in summer, a pile of leaves in autumn, paper snowflakes in
+  winter, each with a wish. Hands really hold and use each thing (seeds pressed into a pot of soil, the ice cream to the
+  lips, scissors cutting the paper), checked from every side; the Sim kneels once and stays down.
+
+From this round on, nothing a player sees counts as done until it reaches a minimum of realism: nothing passes through
+a body, hands touch what they hold and use it (the repo's CLAUDE.md).

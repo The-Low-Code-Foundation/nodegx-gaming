@@ -4,6 +4,8 @@ import * as THREE from 'three';
 import { Face } from './face.mjs';
 
 const TURN_SPEED = 8;
+// Round 19: a clip that needs another played once before it loops (kneeling down first: characters.mjs).
+const LEAD_IN = { Kneel_Work: 'Kneel_Down' };
 
 // Round 18: a pose laid over the playing clip, joint by joint: [bone slot, axis, degrees]. The axis is in the Sim's
 // own frame (x: their left, y: up their body, z: the way they face), or 'self' (a twist round the bone's own length).
@@ -38,6 +40,36 @@ const HIP_LIFT = 0.1, CROWN = 0.21;
 const SIT_HIPS = 0.29, SIT_BOTTOM = 0.41, SIT_KNEES = 0.38;
 const RAY = new THREE.Raycaster(), DOWN = new THREE.Vector3(0, -1, 0);
 const _v = new THREE.Vector3(), _a = new THREE.Vector3(), _q = new THREE.Quaternion(), _p = new THREE.Quaternion(), _g = new THREE.Quaternion();
+
+// Round 19: turn bone `b` in the world so that its direction `from` points along `to` (both unit, world).
+function aimBone(b, from, to) {
+  const q = new THREE.Quaternion().setFromUnitVectors(from, to).multiply(b.getWorldQuaternion(new THREE.Quaternion()));
+  b.quaternion.copy(b.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(q));
+  b.updateMatrixWorld(true);
+}
+const at = (o) => o.getWorldPosition(new THREE.Vector3());
+// Round 19: an arm reaching a point: shoulder, elbow and wrist as a triangle of the arm's own lengths, the elbow bent
+// towards `pole` (world), then the upper arm and the forearm aimed along it.
+function reach(up, low, hand, target, pole) {
+  const S = at(up), E = at(low), a = S.distanceTo(E), b = E.distanceTo(at(hand));
+  const toT = target.clone().sub(S), dir = toT.clone().normalize();
+  const d = THREE.MathUtils.clamp(toT.length(), Math.abs(a - b) + 1e-3, a + b - 1e-3);
+  const side = pole.clone().addScaledVector(dir, -pole.dot(dir)).normalize();
+  const cos = (a * a + d * d - b * b) / (2 * a * d), sin = Math.sqrt(Math.max(0, 1 - cos * cos));
+  const elbow = S.clone().addScaledVector(dir, a * cos).addScaledVector(side, a * sin);
+  aimBone(up, E.sub(S).normalize(), elbow.clone().sub(S).normalize());
+  aimBone(low, at(hand).sub(elbow).normalize(), target.clone().sub(elbow).normalize());
+}
+// A hand's finger chains (Rocketbox: Finger0 is the thumb, 1 to 4 the index to the little finger, three joints each).
+function fingersOf(hand) {
+  const chains = [];
+  for (const base of hand.children.filter((c) => c.isBone)) {
+    const chain = [];
+    for (let b = base; b; b = b.children.find((c) => c.isBone)) chain.push(b);
+    chains.push(chain);
+  }
+  return chains;
+}
 let nextId = 1;
 
 // A soft dark disc under each Sim, instead of drawing every body again into the sun's shadow map.
@@ -177,6 +209,7 @@ export class Sim {
       if (act === 'sit') this.sitOn(item), this.play('Sitting_Enter', { once: true, fade: 0.15, then: () => this.play(how.clip ?? 'Sitting_Idle_Loop', { fade: 0.3 }) });
       else if (act === 'sleep') this.lieDown(item);
       else if (act === 'splash') this.splashAbout();
+      else if (LEAD_IN[how.clip] && this.body.clips[LEAD_IN[how.clip]]) this.play(LEAD_IN[how.clip], { once: true, fade: 0.3, then: () => this.state === act && this.play(how.clip, { fade: 0.2 }) });
       else this.play(how.clip ?? (act === 'dance' ? 'Dance_Loop' : 'Interact'), { fade: 0.3 });
       how.started?.();
       return;
@@ -313,6 +346,75 @@ export class Sim {
     }
   }
 
+  // Round 19: hands on a thing held in front of the body (props.mjs `PLAYED`: the busker's guitar), while the Sim is in
+  // one of `states`. `grip.object` is the thing. Each hand's `at` is the point in the thing's frame its wrist reaches
+  // (the elbow bent towards `pole`, in the Sim's own frame); `fingers` and `palm` (the thing's frame) turn the hand;
+  // `curl` bends the fingers (degrees a joint; `thumb` the thumb's); `move` sways `at` ([axis, metres, times a second,
+  // and how long it stays at each end: 1 none, more is longer]: strumming). Laid over the clip every frame, after any pose, coming in over `fade` seconds after `delay`; `null`
+  // lets go.
+  grip(grip) {
+    this.ungrip();
+    if (!grip) return;
+    const bones = this.slots(), rest = [];
+    for (const h of grip.hands) {
+      const s = h.side, hand = bones[`${s}Hand`];
+      if (!hand || !bones[`${s}UpperArm`] || !bones[`${s}LowerArm`]) continue;
+      for (const b of [bones[`${s}UpperArm`], bones[`${s}LowerArm`], hand, ...fingersOf(hand).flat()]) rest.push([b, b.quaternion.clone()]);
+    }
+    this.gripping = { ...grip, hands: grip.hands.filter((h) => bones[`${h.side}Hand`]).map((h) => ({ ...h, chains: fingersOf(bones[`${h.side}Hand`]) })), rest, t: 0 };
+  }
+
+  ungrip() {
+    if (!this.gripping) return;
+    for (const [b, q] of this.gripping.rest) b.quaternion.copy(q);
+    this.gripping = null;
+  }
+
+  applyGrip(dt) {
+    const g = this.gripping, bones = this.bones;
+    g.t += dt;
+    // In over `fade` seconds after `delay` (sitting down first), from where the clip has the arms.
+    const w = THREE.MathUtils.clamp((g.t - (g.delay ?? 0)) / (g.fade ?? 0.5), 0, 1);
+    if (!w) return;
+    const clip = w < 1 ? g.rest.map(([b]) => b.quaternion.clone()) : null;
+    g.object.updateWorldMatrix(true, false);
+    this.group.updateMatrixWorld(true);
+    const sim = this.group.getWorldQuaternion(new THREE.Quaternion()), thing = g.object.getWorldQuaternion(new THREE.Quaternion());
+    const inThing = (v) => new THREE.Vector3(...v).applyQuaternion(thing).normalize();
+    for (const h of g.hands) {
+      const s = h.side, up = bones[`${s}UpperArm`], low = bones[`${s}LowerArm`], hand = bones[`${s}Hand`];
+      if (!up || !low || !hand) continue;
+      const point = new THREE.Vector3(...h.at);
+      if (h.move) point.addScaledVector(new THREE.Vector3(...h.move[0]), h.move[1] * THREE.MathUtils.clamp((h.move[3] ?? 1) * Math.sin(g.t * Math.PI * 2 * h.move[2]), -1, 1));
+      reach(up, low, hand, point.applyMatrix4(g.object.matrixWorld), new THREE.Vector3(...h.pole).applyQuaternion(sim).normalize());
+      // The hand: its fingers (wrist to the middle finger) and its palm (across the index and little finger's roots)
+      // turned to the ways asked.
+      const chains = h.chains, mid = chains[2]?.[0], index = chains[1]?.[0], little = chains[4]?.[0];
+      if (mid && index && little && h.fingers) {
+        const f = at(mid).sub(at(hand)).normalize(), across = at(index).sub(at(little));
+        const n = (s === 'left' ? f.clone().cross(across) : across.clone().cross(f)).normalize();
+        const F = inThing(h.fingers), N = inThing(h.palm);
+        N.addScaledVector(F, -N.dot(F)).normalize();
+        const now = new THREE.Matrix4().makeBasis(f, n.addScaledVector(f, -n.dot(f)).normalize(), f.clone().cross(n));
+        const want = new THREE.Matrix4().makeBasis(F, N, F.clone().cross(N));
+        const turn = new THREE.Quaternion().setFromRotationMatrix(want.multiply(now.transpose()));
+        const q = turn.multiply(hand.getWorldQuaternion(new THREE.Quaternion()));
+        hand.quaternion.copy(hand.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(q));
+        hand.updateMatrixWorld(true);
+        // Curl: each joint turns about the hand's side axis, towards the palm.
+        const axis = F.clone().cross(N).normalize();
+        chains.forEach((chain, i) => chain.forEach((b, j) => {
+          const deg = i === 0 ? (h.thumb ?? 0) * (j === 0 ? 0.3 : 1) : (h.curl ?? 0) * ([0.8, 1, 0.7][j] ?? 0.7);
+          if (!deg) return;
+          const w = new THREE.Quaternion().setFromAxisAngle(axis, (deg * Math.PI) / 180).multiply(b.getWorldQuaternion(new THREE.Quaternion()));
+          b.quaternion.copy(b.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(w));
+          b.updateMatrixWorld(true);
+        }));
+      }
+    }
+    if (clip) g.rest.forEach(([b], i) => b.quaternion.copy(clip[i].slerp(b.quaternion, w)));
+  }
+
   // Slide the lying body along the bed until the top of the head is just short of the headboard, and down onto the
   // mattress by the hips. Sims are of different heights, so it is measured on the posed body, not assumed.
   settleInBed(bed) {
@@ -400,8 +502,11 @@ export class Sim {
     // doing something else.
     if (this.pose && !this.pose.states.includes(this.state)) this.unpose();
     if (this.pose) for (const [name] of this.pose.list) this.bones[name]?.quaternion.copy(this.restOf[name]);
+    if (this.gripping && !this.gripping.states.includes(this.state)) this.ungrip();
+    if (this.gripping) for (const [b, q] of this.gripping.rest) b.quaternion.copy(q);
     this.mixer.update(dt);
     if (this.pose) this.applyPose();
+    if (this.gripping) this.applyGrip(dt);
     if (this.seat) {
       const seat = this.seat, k = THREE.MathUtils.clamp(seat.k + (seat.dir * dt) / seat.dur, 0, 1);
       const ease = (t) => t * t * (3 - 2 * t);

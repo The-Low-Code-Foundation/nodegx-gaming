@@ -22,6 +22,9 @@
 //   table      round 10: what stands on the table in front of them (sitting), or on the thing they use ('pan')
 //   bread      only there while the household has bread a baker brought home (the page)
 //   birthday   round 16, phase 6.2: only there on the birthday of someone in the household (the page: calendar.mjs)
+//   weather    round 16, phase 3.4: only there in that weather ('snow', 'rain'; weather.mjs)
+//   season     round 19: only there in that season, with the calendar on ('spring'…; calendar.mjs)
+//   splash     round 19: with `act: 'splash'`, the colour of what each jump throws up (water if none: the leaves')
 //   steps      round 10: one action in parts, each until a share of its time (`upTo`), with its own clip, `hand`,
 //              and `open` (a fridge's door open): take something out of the fridge, then eat it
 // Free will (life.mjs) scores offers by `gives` alone: what doing it would do for the Sim's needs.
@@ -54,7 +57,9 @@ export const OFFERS = {
     { id: 'eat', act: 'sit', clip: 'mc_eat', hand: 'fork', table: 'plate', minutes: 25, gives: { hunger: 180 }, until: 'hunger', moodlet: 'tasty', offered: false },
     { id: 'eatCake', act: 'sit', clip: 'mc_eat', hand: 'fork', table: 'cakePlate', minutes: 20, gives: { hunger: 90, fun: 60 }, moodlet: 'birthdayCake', offered: false, icon: '🍰' },
     { id: 'eatPizza', act: 'sit', clip: 'mc_eat', hand: 'pizzaSlice', table: 'pizzaPlate', minutes: 25, gives: { hunger: 200, fun: 50 }, until: 'hunger', moodlet: 'pizza', offered: false },
-    { id: 'sitDown', act: 'sit', minutes: 30, gives: { energy: 3 } }
+    { id: 'sitDown', act: 'sit', minutes: 30, gives: { energy: 3 } },
+    // Round 19: winter, paper snowflakes cut out at the table.
+    { id: 'snowflakes', act: 'sit', clip: 'mc_sitTable', table: 'snowflakes', minutes: 30, gives: { fun: 60 }, moodlet: 'crafty', season: 'winter', icon: '❄️' }
   ],
   Kitchen_Sink: [{ id: 'washUp', act: 'interact', minutes: 10, gives: { hygiene: 15 } }],
   Bathroom_Toilet: [{ id: 'loo', act: 'sit', minutes: 6, gives: { bladder: 1000 }, until: 'bladder', moodlet: 'relief', moodletIf: (before) => before.bladder < 30 }],
@@ -134,12 +139,23 @@ Object.assign(OFFERS, {
   bakeryTill: [{ id: 'serveCustomers', act: 'interact', clip: 'mc_talk', talk: true, minutes: 45, gives: { social: 15 }, bonus: () => 0.15, icon: '🥖' }],
   vetKennel: [{ id: 'tendPatients', act: 'interact', clip: 'Interact', minutes: 45, gives: { social: 10, fun: 10 }, bonus: () => 0.15, icon: '🐾' }],
   bench: [{ id: 'sitBench', act: 'sit', minutes: 30, gives: { energy: 4, fun: 20 } }],
-  ducks: [{ id: 'feedDucks', act: 'interact', minutes: 20, gives: { fun: 90 }, moodlet: 'ducks', hand: 'bread' }],
-  flowers: [{ id: 'smellFlowers', act: 'interact', minutes: 5, gives: { fun: 60 } }],
+  ducks: [
+    { id: 'feedDucks', act: 'interact', minutes: 20, gives: { fun: 90 }, moodlet: 'ducks', hand: 'bread' },
+    // Round 19: one thing a season to do only then (`season`, calendar.mjs; with the calendar on), as the snowman is
+    // only in the snow. Summer: an ice cream by the pond.
+    { id: 'iceCream', act: 'interact', clip: 'mc_breathe', hand: 'iceCream', minutes: 15, gives: { fun: 70, hunger: 40 }, moodlet: 'iceCream', season: 'summer', icon: '🍦' }
+  ],
+  flowers: [
+    { id: 'smellFlowers', act: 'interact', minutes: 5, gives: { fun: 60 } },
+    // Round 19: spring, planting seeds in the park's flower bed.
+    { id: 'plantSeeds', act: 'interact', clip: 'Kneel_Work', table: 'seeds', minutes: 25, gives: { fun: 55 }, moodlet: 'planted', season: 'spring', icon: '🌱' }
+  ],
   parkDance: [
     { id: 'dance', act: 'dance', minutes: 45, gives: { fun: 70, energy: -8 }, until: 'fun', moodlet: 'danced' },
     // Round 16, phase 3.4: only in that weather (`weather`, weather.mjs): a snowman (it stays until the snow goes).
-    { id: 'buildSnowman', act: 'interact', clip: 'Interact', minutes: 40, gives: { fun: 85, energy: -6 }, moodlet: 'snowman', weather: 'snow', icon: '⛄' }
+    { id: 'buildSnowman', act: 'interact', clip: 'Interact', minutes: 40, gives: { fun: 85, energy: -6 }, moodlet: 'snowman', weather: 'snow', icon: '⛄' },
+    // Round 19: autumn, a pile of leaves to jump in (the splash's jumps, leaves thrown up: `splash`, the page's splashTick).
+    { id: 'leafPile', act: 'splash', minutes: 20, gives: { fun: 80, energy: -5 }, moodlet: 'leafy', season: 'autumn', splash: 0xd9772b, icon: '🍂' }
   ],
   // Round 18: a puddle itself (world.mjs `PUDDLE`, in the park and on the street), only in the rain: jumping in it with
   // both feet (sim.mjs `splashAbout`), water thrown up at each landing. It used to be the dance on the park's dance floor.

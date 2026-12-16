@@ -121,6 +121,11 @@ export const MOODLETS = {
   // Round 16, phase 3.4: the weather's.
   snowman: { emotion: 'happy', weight: 2, icon: '⛄', minutes: 300 },
   splashy: { emotion: 'happy', weight: 1, icon: '💦', minutes: 120 },
+  // Round 19: the season's own thing to do (actions.mjs `season`).
+  planted: { emotion: 'happy', weight: 1, icon: '🌱', minutes: 180 },
+  iceCream: { emotion: 'happy', weight: 1, icon: '🍦', minutes: 120 },
+  leafy: { emotion: 'happy', weight: 1, icon: '🍂', minutes: 120 },
+  crafty: { emotion: 'happy', weight: 1, icon: '❄️', minutes: 180 },
   singingInRain: { emotion: 'happy', weight: 2, icon: '☔', minutes: 180 },
   rainbow: { emotion: 'happy', weight: 2, icon: '🌈', minutes: 240 },
   brrr: { emotion: 'uncomfortable', weight: 1, icon: '🥶', minutes: 30 },

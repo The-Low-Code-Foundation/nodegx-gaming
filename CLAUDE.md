@@ -65,6 +65,14 @@ Readiness:
 - **B**: plays end to end, but levels live in code. Expect to make a level format first (CLAUDE.md says where).
 - **C**: a slice or a toy. Expect to finish the game loop before building levels.
 
+## A minimum of realism, before anything is done
+
+Anything a player sees must look physically right before it counts as done: nothing passes through a body or a thing,
+hands touch what they hold and use it the way a person would (a guitar is held at the neck and strummed; a cup reaches
+the mouth), feet are on the ground and a bottom is on the seat. Check it from the front, the side, three-quarter and
+close up, at several moments while it moves, not from one still. If a clip can't do it, make a pose or fit the prop to
+the body; if it still falls short, say so and leave it out rather than ship a stand-in.
+
 ## What never goes in this repo
 
 This repo is public. Nothing about the people the games were first made for: no names of family members, no

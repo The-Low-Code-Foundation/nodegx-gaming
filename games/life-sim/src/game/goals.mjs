@@ -79,18 +79,33 @@ export const GOALS = [
       { id: 'tenSold', icon: '💰', test: (f) => (f.tally.paintingSold ?? 0) >= 10 },
       { id: 'masterpiece', icon: '⭐', test: (f) => (f.skills?.painting ?? 0) >= 8 }
     ]
+  },
+  // Round 19: a rosette at each of the town's four events (calendar.mjs TOWN_EVENTS; page.mjs enterContest counts
+  // 'rosette', 'rosette.<event id>' and 'firstPlace'). Only with skills and the calendar on (`skills`, `calendar`).
+  {
+    id: 'champion', icon: '🏆', skills: true, calendar: true,
+    steps: [
+      { id: 'fairGoer', icon: '🎡', test: (f) => (f.tally.townEvent ?? 0) >= 1 },
+      { id: 'firstRosette', icon: '🏅', test: (f) => (f.tally.rosette ?? 0) >= 1 },
+      { id: 'firstPlace', icon: '🥇', test: (f) => (f.tally.firstPlace ?? 0) >= 1 },
+      { id: 'twoEvents', icon: '🎖️', test: (f) => rosettesAt(f.tally) >= 2 },
+      { id: 'threeEvents', icon: '🎗️', test: (f) => rosettesAt(f.tally) >= 3 },
+      { id: 'allFour', icon: '🏆', test: (f) => rosettesAt(f.tally) >= 4 }
+    ]
   }
 ];
+// How many different town events they have won a rosette at.
+const rosettesAt = (tally) => Object.keys(tally ?? {}).filter((k) => k.startsWith('rosette.')).length;
 export const goalById = (id) => GOALS.find((g) => g.id === id) ?? null;
 // The ones that can be chosen now (not waiting for a later phase, not already done).
-// `skills`: whether skills are on (phase 5); the artist needs them.
-export const openGoals = (done = [], skills = true) => GOALS.filter((g) => !g.later && (skills || !g.skills) && !done.includes(g.id));
+// `skills`: whether skills are on (phase 5); the artist needs them. `calendar` (round 19): the town champion needs it.
+export const openGoals = (done = [], skills = true, calendar = true) => GOALS.filter((g) => !g.later && (skills || !g.skills) && (calendar || !g.calendar) && !done.includes(g.id));
 // Happy points for each step, and for the dream come true (its celebration).
 export const STEP_POINTS = 150;
 export const GOAL_POINTS = 1000;
 // A dream at random.
-export const rollGoal = (done = [], random = Math.random, skills = true) => {
-  const open = openGoals(done, skills);
+export const rollGoal = (done = [], random = Math.random, skills = true, calendar = true) => {
+  const open = openGoals(done, skills, calendar);
   return open.length ? open[Math.floor(random() * open.length)].id : null;
 };
 // Where a Sim is with their goal ({ id, step }): the steps done, given their facts. Returns how many steps are done

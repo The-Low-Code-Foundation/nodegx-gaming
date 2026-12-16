@@ -14,7 +14,8 @@
 //   seasons  { season: ×n } (phase 6.1, calendar.mjs): the fire in winter, the flowers in spring
 // Liking it (likes.mjs `activity`) makes it three times as likely; disliking it, almost never.
 // `c`: { traits, likes, goal, needs, hour, money, job, friends, romance, babies, has: { shop id: true }, weather, season, off: [ids],
-//   pet (round 17: the household's pet's kind, at home, or null) }
+//   pet (round 17: the household's pet's kind, at home, or null), side (round 19: with skills on, { paintings: how many
+//   to sell, ripe: the crop is ripe, oddJob: today's odd job is still to do }, else null), calendar (round 19: on) }
 export const WANTS = [
   { id: 'cook', icon: '🍳', did: 'cook', points: 25, traits: { foodie: 3, lazy: 0.6 }, goals: { chef: 4 }, need: 'hunger', seasons: { autumn: 1.3 } },
   { id: 'eat', icon: '🍽️', did: 'eat', points: 15, need: 'hunger', when: (c) => c.needs.hunger < 70 },
@@ -62,6 +63,12 @@ export const WANTS = [
   { id: 'tendGarden', icon: '🌱', did: 'tendGarden', points: 25, traits: { neat: 1.5, foodie: 1.5, lazy: 0.5 }, when: (c) => !!c.skills && c.has.planter, seasons: { spring: 1.6, summer: 1.4, winter: 0.4 } },
   { id: 'tinker', icon: '🔧', did: 'tinker', points: 25, traits: { neat: 1.5, clumsy: 0.5 }, when: (c) => !!c.skills && c.has.workbench },
   { id: 'practiseCharm', icon: '🪞', did: 'practiseCharm', points: 20, traits: { chatty: 2, shy: 1.2 }, goals: { popular: 2 }, when: (c) => !!c.skills && (c.has.drawers || c.has.wideDrawers) },
+  // Round 19: the earnings (skills.mjs EARNING): selling paintings, picking the ripe crop, busking in the park from music
+  // level 2, and the day's odd job from handiness level 2 (going round and doing it: Life counts 'oddJob').
+  { id: 'sellPaintings', icon: '🖼️', did: 'sellPaintings', points: 30, base: 1.5, traits: { shy: 0.7 }, goals: { artist: 3 }, when: (c) => (c.side?.paintings ?? 0) > 0 },
+  { id: 'pickVeg', icon: '🥕', did: 'pickVeg', points: 25, base: 2, traits: { foodie: 1.5, neat: 1.2 }, when: (c) => !!c.side?.ripe },
+  { id: 'busk', icon: '🎸', did: 'busk', points: 35, traits: { chatty: 1.8, cheerful: 1.4, joker: 1.4, shy: 0.3 }, goals: { artist: 1.5 }, when: (c) => !!c.skills && (c.skills.music ?? 0) >= 2, seasons: { summer: 1.4, winter: 0.5 } },
+  { id: 'oddJob', icon: '🔨', did: 'oddJob', points: 35, traits: { neat: 1.5, grumpy: 1.2, lazy: 0.5 }, when: (c) => !!c.side?.oddJob && (c.skills?.handiness ?? 0) >= 2 },
   { id: 'levelUp', icon: '⬆️', did: 'levelUp', points: 50, base: 0.8, traits: { bookworm: 2 }, goals: { chef: 2, artist: 2, career: 1.5 }, when: (c) => !!c.skills },
   // Round 16, phase 4: given by the news (someone new in the street, townlife.mjs), never rolled (`base` 0). Done by
   // going round to the newcomer's house (the page counts 'welcome').
@@ -71,6 +78,11 @@ export const WANTS = [
   { id: 'birthdayCake', icon: '🎂', did: 'birthdayCake', points: 40, base: 0 },
   { id: 'townEvent', icon: '🎡', did: 'townEvent', points: 40, base: 0 },
   { id: 'puddles', icon: '💦', did: 'splashPuddles', points: 25, base: 2, traits: { sporty: 1.5, cheerful: 1.3, joker: 1.3, messy: 1.3, neat: 0.4 }, when: (c) => c.weather === 'rain' },
+  // Round 19: one thing a season, only then (actions.mjs `season`; `c.calendar`: the calendar is on).
+  { id: 'plantSeeds', icon: '🌱', did: 'plantSeeds', points: 30, base: 2, traits: { neat: 1.3, foodie: 1.2 }, when: (c) => c.calendar && c.season === 'spring' && c.weather !== 'snow' },
+  { id: 'iceCream', icon: '🍦', did: 'iceCream', points: 25, base: 2, traits: { foodie: 1.6, cheerful: 1.3 }, when: (c) => c.calendar && c.season === 'summer' && c.weather !== 'rain' },
+  { id: 'leafPile', icon: '🍂', did: 'leafPile', points: 30, base: 2, traits: { sporty: 1.5, joker: 1.4, cheerful: 1.3, neat: 0.6 }, when: (c) => c.calendar && c.season === 'autumn' },
+  { id: 'snowflakes', icon: '❄️', did: 'snowflakes', points: 25, base: 2, traits: { shy: 1.3, neat: 1.2 }, when: (c) => c.calendar && c.season === 'winter' },
   // Round 17: the pet (pets.mjs; `c.pet`: its kind, at home). Done at its basket; the walk counts on reaching the park.
   { id: 'playPet', icon: '🧶', did: 'playPet', points: 20, base: 1.5, traits: { cheerful: 1.5, sporty: 1.3, joker: 1.3, lazy: 0.7 }, need: 'fun', when: (c) => !!c.pet },
   { id: 'strokePet', icon: '💕', did: 'strokePet', points: 15, base: 1.5, traits: { shy: 1.5, lazy: 1.5, romantic: 1.3 }, need: 'social', when: (c) => !!c.pet },

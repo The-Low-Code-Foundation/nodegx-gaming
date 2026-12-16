@@ -42,7 +42,8 @@ export const SKILL_OFFERS = {
     { id: 'pickVeg', act: 'interact', clip: 'Interact', minutes: 15, gives: { fun: 30 }, skill: { gardening: 0.5 }, earn: 'veg', icon: '🥕' }
   ],
   // Phase 5.2: playing for tips in the park (singing along to a guitar that isn't drawn), from music level 2.
-  parkDance: [{ id: 'busk', act: 'interact', clip: 'mc_talk', talk: true, minutes: 60, gives: { fun: 30, social: 30, energy: -5 }, skill: { music: 0.8 }, free: false, earn: 'busk', icon: '🎸' }],
+  // Round 19: with a guitar (props.mjs `PLAYED`), held and strummed over a calm standing clip.
+  parkDance: [{ id: 'busk', act: 'interact', clip: 'mc_breathe', talk: true, hand: 'guitar', minutes: 60, gives: { fun: 30, social: 30, energy: -5 }, skill: { music: 0.8 }, free: false, earn: 'busk', icon: '🎸' }],
   workbench: [{ id: 'tinker', act: 'interact', clip: 'mc_workTable', minutes: 45, gives: { fun: 35 }, skill: { handiness: 1.5 }, icon: '🔧' }]
 };
 // Charm from being with people: points each time one of these goes well, for the one who started it.

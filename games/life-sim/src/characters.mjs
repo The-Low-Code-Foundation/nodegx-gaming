@@ -171,6 +171,13 @@ export async function loadTemplate(candidate, gpu) {
       await nextFrame();
     }
     resetRest(slots, rest);
+    // Round 19: Quaternius's kneel gets down, works and gets up again in one loop: cut into getting down (`Kneel_Down`)
+    // and the working part (`Kneel_Work`), so a Sim kneels once and keeps at it (sim.mjs `LEAD_IN`).
+    if (clips.Fixing_Kneeling) {
+      const part = (name, from, to) => new THREE.AnimationClip(name, to - from, clips.Fixing_Kneeling.tracks.map((t) => t.clone().trim(from, to).shift(-from)));
+      clips.Kneel_Down = part('Kneel_Down', 0, 0.9);
+      clips.Kneel_Work = part('Kneel_Work', 0.9, 4.25);
+    }
     // A realistic person stands, walks, talks and dances in Rocketbox's own motion capture (mocap.mjs): Quaternius's
     // idle is a game hero's, feet apart and arms out, and read as "ready to fight". ?mocap=0 for the old clips.
     // Standing and walking first; the rest (talking, dancing, yawning…) joins `clips` when it has loaded, and a Sim

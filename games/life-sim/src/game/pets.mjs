@@ -66,8 +66,8 @@ export const PET_OFFERS = {
     // to play and to stroke. They used to stand and wave a hand (or stretch) over it.
     // `petClip`: what the pet does meanwhile (its GLB's clips; round 18).
     { id: 'feedPet', act: 'interact', clip: 'Crouch_Idle_Loop', petClip: 'Eat', minutes: 8, gives: { fun: 5 }, pet: { hunger: 700 }, petUntil: 'hunger', icon: '🥣' },
-    { id: 'playPet', act: 'interact', clip: 'Fixing_Kneeling', petClip: 'Play', minutes: 20, gives: { fun: 45, energy: -4 }, pet: { play: 300 }, petUntil: 'play', moodlet: 'petPlay', icon: '🧶' },
-    { id: 'strokePet', act: 'interact', clip: 'Fixing_Kneeling', petClip: 'Stroked', minutes: 10, gives: { social: 50, fun: 15 }, pet: { love: 600 }, petUntil: 'love', moodlet: 'petCuddle', icon: '💕' },
+    { id: 'playPet', act: 'interact', clip: 'Kneel_Work', petClip: 'Play', minutes: 20, gives: { fun: 45, energy: -4 }, pet: { play: 300 }, petUntil: 'play', moodlet: 'petPlay', icon: '🧶' },
+    { id: 'strokePet', act: 'interact', clip: 'Kneel_Work', petClip: 'Stroked', minutes: 10, gives: { social: 50, fun: 15 }, pet: { love: 600 }, petUntil: 'love', moodlet: 'petCuddle', icon: '💕' },
     // Round 17: the dog only (`petKind`): off to the park together, the dog at their heel (page.mjs `walkPet`).
     { id: 'walkDog', act: 'travel', travel: 'park', petKind: 'dog', minutes: 1, gives: {}, free: false, icon: '🦮' }
   ],
