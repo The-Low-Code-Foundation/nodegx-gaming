@@ -80,7 +80,9 @@ export const OFFERS = {
     // Round 16, phase 6.2: on a birthday, a cake bought (BIRTHDAY.buy coins) and a party (the page's own: round 15).
     { id: 'orderCake', act: 'self', clip: 'mc_phone', hand: 'phone', minutes: 8, gives: {}, cost: 25, free: false, then: { item: 'Chair_1', id: 'eatCake' }, birthday: true, icon: '🎂' },
     { id: 'birthdayParty', act: 'self', clip: 'mc_phone', hand: 'phone', minutes: 10, gives: { social: 20 }, free: false, birthday: true, icon: '🥳' },
-    { id: 'findJob', act: 'self', clip: 'mc_phone', hand: 'phone', minutes: 10, gives: {}, free: false, opens: 'jobs', icon: '💼' }
+    { id: 'findJob', act: 'self', clip: 'mc_phone', hand: 'phone', minutes: 10, gives: {}, free: false, opens: 'jobs', icon: '💼' },
+    // Round 18: a car (shop.mjs CARS), chosen on a card (page.mjs `openCars`).
+    { id: 'buyCar', act: 'self', clip: 'mc_phone', hand: 'phone', minutes: 10, gives: {}, free: false, opens: 'cars', icon: '🚗' }
   ]
 };
 

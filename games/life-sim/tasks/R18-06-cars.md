@@ -2,7 +2,7 @@
 
 **Status:** look chosen (16 Dec 2026): B, low-poly with real-world shapes, [art/cars-B-street.jpg](art/cars-B-street.jpg)
 and [art/cars-B-line.jpg](art/cars-B-line.jpg). The other look was rounded toy cars. The pictures copy a real maker's
-badge and shapes: the models stay generic, with no badge and no real car's front. Not started.
+badge and shapes: the models stay generic, with no badge and no real car's front. Built (16 Dec 2026).
 
 ## What is wrong today
 
@@ -46,6 +46,39 @@ is empty of traffic and has nothing parked on it, which makes the town feel stil
 Crashes, traffic rules, a driving licence, the player steering the car, roads beyond the ones the game already has,
 and more than one car per household.
 
+## What was built
+
+- **The models** (`src/cars.mjs`): a little hatchback, an estate car, a camper van and a convertible, made in code from
+  side profiles, boxes and cylinders, flat-shaded, with no badge. Each is one geometry: its paint takes the car's colour,
+  and its head and tail lights glow at night on a car that is driving. Every car of a kind, parked or driving, is one
+  `InstancedMesh`, so the street's cars are four draw calls.
+- **The street** (`dressing.mjs` `streetTraffic`): a hatchback parked midway between most pairs of front doors, and
+  cars of every kind parked along the kerb past the houses. Five cars drive up and down, one lane each way, and turn
+  round out of sight past the ends. A car slows when someone is within 16 m ahead in its lane, and stops 8 m short.
+- **Buying** (`shop.mjs` `CARS`, the phone's "Buy a car", page.mjs `openCars`): four cars from 300 to 800 coins, each in
+  four or five colours. A car they can't afford is greyed with why. Once they have one, the same card shows it, a
+  "Drive to the park and to work" switch, and "Sell it back" for half its price.
+- **Driving**: with the car at home, a trip from home (or a house on the street) to the park, the office or a workplace
+  goes out of the front door to the car, which pulls out and drives away down the street. Coming back, the car drives
+  in along the near lane and parks, then the Sim gets out and walks in. The trip to the park takes 5 game minutes by
+  car against about 35 on foot and by bus. To work it is no faster: the bus to work has always left straight from the
+  front door, so nobody leaves later for having a car (see Left for later). Whoever
+  took the car brings it back; anyone else goes by bus meanwhile. Life asks the page through `via`, `doorTo` and
+  `doorFor` (now given the Sim) and the new `parking` hook.
+- **What it costs**: petrol, 10 coins every Monday morning (no debt: what they have, up to 10), told in a toast.
+- **Wish and life story**: the `buyCar` wish (from 300 coins, more for sporty and lazy Sims), and a diary entry.
+- **Save v10** keeps the car (kind, colour, the drive switch, the week petrol was paid). An older save loads with no car.
+
+## Left for later
+
+- Parked cars outside the café, the vet's, the bakery, the office and the park: those places are indoor rooms, with no
+  outside to park in. The household's car is not drawn at the other end of a trip either.
+- The Sim is not drawn inside the car: they are hidden while it drives (the glass is dark, but the convertible is open).
+  `Driving_Loop` sitting in the driver's seat is the next step.
+- No dream steps for the car; the life story and a wish only.
+- A faster trip to work: the bus there takes no game time on the street, so a car can only be faster once the bus is
+  made to walk to the stop as well.
+
 ## Also fixed
 
-(Add a line for each other fault found and fixed while doing this task.)
+- None found while doing this task.

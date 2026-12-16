@@ -29,14 +29,15 @@ export function readSave() {
     // (on the same weekday: every season begins on a Monday), and the household's birthdays by the town's dice (page.mjs).
     // v9 (round 18): the notice board's notes (`notes`: the household's and the town's, notes.mjs). A v8 save or older
     // loads with an empty board.
-    return [1, 2, 3, 4, 5, 6, 7, 8, 9].includes(s?.v) && Array.isArray(s.lives) && s.lives.length ? s : null;
+    // v10 (round 18): the household's car (`car`). A v9 save or older loads with no car.
+    return [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].includes(s?.v) && Array.isArray(s.lives) && s.lives.length ? s : null;
   } catch {
     return null;
   }
 }
 export function writeSave(state) {
   try {
-    localStorage.setItem(KEY, JSON.stringify({ v: 9, savedAt: Date.now(), ...state }));
+    localStorage.setItem(KEY, JSON.stringify({ v: 10, savedAt: Date.now(), ...state }));
     return true;
   } catch {
     return false;

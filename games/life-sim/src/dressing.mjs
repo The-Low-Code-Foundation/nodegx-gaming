@@ -13,6 +13,7 @@
 // (hedges, stones, ducks) are instanced; the sky is one sphere drawn behind everything.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { carFleet, CAR_KINDS, CAR_COLOURS } from './cars.mjs';
 
 const DOM = typeof document !== 'undefined';
 
@@ -1781,6 +1782,136 @@ export function boardNotes() {
         p.position.set(x, y + 0.1, 0.075);
         inner.add(paper, p);
       });
+    }
+  };
+}
+
+// Round 18 (task 06): cars on Sunny Lane, only looked at (never on the walk grid). Cars parked along the kerb on the
+// houses' side (not in front of a door, where the household's own car goes), and a few driving up and down: one lane
+// each way, turning round out of sight past the ends, slowing and stopping for anyone crossing in front of them, their
+// lights on at night. `own`: the household's car (cars.mjs kind and colour), parked at `spot`, and driving away or home.
+// All of it is cars.mjs `carFleet`: one draw call a model.
+export const ROAD = { park: 5.2, lanes: [7.15, 9.15], cruise: 8, ends: 45, gap: 8 };
+export function streetTraffic({ w, d, fronts, seed = 7 }) {
+  const z0 = -d / 2, fleet = carFleet(24), r = rand(seed);
+  const pick = (weights) => {
+    let x = r() * weights.reduce((a, [, k]) => a + k, 0);
+    for (const [v, k] of weights) if ((x -= k) <= 0) return v;
+    return weights[0][0];
+  };
+  const kinds = [['hatch', 4], ['estate', 3], ['convertible', 1], ['camper', 1]];
+  const colours = Object.values(CAR_COLOURS);
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1), at = new THREE.Vector3();
+  const place = (kind, i, x, z, turn, colour, lit, s = 1) => {
+    q.setFromAxisAngle(up, turn);
+    fleet.put(kind, i, m.compose(at.set(x, 0, z), q, one.setScalar(s)), colour, lit);
+  };
+  // Parked: along the near kerb. Between two front doors, a hatchback midway (the household's car stands by its own
+  // door, and a camper there still fits); past the houses, any kind, every 6 to 9 m.
+  const spots = fronts.map((f) => f.x - f.width / 2 + 2.1).sort((a, b) => a - b);
+  const parkOne = (kind, x) => place(kind, fleet.add(kind), x, z0 + ROAD.park, Math.PI / 2 + (r() < 0.5 ? Math.PI : 0), colours[Math.floor(r() * colours.length)], 0);
+  for (let n = 1; n < spots.length; n++) if (spots[n] - spots[n - 1] >= 9 && r() < 0.75) parkOne('hatch', (spots[n] + spots[n - 1]) / 2);
+  for (const dir of [-1, 1]) {
+    for (let x = (dir < 0 ? spots[0] : spots.at(-1)) + dir * 7; Math.abs(x) < w / 2 + 30; x += dir * (6 + r() * 3)) if (r() < 0.7) parkOne(pick(kinds), x);
+  }
+  // The household's own: a slot of each kind, hidden until set.
+  const mine = Object.fromEntries(CAR_KINDS.map((k) => [k, fleet.add(k)]));
+  for (const k of CAR_KINDS) place(k, mine[k], 0, -500, 0, 0xffffff, 0, 0.0001);
+  // Driving: five cars, in either lane, spread out.
+  const X = w / 2 + ROAD.ends;
+  const driving = Array.from({ length: 5 }, (_, n) => {
+    const kind = pick(kinds);
+    return { kind, i: fleet.add(kind), colour: colours[Math.floor(r() * colours.length)], lane: n % 2, x: -X + ((n * 2 * X) / 5 + r() * 10), v: ROAD.cruise };
+  });
+  for (const c of driving) place(c.kind, c.i, c.x, z0 + ROAD.lanes[c.lane], 0, c.colour, 1);
+  // The household's car: where it is and what it is doing (`parked`, `leaving`, `away`, `arriving`).
+  const own = { car: null, spot: null, state: 'away', x: 0, z: 0, turn: 0, v: 0, done: null };
+  const showOwn = () => {
+    for (const k of CAR_KINDS) if (k !== own.car?.kind) place(k, mine[k], 0, -500, 0, null, 0, 0.0001);
+    if (!own.car) return;
+    const hidden = own.state === 'away';
+    place(own.car.kind, mine[own.car.kind], own.x, hidden ? -500 : own.z, own.turn, CAR_COLOURS[own.car.colour] ?? 0xffffff, own.state === 'parked' ? 0 : 1, hidden ? 0.0001 : 1);
+  };
+  const parkAt = () => ({ x: own.spot.x, z: z0 + ROAD.park });
+  // Ahead of a car going `dir` at x in lane z: the nearest person or car in its way (metres), or Infinity.
+  const clearAhead = (x, z, dir, people, self) => {
+    let near = Infinity;
+    for (const p of people) if (Math.abs(p.z - z) < 1.8) {
+      const a = (p.x - x) * dir;
+      if (a > 0) near = Math.min(near, a);
+    }
+    for (const c of driving) if (c !== self && ROAD.lanes[c.lane] + z0 === z) {
+      const a = (c.x - x) * dir;
+      if (a > 0) near = Math.min(near, a - 3);
+    }
+    // The household's car pulling out or coming in: the traffic waits behind it.
+    if ((own.state === 'leaving' || own.state === 'arriving') && Math.abs(own.z - z) < 1.6) {
+      const a = (own.x - x) * dir;
+      if (a > 0) near = Math.min(near, a - 3);
+    }
+    return near;
+  };
+  return {
+    group: fleet.group, fleet, own, driving,
+    // The household's car: `car` ({ kind, colour } or null), parked at `spot` (a point on the pavement by the door), or away.
+    setOwn(car, spot, state = 'parked') {
+      own.car = car;
+      own.spot = spot;
+      own.state = car ? state : 'away';
+      if (spot) Object.assign(own, parkAt(), { turn: Math.PI / 2 });
+      showOwn();
+    },
+    // Out of its space, into the near lane and away past the end of the street; `then` once it is out of sight.
+    leave(then) {
+      if (!own.car) return then?.();
+      Object.assign(own, { state: 'leaving', v: 0, done: then });
+    },
+    // In from the far end, along the near lane, into its space; `then` once it has parked.
+    arrive(then) {
+      if (!own.car) return then?.();
+      // From past the left-hand end of the street, so it never appears in the middle of it.
+      Object.assign(own, { state: 'arriving', x: Math.min(own.spot.x - 34, -w / 2 - 15), z: z0 + ROAD.lanes[0], turn: Math.PI / 2, v: ROAD.cruise, done: then });
+      showOwn();
+    },
+    // `people`: [{ x, z }] of everyone on the street; `night` 0…1.
+    tick(dt, people, night) {
+      fleet.material.userData.night.value = night;
+      for (const c of driving) {
+        const dir = c.lane ? -1 : 1, z = z0 + ROAD.lanes[c.lane];
+        const ahead = clearAhead(c.x, z, dir, people, c);
+        const want = ahead < ROAD.gap ? 0 : ahead < ROAD.gap * 2 ? ROAD.cruise * 0.35 : ROAD.cruise;
+        c.v += Math.sign(want - c.v) * Math.min(Math.abs(want - c.v), dt * (want < c.v ? 9 : 3));
+        c.x += dir * c.v * dt;
+        // Round the end, out of sight: back the other way in the other lane.
+        if (c.x * dir > X) (c.lane = 1 - c.lane), (c.x = dir * X);
+        place(c.kind, c.i, c.x, z, dir > 0 ? Math.PI / 2 : -Math.PI / 2, null, 1);
+      }
+      if (own.car && (own.state === 'leaving' || own.state === 'arriving')) {
+        const lane = z0 + ROAD.lanes[0], park = parkAt();
+        if (own.state === 'leaving') {
+          own.v = Math.min(ROAD.cruise, own.v + dt * 3);
+          own.x += own.v * dt;
+          // Out into the lane over its first 6 m.
+          const k = Math.min(1, (own.x - park.x) / 6);
+          own.z = park.z + (lane - park.z) * (k * k * (3 - 2 * k));
+          own.turn = Math.PI / 2 - (k < 1 ? Math.sin(k * Math.PI) * 0.35 : 0);
+          if (own.x > X) (own.state = 'away'), own.done?.();
+        } else {
+          const left = park.x - own.x;
+          own.v = Math.max(1.2, Math.min(ROAD.cruise * 1.5, left * 0.9));
+          own.x = Math.min(park.x, own.x + own.v * dt);
+          const k = Math.max(0, Math.min(1, 1 - (park.x - own.x) / 6));
+          own.z = lane + (park.z - lane) * (k * k * (3 - 2 * k));
+          own.turn = Math.PI / 2 + (k > 0 && k < 1 ? Math.sin(k * Math.PI) * 0.35 : 0);
+          if (own.x >= park.x - 0.01) {
+            Object.assign(own, park, { state: 'parked', turn: Math.PI / 2 });
+            const done = own.done;
+            own.done = null;
+            done?.();
+          }
+        }
+        showOwn();
+      }
     }
   };
 }

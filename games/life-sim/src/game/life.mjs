@@ -188,7 +188,7 @@ export class Life {
     this.place = place;
     this.sim.home = place;
     this.sim.path = [];
-    const door = (from && place.doorFor?.(from)) || place.door;
+    const door = (from && place.doorFor?.(from, this)) || place.door;
     // Two coming in together (a date, the end of the day) stand side by side, not inside each other.
     const here = this.everyone.filter((o) => o !== this && o.present && o.place === place).map((o) => o.sim.position);
     const spot = door.spot.clone();
@@ -218,7 +218,7 @@ export class Life {
     if (!place) return;
     // Round 15: from home to a house in the town (or to the park), the way is along the street (the page's `via`): out of
     // this door onto Sunny Lane, a walk to the other door, and in. Still the one thing on the to-do list.
-    const hop = this.via?.(this.place, to);
+    const hop = this.via?.(this.place, to, this);
     const street = hop && this.places[hop];
     if (street && street !== this.place && street !== place) {
       const from = this.place;
@@ -227,8 +227,11 @@ export class Life {
       if (!d) return;
       this.doing = d;
       d.waiting = 0;
-      const door = street.doorTo?.(to) ?? street.door;
-      return this.sim.goTo(door.spot, () => this.doing === d && this.travel(to));
+      const door = street.doorTo?.(to, this) ?? street.door;
+      const go = () => this.doing === d && this.sim.goTo(door.spot, () => this.doing === d && this.travel(to));
+      // Round 18: home by car, they stay in it until it has parked (the page's `parking`, then `go`).
+      if (this.parking?.(this, from, street, go)) return;
+      return go();
     }
     const from = this.place;
     this.arrive(place, from);
@@ -239,7 +242,7 @@ export class Life {
     // Round 14: a house in the town has a name of its own (the page's `title`: "Dora's house", "Rose Cottage").
     const title = to !== 'home' && place.house ? this.titleOf?.(place) : null;
     this.events.push(title ? { key: 'ui.arrive.visit', vars: { name: this.name, place: title } } : { key: `ui.arrive.${to}`, vars: { name: this.name } });
-    this.onArrive?.(this, place);
+    this.onArrive?.(this, place, from);
   }
 
   // ---- a work station's task (round 9) ----
@@ -429,7 +432,7 @@ export class Life {
     // Somewhere else: to this place's way out, and in at the other's.
     // Round 15: a place with many ways out (the street) says which door goes there (`doorTo`).
     if (offer.act === 'travel') {
-      const door = this.place.doorTo?.(offer.travel) ?? this.place.door;
+      const door = this.place.doorTo?.(offer.travel, this) ?? this.place.door;
       return door ? this.sim.goTo(door.spot, () => this.doing === d && this.travel(offer.travel)) : this.travel(offer.travel);
     }
     // A work station: the page asks its questions once they are there; it ends when they are answered (taskDone).

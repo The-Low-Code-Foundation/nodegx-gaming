@@ -90,3 +90,25 @@ Test URL: `?seed=5&freewill=0&start=10:00&townlife=1&skills=1` (the hook: `__lif
 - The notes show on the board in the street, and the snapshot keeps the board (`notes`, save v9).
 - Ten game hours with free will, events and town life on and three notes up: seven answers, no errors.
 - The pets after this round's page changes: stroking the cat still plays Stroked. PASS.
+
+## Cars (R18-06)
+
+Test URL: `?seed=5&freewill=0&start=11:00&speed=0` (the hook: `__life.buyCar`, `openCars`, `traffic`, `car`, `carDoor`).
+
+- The four models side by side on the street, and the street by day and by night: parked cars between the houses and
+  past them, traffic in both lanes, head and tail lights on at night on the cars that drive. PASS.
+- Draw calls on the street: 164 without the cars, 172 with them (one a model, and one a model again for the shadows).
+  The frame time did not change at the headless timer's resolution (1 ms).
+- A car driving at 8 m/s with someone standing in its lane 14 m ahead: it slows, stops 7.5 m short, and drives on at
+  8 m/s once they have gone. PASS.
+- The phone's "Buy a car": the card lists the four cars with their colours; with 350 coins the three dearer ones are
+  greyed with why. Picking red and buying the estate: 450 coins paid, a red estate parked by the front door, a toast and
+  a life-story entry. The card then shows the car, the drive switch and "Sell it back for 225". PASS.
+- Home to the park with a car: out of the door to the car, it drives away, the Sim is in the park 5 game minutes after
+  setting off; without a car the same trip takes 35. Back home: the car drives in and parks with the Sim hidden in it,
+  then they get out and go in. PASS.
+- Work by car: set off at 08:29, at the office at 08:42 (by bus: 08:31 and 08:38; the bus leaves straight from the
+  front door, the car after a short walk to it). A day from 08:00 to 17:00 with free will, events and town
+  life on, two Sims at the office and one car: it went to work and back, nobody was left hidden, no errors. PASS.
+- Petrol: 10 coins on Monday morning, once, with a toast. PASS.
+- Save: a v10 save with a camper van loads with it parked outside; a v9 save loads with no car. PASS.

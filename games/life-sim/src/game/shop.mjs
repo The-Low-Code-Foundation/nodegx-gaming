@@ -97,3 +97,16 @@ export const sellPrice = (s) => Math.floor(s.price / 2);
 export const LOOK_COST = 20;
 // How lovely the flat must be (the sum of what is bought) to cheer up whoever is at home.
 export const LOVELY = 3;
+
+// Round 18 (task 06): cars, bought on the phone (the `buyCar` offer: page.mjs `openCars`), one a household. Not placed
+// in the home: it stands on the street outside the front door (dressing.mjs `streetTraffic`). The models are cars.mjs.
+//   id (its cars.mjs kind), icon, price; `colours` the ones it comes in (cars.mjs CAR_COLOURS)
+export const CARS = [
+  { id: 'hatch', kind: 'car', icon: '🚗', price: 300, colours: ['red', 'blue', 'yellow', 'silver', 'green'] },
+  { id: 'estate', kind: 'car', icon: '🚙', price: 450, colours: ['blue', 'silver', 'black', 'red', 'white'] },
+  { id: 'convertible', kind: 'car', icon: '🏎️', price: 600, colours: ['yellow', 'red', 'white', 'black'] },
+  { id: 'camper', kind: 'car', icon: '🚐', price: 800, colours: ['mint', 'white', 'yellow', 'blue'] }
+];
+// `petrol`: coins a week (Monday morning); `sell`: what a car sells back for (a share of its price).
+export const CAR = { petrol: 10, sell: 0.5 };
+export const carById = (id) => CARS.find((c) => c.id === id) ?? null;

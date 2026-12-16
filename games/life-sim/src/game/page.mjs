@@ -25,7 +25,8 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { makeSky, tick as tickDressing, daylight, partyDecor, weatherLook, greySky, snowman, seasonLook, eventDecor, splashLook, boardNotes } from '../dressing.mjs';
+import { makeSky, tick as tickDressing, daylight, partyDecor, weatherLook, greySky, snowman, seasonLook, eventDecor, splashLook, boardNotes, streetTraffic } from '../dressing.mjs';
+import { CAR_COLOURS } from '../cars.mjs';
 import { CANDIDATES, loadTemplate } from '../characters.mjs';
 import { buildPlace, STATIONS, MADE, measure, ghost, placementOf, houseFurniture, stallModel, wetPuddles, PUDDLE_TIME } from '../world.mjs';
 import { Sim } from '../sim.mjs';
@@ -40,7 +41,7 @@ import { Props } from './props.mjs';
 import { people } from './looks.mjs';
 import { createSim, lookControls } from './create.mjs';
 import { readSave, writeSave, clearSave, lifeState, restoreLife } from './save.mjs';
-import { SHOP, SHOP_KINDS, shopItem, CAMP_BED, COT, PET_BED, sellPrice, LOVELY, LOOK_COST, kindOf, FLAT_FURNITURE } from './shop.mjs';
+import { SHOP, SHOP_KINDS, shopItem, CAMP_BED, COT, PET_BED, sellPrice, LOVELY, LOOK_COST, kindOf, FLAT_FURNITURE, CARS, CAR, carById } from './shop.mjs';
 import { SIZES, EXTENSION, HOUSES, houseById, FLAT_LOOK, COLLEAGUE_HOUSES, NEIGHBOURS, awake, PARTY, INVITED, partyHouse, partyNow, GUEST, HOME_PARTY, STREET_SIZE, streetLayout, TOWN, makeTown, rollTown, townDice } from './town.mjs';
 import { blankLook } from './looks.mjs';
 import { makeProp, wear } from './props.mjs';
@@ -382,6 +383,8 @@ if (homeState.id !== 'flat' || homeState.size) {
 const household = { money: saved?.money ?? story?.money ?? START_MONEY, childcare: saved?.childcare ?? null, bread: saved?.bread ?? 0 };
 // Round 16, phase 5.2: the side earnings (skills.mjs): paintings not yet sold, the vegetables, today's odd job.
 household.side = skillsOn ? { ...freshSide(), ...(saved?.side ?? {}) } : null;
+// Round 18 (v10): the household's car ({ kind, colour, drive, paid: the week petrol was last paid }), or none.
+household.car = saved?.car && ['hatch', 'estate', 'camper', 'convertible'].includes(saved.car.kind) ? { ...saved.car } : null;
 async function makeSim(who, at, i, { name = null, look = null, body = null, ...opts } = {}) {
   const sim = new Sim(body ?? (await folk.body(who, look)), at);
   scene.add(sim.group);
@@ -405,6 +408,8 @@ async function makeSim(who, at, i, { name = null, look = null, body = null, ...o
   life.onDressUp = dressUp;
   life.mayLeave = mayLeave;
   life.via = via;
+  // Round 18: home by car (`parking`).
+  life.parking = parking;
   life.partnerOf = (other) => partners(life, other);
   life.onArrive = arrived;
   life.onDid = wished;
@@ -1237,11 +1242,123 @@ const frontDoor = (id) => street.items.find((i) => i.use?.front === id) ?? null;
 const busStop = street.items.find((i) => i.use?.offers === 'streetBus');
 const homeFront = () => homeState.id; // 'flat', or the id of the house they bought
 const inTown = (p) => !!p && (p === home || !!p.house);
-street.doorTo = (to) => (to === 'home' ? frontDoor(homeFront()) : houseById(to) ? frontDoor(to) : busStop);
-street.doorFor = (from) => (from === home ? frontDoor(homeFront()) : from?.house ? frontDoor(from.house) : busStop);
-function via(from, to) {
+// ---- cars (round 18, task 06: cars.mjs, shop.mjs CARS, dressing.mjs streetTraffic) ----
+// Parked cars and traffic on the street, and the household's own car (one at most), bought on the phone. It stands
+// outside the front door; a trip to somewhere beyond the street (the park, work) is by car while it is there: out of
+// the door to it, and it drives off; coming back, it drives in and parks, and they get out. The car is saved (v10).
+const traffic = streetTraffic({ w: street.bounds.w, d: street.bounds.d, fronts: street.street.fronts, seed: 7 });
+street.group.add(traffic.group);
+// Where it is: at home, `away` (with whoever drove it), or `arriving`.
+const car = { where: household.car ? 'home' : null, with: null };
+const far = (p) => !!p && p !== street && p !== home && !p.house;
+// The pavement by the car, outside the household's front door (the car parks on the road beside it).
+function carSpot() {
+  const door = frontDoor(homeFront());
+  return door ? new THREE.Vector3(door.obj.position.x + 0.8, 0, -street.bounds.d / 2 + 3.85) : null;
+}
+const carDoor = { spot: new THREE.Vector3(), facing: 0, car: true };
+function placeCar(state = car.where === 'home' ? 'parked' : 'away') {
+  const spot = carSpot();
+  if (spot) carDoor.spot.copy(spot);
+  traffic.setOwn(household.car, spot, state);
+}
+placeCar();
+// Whether `l` takes the car there: one of the household, the car at home, driving switched on, and somewhere far.
+const drives = (to, l) => !!l && lives.includes(l) && !!household.car && household.car.drive !== false && car.where === 'home' && far(places[to]);
+// Coming back in it: whoever drove it, from somewhere far.
+const drivesHome = (from, l) => !!l && car.where === 'away' && car.with === l && far(from);
+street.doorTo = (to, l) => {
+  if (l) l.byCar = drives(to, l);
+  return l?.byCar ? carDoor : to === 'home' ? frontDoor(homeFront()) : houseById(to) ? frontDoor(to) : busStop;
+};
+street.doorFor = (from, l) => (drivesHome(from, l) ? carDoor : from === home ? frontDoor(homeFront()) : from?.house ? frontDoor(from.house) : busStop);
+// Home in the car: hidden in it (`inCar`) until it has parked, then out and on (Life's `go`).
+function parking(l, from, place, go) {
+  if (place !== street || !drivesHome(from, l)) return false;
+  car.where = 'arriving';
+  l.inCar = true;
+  traffic.arrive(() => {
+    Object.assign(car, { where: 'home', with: null });
+    l.inCar = false;
+    go();
+  });
+  return true;
+}
+// Off in it: it pulls out and drives away once they have got in (they are there already: Life's arrival).
+function droveOff(l, p, from) {
+  if (from !== street || !l.byCar || !far(p)) return;
+  l.byCar = false;
+  Object.assign(car, { where: 'away', with: l });
+  traffic.leave();
+}
+// Petrol once a week (Monday from 06:00), and the car kept outside whichever home they live in.
+function carTick() {
+  if (!household.car) return;
+  const week = Math.floor(minutes / (7 * 1440));
+  if (household.car.paid !== week && weekday(minutes) === 0 && (minutes % 1440) >= 6 * 60) {
+    household.car.paid = week;
+    const paid = Math.min(CAR.petrol, household.money);
+    household.money -= paid;
+    toast(t('car.petrol', { coins: paid }));
+  }
+  const spot = carSpot();
+  if (car.where === 'home' && traffic.own.state === 'parked' && spot && Math.abs(spot.x - carDoor.spot.x) > 0.01) placeCar();
+}
+// The phone's card: the cars to buy (with a colour each), or the one they have (drive it or not, sell it).
+function openCars(l, pick = {}) {
+  l.card = null;
+  const mine = household.car;
+  if (mine) {
+    const c = carById(mine.kind), back = Math.round(c.price * CAR.sell);
+    openCard(l, 'cars', `<h2>${c.icon} ${t('car.yours', { car: t(`car.${mine.kind}`), colour: t(`car.colour.${mine.colour}`).toLowerCase() })}</h2><p class="intro">${t('car.yours.intro', { petrol: CAR.petrol })}</p>
+      <div class="choices"><button id="car-drive">${mine.drive !== false ? '✅' : '⬜'} ${t('car.drive')}<br><small>${t('car.drive.does')}</small></button>
+      <button id="car-sell" ${car.where !== 'home' ? 'disabled' : ''}>💰 ${t('car.sell', { coins: back })}${car.where !== 'home' ? ` <small>${t('car.sell.away')}</small>` : ''}</button></div>
+      <div class="actions"><button id="card-close">${t('ui.close')}</button></div>`);
+    $('card-close').onclick = closeCard;
+    $('car-drive').onclick = () => ((mine.drive = mine.drive === false), save(), openCars(l));
+    $('car-sell').onclick = () => {
+      household.money += back;
+      household.car = null;
+      car.where = null;
+      placeCar();
+      toast(t('car.sold', { car: t(`car.${mine.kind}`).toLowerCase(), coins: back }));
+      save();
+      closeCard();
+    };
+    return;
+  }
+  const rows = CARS.map((c) => {
+    const colour = pick[c.id] ?? c.colours[0], short = household.money < c.price;
+    const swatches = c.colours.map((k) => `<button class="swatch${k === colour ? ' on' : ''}" data-car="${c.id}" data-colour="${k}" title="${t(`car.colour.${k}`)}" style="background:#${CAR_COLOURS[k].toString(16).padStart(6, '0')}"></button>`).join('');
+    return `<div class="car-row"><span class="icon">${c.icon}</span><span><b>${t(`car.${c.id}`)}</b> <span class="cost">${t('ui.cost', { cost: c.price })}</span><br><small>${short ? t('ui.money.short', { name: l.name, cost: c.price }) : t(`car.${c.id}.does`)}</small><span class="swatches">${swatches}</span></span>
+      <button class="go" data-buy="${c.id}" ${short ? 'disabled' : ''}>${t('car.buy')}</button></div>`;
+  }).join('');
+  openCard(l, 'cars', `<h2>🚗 ${t('car.title')}</h2><p class="intro">${t('car.intro', { name: l.name, petrol: CAR.petrol })}</p>${rows}
+    <div class="actions"><button id="card-close">${t('ui.card.notNow')}</button></div>`);
+  $('card-close').onclick = closeCard;
+  for (const b of $('card').querySelectorAll('[data-colour]')) b.onclick = () => openCars(l, { ...pick, [b.dataset.car]: b.dataset.colour });
+  for (const b of $('card').querySelectorAll('[data-buy]')) b.onclick = () => buyCar(l, b.dataset.buy, pick[b.dataset.buy]);
+}
+function buyCar(l, id, colour) {
+  const c = carById(id);
+  if (!c || household.car || household.money < c.price) return;
+  household.money -= c.price;
+  household.car = { kind: id, colour: colour ?? c.colours[0], drive: true, paid: Math.floor(minutes / (7 * 1440)) };
+  car.where = 'home';
+  placeCar();
+  l.count('buyCar');
+  const named = t(`car.${id}`).toLowerCase();
+  milestone(c.icon, 'diary.car', { name: l.name, car: named });
+  toast(t('car.bought', { name: l.name, car: named }));
+  closeCard();
+  save();
+}
+// The way there (Life `via`): along the street, or straight there. Round 18: by car, along the street too.
+function via(from, to, l = null) {
   const there = places[to];
   if (from === street || !there) return null;
+  if (inTown(from) && drives(to, l)) return 'street';
+  if (inTown(there) && drivesHome(from, l)) return 'street';
   return (inTown(from) && (inTown(there) || there === park)) || (from === park && inTown(there)) ? 'street' : null;
 }
 // The name boards over the houses (who lives there, a party, for sale, yours) and the balloons at a party's gate.
@@ -1353,7 +1470,9 @@ function sendHome(l, key) {
   if (key) toast(t(key, { name: l.name }));
 }
 // Arriving somewhere (Life `onArrive`): a welcome at a friend's, a party's welcome (or a gatecrasher's), a house to buy.
-function arrived(l, p) {
+function arrived(l, p, from = null) {
+  // Round 18: off in the car.
+  if (lives.includes(l)) droveOff(l, p, from);
   // Round 16: where they have been (wants, dreams).
   if (lives.includes(l)) l.count(`go.${p === park ? 'park' : p === office ? 'office' : p === street ? 'street' : p === home ? 'home' : p.work ?? 'house'}`);
   if (p === home && lives.includes(l)) broughtHome(l);
@@ -1812,7 +1931,7 @@ function followSel() {
 
 // ---- clicking: a thing → its menu; the floor → go there; someone → what to do with them ----
 const ray = new THREE.Raycaster();
-const inView = (l) => l.present && l.place === view;
+const inView = (l) => l.present && l.place === view && !l.inCar;
 let down = null;
 renderer.domElement.addEventListener('pointerdown', (e) => {
   down = [e.clientX, e.clientY];
@@ -2119,7 +2238,7 @@ function stepKey(l, g, k) {
 }
 function wantCtx(l) {
   const f = factsOf(l);
-  return { traits: l.traits, likes: l.likes, goal: l.goal?.id ?? null, needs: l.needs, hour: (minutes % 1440) / 60, money: household.money, job: f.job, friends: f.friends, romance: f.romance, babies: f.babies, has: f.has, weather: weatherNow(), season: seasonNow(), off: offNow(), skills: skillsOn ? f.skills : null, pet: homePet()?.kind ?? null, board: townLifeOn };
+  return { traits: l.traits, likes: l.likes, goal: l.goal?.id ?? null, needs: l.needs, hour: (minutes % 1440) / 60, money: household.money, job: f.job, friends: f.friends, romance: f.romance, babies: f.babies, has: f.has, weather: weatherNow(), season: seasonNow(), off: offNow(), skills: skillsOn ? f.skills : null, pet: homePet()?.kind ?? null, board: townLifeOn, car: !!household.car };
 }
 function wantsTick() {
   if (!aimsOn) return;
@@ -3181,6 +3300,7 @@ function renderCards() {
   if (newBabies.length) return babyCard(newBabies.shift());
   if (newPets.length) return petCard(newPets.shift());
   for (const l of [sel, ...lives.filter((o) => o !== sel)]) if (l.card === 'pets') return openPets(l);
+  for (const l of [sel, ...lives.filter((o) => o !== sel)]) if (l.card === 'cars') return openCars(l);
   if (careAsk) return careCard();
   for (const l of [sel, ...lives.filter((o) => o !== sel)]) if (l.card === 'jobs') return openJobs(l);
 }
@@ -3253,6 +3373,8 @@ function snapshot() {
     deck: { ...deck, seen: { ...deck.seen } },
     // Round 18 (v9): the notice board's notes.
     notes: structuredClone(board),
+    // Round 18 (v10): the car.
+    car: household.car && { ...household.car },
     weather: weather && { ...weather },
     // Round 16, phase 6 (v8): the calendar.
     calendar: structuredClone(calendar),
@@ -3703,6 +3825,8 @@ function frame(now) {
   for (const b of babies) b.tick(gameDt, (minutes % 1440) / 60);
   petsTick(gameDt);
   drawPets(gameDt);
+  // Round 18: the street's cars (always: the household's may be on its way somewhere).
+  traffic.tick(gameDt, everyone.filter((l) => l.present && l.place === street).map((l) => l.sim.position), 1 - daylight((minutes % 1440) / 60));
   // Round 14: the blob shadow too (it was only hidden by a Sim's own update, which someone out of sight never gets: a
   // shadow lay in the middle of every floor).
   for (const l of everyone) if (!(l.sim.group.visible = inView(l)) && l.sim.blob) l.sim.blob.visible = false;
@@ -3732,6 +3856,7 @@ function frame(now) {
     wantsTick();
     eventsTick();
     notesTick();
+    carTick();
     weatherTick();
     renderPeople();
     renderToasts();
@@ -3785,6 +3910,7 @@ window.__life = {
   townLifeOn, townLife, townLifeTick, playTownDay, TOWNLIFE, babiesAt, newsText, npcs, openNews, reachTick, REACH, DRAWN, lastReach: null,
   // Round 18: the notice board's notes.
   board, pinNote, answerTownNote, notesTick, openPinNote, drawBoardNotes, lastNoteAnswer: null, get cardNow() { return card; },
+  traffic, car, openCars, buyCar, carDoor,
   // Round 16, phase 6.
   calendarOn, calendar, dateNow, seasonNow, weekendNow, calendarTick, SEASONS, TOWN_EVENTS, birthdayOf, birthdayToday, birthdayHere, npcBirthday, get fair() { return fair; }, townEventsTick, weekendTick, leanOf, lieInNow, offToday,
   weatherNow, weatherTick, get weather() { return weather && { ...weather }; }, set weatherId(id) { weather = { day: Math.floor(minutes / 1440), id, told: true }; }, snowmen, weatherFx, ducks, splashFx, wetPuddles: (k) => { for (const p of [park, street]) if (p) wetPuddles(p.items, k); },

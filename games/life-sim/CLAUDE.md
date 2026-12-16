@@ -70,6 +70,7 @@ Time: one game minute a second at speed 1 (`SPEEDS` in `life.mjs`). Every need n
 - `pets.mjs`: a cat or a dog (round 16, phase 5.4): `PETS` (model, size, names), `PET_NEEDS` (hunger, play, love),
   `PET_OFFERS` at the basket (feed, play, stroke) and the phone (adopt), `addPets`, and `Pet` (its needs; it sulks,
   never comes to harm). The models are `assets/animals/` (CREDITS.md).
+- `cars.mjs` (in `src/`): the four cars, made in code, and `carFleet` (round 18).
 - `notes.mjs`: notes on the street's notice board (round 18): `NOTES` (what the household can pin, who answers and the
   card they bring), `TOWN_NOTES` (the town's own), `pickAnswer`, `pickTownNote`.
 - `calendar.mjs`: the calendar (round 16, phase 6): `SEASONS` (a week each: the weather's odds, the planter's crop, free
@@ -78,8 +79,8 @@ Time: one game minute a second at speed 1 (`SPEEDS` in `life.mjs`). Every need n
 - `baby.mjs`, `childcare.mjs`: the baby's needs and names; the nanny and the nursery.
 - `create.mjs`, `looks.mjs`: make-your-Sim screen; a Sim's look as data and how it is dressed.
 - `props.mjs`: what is in a Sim's hands or on the table, the eating motion, wedding clothes.
-- `save.mjs`: the save in `localStorage` (`lifesim.save.v1` key, format v9 since round 18 (the board's notes; an older
-  save loads with an empty board), v8 since round 16 phase 6; a v1 to v7 save
+- `save.mjs`: the save in `localStorage` (`lifesim.save.v1` key, format v10 since round 18 (v9: the board's notes, an older
+  save loads with an empty board; v10: the household's car, an older save loads with none), v8 since round 16 phase 6; a v1 to v7 save
   from an earlier round still loads and is upgraded: the classic town, traits and likes rolled for everyone, no dream
   yet (a "Pick a dream" button), new wishes, 0 happy points, a life story that starts with "before this story", a fresh
   event deck and the day's weather rolled; the town as made, and town life starting that day; no side earnings; the
@@ -147,7 +148,8 @@ The houses' fronts stand in a row on the street (`lifeStreet`), the flat's block
 house, from one house to another, or from home to the park and back is along the street: the page's `via` tells
 `Life.travel` to come out onto the street at the door they left by, walk to the other door, and go in (one to-do item
 throughout). The street's `doorTo(to)` and `doorFor(fromPlace)` say which door: your home's front (`homeState.id`), a
-house's, or the bus stop (the park). The office is still straight there and back by bus. Clicking a house's door, its
+house's, or the bus stop (the park). The office is still straight there and back by bus, unless the household has a car (round 18): then it is out of the
+front door to the car, along the street. Clicking a house's door, its
 front or its name board opens `openDoorMenu` in `page.mjs` (knock, go to the party or gatecrash it, look round, buy, go
 in, the town map), even while the one you look after is indoors: they walk out to it. The places bar's 🗺️ opens the
 old town card (extensions, a party at home).
@@ -330,7 +332,7 @@ Save v8 keeps `calendar` (start, the last day done, what was told and advertised
 
 Checks: [tests/r17-polish.md](tests/r17-polish.md).
 
-## Round 18: fitting the furniture, puddles, new pets, notes on the board
+## Round 18: fitting the furniture, puddles, new pets, notes on the board, cars
 
 - A pot of flowers is made in code (`world.mjs` `MADE.FLOWER_POT`).
 - Lying: `world.mjs` `lieProfile` reads each bed model once (rays down: the mattress, the pillow, the headboard's inside
@@ -358,6 +360,14 @@ Checks: [tests/r17-polish.md](tests/r17-polish.md).
   wet (`wetPuddles`, page.mjs `puddlesTick`). Their offer (actions.mjs `puddle`) is only in the rain; `act: 'splash'`
   jumps (sim.mjs `splashAbout`, counted in `sim.splashes`) and the page throws up drops at each landing
   (dressing.mjs `splashLook`, page.mjs `splashTick`). To add a puddle, push a `PUDDLE` placement with `PUDDLE_USE`.
+- Cars (task 06): the models are `src/cars.mjs` (made in code; `carFleet` is one `InstancedMesh` a model, the paint
+  coloured per car, the lights lit per car at night). The street's parked cars, traffic and the household's own car
+  are `dressing.mjs` `streetTraffic` (`setOwn`, `leave`, `arrive`, `tick`). The cars for sale are `shop.mjs` `CARS`
+  and `CAR` (petrol, the sell-back share); the phone's `buyCar` opens page.mjs
+  `openCars`. Driving: the page's `via` sends a trip through the street when `drives(to, l)`, the street's `doorTo` and
+  `doorFor` give `carDoor` (the pavement by the car), `droveOff` (from `arrived`) drives it away and Life's `parking`
+  hook keeps the Sim hidden (`l.inCar`) until it has parked. `household.car` is saved (v10). To add a car: a model in
+  `MODELS` in cars.mjs, an entry in `CARS`, its words (`car.<id>`, `car.<id>.does`).
 
 Checks: [tests/r18-fit.md](tests/r18-fit.md). The round's tasks: [tasks/](tasks/README.md).
 

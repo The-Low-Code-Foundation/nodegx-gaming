@@ -255,3 +255,11 @@ h3 button.small { margin-left: 8px; padding: 2px 8px; font-size: 12px; border-ra
 #card .note-pick button.on { background: #2b6cc4; color: #fff; border-color: #2b6cc4; }
 #card .note-paper { margin: 12px auto 4px; max-width: 320px; padding: 14px 16px; font-size: 15px; line-height: 1.4; border-radius: 3px; color: #3a3026;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18); transform: rotate(-1.2deg); border: 1px solid rgba(0, 0, 0, 0.08); }
+/* Round 18 (task 06): the cars' card. */
+#card .car-row { display: flex; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid rgba(0, 0, 0, 0.06); }
+#card .car-row > .icon { font-size: 28px; }
+#card .car-row > span:nth-child(2) { flex: 1; }
+#card .car-row small { opacity: 0.7; }
+#card .car-row .swatches { display: flex; gap: 6px; margin-top: 6px; }
+#card .car-row .swatches button { width: 22px; height: 22px; }
+#card .car-row button.go[disabled] { opacity: 0.45; cursor: default; }

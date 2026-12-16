@@ -13,6 +13,7 @@
 | The six buildings, `2Story_*`, `3Story_*`, `4Story_Mat` (Ultimate Buildings Pack) | `assets/scenery/` | Quaternius | CC0 (the pack page states CC0, checked 2026-11-21) | https://quaternius.com/packs/ultimatetexturedbuildings.html, via the showcase (folder `buildings_pack_3`, pack `buildings_pack_2`) |
 | The TV, `TV_1` (Cyberpunk Game Kit) | `assets/scenery/` | Quaternius | CC0 (the pack page states CC0, checked 2026-11-21) | https://quaternius.com/packs/cyberpunkgamekit.html, via the showcase (`cyberpunk_pack`) |
 | The pet cat and dog (round 18), `pet-cat.glb` and `pet-dog.glb`, with their clips; also the vet's patients | `assets/animals/` | Made for this game, built from a script in Blender (`tools/pets/build_pets.py`) | GPL-3.0, as the code | this repository |
+| The cars (round 18): the hatchback, estate, camper van and convertible | `src/cars.mjs` | Made for this game, in code | GPL-3.0, as the code | this repository |
 | Work-station question banks | `src/game/school/rocket.mjs` | NodeGX project (Rocket School and Star Class templates) | MIT, as the code | https://nodegx.io |
 
 Which pack each Quaternius file is from: matched by name against the showcase's `public/glb/` folders, and byte for
