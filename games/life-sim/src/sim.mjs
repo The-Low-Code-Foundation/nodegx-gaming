@@ -4,6 +4,40 @@ import * as THREE from 'three';
 import { Face } from './face.mjs';
 
 const TURN_SPEED = 8;
+
+// Round 18: a pose laid over the playing clip, joint by joint: [bone slot, axis, degrees]. The axis is in the Sim's
+// own frame (x: their left, y: up their body, z: the way they face), or 'self' (a twist round the bone's own length).
+// Each bone turns from where the clip and the bones before it left it, so a pose keeps the clip's breathing.
+export const POSES = {
+  // Asleep on their back: knees a little up, feet relaxed, one hand on the tummy, the head on the pillow, turned aside.
+  sleep: [
+    ['leftUpperLeg', [1, 0, 0], -14], ['rightUpperLeg', [1, 0, 0], -8], ['leftUpperLeg', [0, 0, 1], 5], ['rightUpperLeg', [0, 0, 1], -6],
+    ['leftLowerLeg', [1, 0, 0], 22], ['rightLowerLeg', [1, 0, 0], 12],
+    ['leftFoot', [1, 0, 0], 30], ['rightFoot', [1, 0, 0], 34],
+    ['leftUpperArm', [1, 0, 0], -12], ['leftUpperArm', [0, 0, 1], 18], ['leftLowerArm', [1, 0, 0], -16],
+    ['rightLowerArm', [1, 0, 0], -62], ['rightUpperArm', 'self', -80], ['rightUpperArm', [1, 0, 0], -8],
+    ['neck', [1, 0, 0], 12], ['head', [1, 0, 0], 10], ['head', [0, 1, 0], 22]
+  ]
+};
+// Asleep on a pillow `lift` metres above the mattress: the neck and head bend forward just enough to rest on it.
+function sleepPose(lift, side) {
+  const bend = THREE.MathUtils.clamp((Math.atan2(lift, 0.26) * 180) / Math.PI, 8, 40);
+  const pose = POSES.sleep.map(([bone, axis, deg]) => [bone, axis, axis[0] === 1 && bone === 'neck' ? bend * 0.55 : axis[0] === 1 && bone === 'head' ? bend * 0.45 : deg]);
+  return side ? mirrored(pose) : pose;
+}
+// The other side of a bed lies the other way round: left for right, and turns about up and forward reversed.
+const mirrored = (pose) => pose.map(([bone, axis, deg]) => [
+  bone.replace(/^left|^right/, (m) => (m === 'left' ? 'right' : 'left')),
+  axis,
+  axis === 'self' || axis[0] === 0 ? -deg : deg
+]);
+// How far the hips' bone sits above the mattress on their back, and the top of the head beyond the head's bone.
+const HIP_LIFT = 0.1, CROWN = 0.21;
+// The sit clips put the hips this far behind where the Sim stood, and the seat of the trousers this high.
+// A seated thigh's length, from the hips' bone to just past the knee.
+const SIT_HIPS = 0.29, SIT_BOTTOM = 0.41, SIT_KNEES = 0.38;
+const RAY = new THREE.Raycaster(), DOWN = new THREE.Vector3(0, -1, 0);
+const _v = new THREE.Vector3(), _a = new THREE.Vector3(), _q = new THREE.Quaternion(), _p = new THREE.Quaternion(), _g = new THREE.Quaternion();
 let nextId = 1;
 
 // A soft dark disc under each Sim, instead of drawing every body again into the sun's shadow map.
@@ -130,7 +164,7 @@ export class Sim {
     this.chatty = /Meeting|bench|Relax|Watch TV/.test(label);
     this.face.mood =
       item?.use?.act === 'sleep' ? 'asleep'
-      : item?.use?.act === 'dance' || /flowers|ducks|snack|Eat/.test(label) ? 'happy'
+      : item?.use?.act === 'dance' || item?.use?.act === 'splash' || /flowers|ducks|snack|Eat/.test(label) ? 'happy'
       : /Work|papers|file/i.test(label) ? (r < 0.15 ? 'sleepy' : r < 0.25 ? 'angry' : 'neutral')
       : r < 0.45 ? 'happy' : r < 0.55 ? 'surprised' : r < 0.65 ? 'sad' : 'neutral';
   }
@@ -140,30 +174,154 @@ export class Sim {
     const act = how?.act ?? item.use.act;
     this.state = act;
     if (how) {
-      if (act === 'sit') this.play('Sitting_Enter', { once: true, fade: 0.15, then: () => this.play(how.clip ?? 'Sitting_Idle_Loop', { fade: 0.3 }) });
+      if (act === 'sit') this.sitOn(item), this.play('Sitting_Enter', { once: true, fade: 0.15, then: () => this.play(how.clip ?? 'Sitting_Idle_Loop', { fade: 0.3 }) });
       else if (act === 'sleep') this.lieDown(item);
+      else if (act === 'splash') this.splashAbout();
       else this.play(how.clip ?? (act === 'dance' ? 'Dance_Loop' : 'Interact'), { fade: 0.3 });
       how.started?.();
       return;
     }
     this.feel(item);
-    if (act === 'sit') this.play('Sitting_Enter', { once: true, fade: 0.15, then: () => this.play('Sitting_Idle_Loop', { fade: 0.3 }) });
+    if (act === 'sit') this.sitOn(item), this.play('Sitting_Enter', { once: true, fade: 0.15, then: () => this.play('Sitting_Idle_Loop', { fade: 0.3 }) });
     else if (act === 'sleep') this.lieDown(item);
     else if (act === 'dance') this.play('Dance_Loop', { fade: 0.3 });
+    else if (act === 'splash') this.splashAbout();
     else if (act === 'pickup') this.play('PickUp_Table', { once: true, then: () => this.finish() });
     else this.play('Interact', { once: true, then: () => this.play('Interact', { once: true, fade: 0.1, then: () => this.finish() }) });
   }
 
+  // Round 18: splashing in a puddle: a jump with both feet, again and again.
+  // `splashes` counts the landings (the page throws up water at each one, page.mjs `splashTick`).
+  splashAbout() {
+    const jump = () => {
+      if (this.state !== 'splash') return;
+      this.play('Jump_Start', { once: true, fade: 0.12, timeScale: 1.2, then: () => {
+        if (this.state !== 'splash') return;
+        this.splashes = (this.splashes ?? 0) + 1;
+        this.play('Jump_Land', { once: true, fade: 0.06, then: jump });
+      } });
+    };
+    jump();
+  }
+
   // No sleeping clip in the free library: lie the standing idle down on the mattress, slowed to breathing.
-  // The body's up runs to the headboard, its face to the ceiling.
+  // The body's up runs to the headboard, its face to the ceiling. Round 18: posed asleep (POSES.sleep, the other way
+  // round on a double bed's second side), and laid on the bed's measured mattress with the head on the pillow, short of
+  // the headboard (world.mjs `lieProfile`); a bed with no measurements keeps the old fixed numbers.
   lieDown(item) {
-    const { head, feet, top } = item.bed;
+    const { head, feet, top, lie } = item.bed;
     const faceUp = new THREE.Vector3(0, 1, 0);
     const left = new THREE.Vector3().crossVectors(head, faceUp);
     this.group.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(left, head, faceUp));
-    this.group.position.copy(feet).setY(top * 0.78 + 0.1);
-    this.settleHair();
+    this.group.position.copy(feet).setY(lie ? lie.mattress + HIP_LIFT : top * 0.78 + 0.1);
     this.play('Idle_Loop', { fade: 0, timeScale: 0.35 });
+    this.hold(sleepPose(lie ? lie.pillow - lie.mattress : 0.1, item.side), 'sleep');
+    if (lie) this.settleInBed(item.bed);
+    this.settleHair();
+  }
+
+  // Round 18: sitting on what is really there. The sit clips sit down at a fixed height a fixed way behind the Sim, so a
+  // deep sofa had them perched on its front edge above the cushion. Rays down onto the thing along the Sim's line find
+  // the seat's height and its backrest; the Sim slides back and down onto it while sitting down, and out again while
+  // getting up (update()).
+  sitOn(item) {
+    this.seat = null;
+    const list = item.instances, meshes = list?.map(([m]) => m);
+    if (!meshes?.length) return;
+    const fwd = new THREE.Vector3(Math.sin(item.facing), 0, Math.cos(item.facing)), from = this.position.clone();
+    const across = new THREE.Vector3(fwd.z, 0, -fwd.x);
+    // The highest of three rays across the seat: one down the middle can fall into the seam between two cushions.
+    const top = (along) => {
+      let y = null;
+      for (const side of [-0.15, 0, 0.15]) {
+        RAY.set(from.clone().addScaledVector(fwd, along).addScaledVector(across, side).setY(3), DOWN);
+        const hit = RAY.intersectObjects(meshes, false).find((h) => list.some(([m, i]) => m === h.object && i === h.instanceId));
+        if (hit && (y === null || hit.point.y > y)) y = hit.point.y;
+      }
+      return y;
+    };
+    const seatY = top(-SIT_HIPS);
+    if (seatY === null || seatY > 0.8) return;
+    // The seat's front edge, and the backrest's face: going back from where the Sim stands, the first place with
+    // something under it, and the first place well above the seat. Sit back until the knees are just over the front
+    // edge (a deep sofa), but not into the backrest (a dining chair stays as it was).
+    let front = null, back = null;
+    for (let a = 0.1; a > -1.2 && back === null; a -= 0.025) {
+      const y = top(a);
+      if (front === null && y !== null) front = a;
+      if (y !== null && y > seatY + 0.2) back = a;
+    }
+    const hips = Math.max((front ?? 0) - SIT_KNEES, back === null ? -SIT_HIPS : back + 0.15);
+    const shift = THREE.MathUtils.clamp(hips + SIT_HIPS, -0.5, 0.05);
+    const y = top(-SIT_HIPS + shift) ?? seatY;
+    const dy = THREE.MathUtils.clamp(y + 0.008 - SIT_BOTTOM, -0.25, 0.25);
+    const dur = this.body.clips.Sitting_Enter?.duration ?? 1;
+    this.seat = { offset: fwd.multiplyScalar(shift).setY(dy), k: 0, dir: 1, dur };
+    // A seat higher than the clip's: the thighs slope down, the shins stay upright and the toes point, so the feet
+    // still reach the floor. Faded in and out with the slide.
+    if (dy > 0.02) {
+      const t = (Math.asin(Math.min(dy, 0.18) / 0.45) * 180) / Math.PI;
+      this.hold(['left', 'right'].flatMap((s) => [[`${s}UpperLeg`, [1, 0, 0], t], [`${s}LowerLeg`, [1, 0, 0], -t], [`${s}Foot`, [1, 0, 0], t * 0.9]]), ['sit', 'standing-up']);
+      this.pose.weight = 0;
+      this.pose.seat = true;
+    }
+  }
+
+  // The Sim's bones by slot (`ls_head`…), and each one's turn as first seen, to put back what a clip doesn't move.
+  slots() {
+    if (!this.bones) {
+      this.bones = {};
+      this.body.outer.traverse((o) => o.isBone && o.name.startsWith('ls_') && (this.bones[o.name.slice(3)] = o));
+      this.restOf = {};
+    }
+    return this.bones;
+  }
+
+  // Keep a pose while the Sim is in `state` (one or a list; update() lays it over the clip every frame); `null` lets go.
+  // `pose.weight` (0 to 1) scales every turn in it.
+  hold(pose, state) {
+    this.unpose();
+    if (!pose) return;
+    const bones = this.slots();
+    for (const [name] of pose) if (bones[name] && !this.restOf[name]) this.restOf[name] = bones[name].quaternion.clone();
+    this.pose = { list: pose, states: [].concat(state), weight: 1 };
+    this.mixer.update(0);
+    this.applyPose();
+  }
+
+  unpose() {
+    if (!this.pose) return;
+    for (const [name] of this.pose.list) if (this.restOf[name]) this.bones[name].quaternion.copy(this.restOf[name]);
+    this.pose = null;
+  }
+
+  applyPose() {
+    this.group.updateMatrixWorld(true);
+    this.group.getWorldQuaternion(_g);
+    for (const [name, axis, deg] of this.pose.list) {
+      const b = this.bones[name];
+      if (!b) continue;
+      b.updateWorldMatrix(true, false);
+      if (axis === 'self') {
+        const child = b.children.find((c) => c.isBone);
+        if (!child) continue;
+        _a.copy(child.getWorldPosition(_v).sub(b.getWorldPosition(new THREE.Vector3()))).normalize();
+      } else _a.set(axis[0], axis[1], axis[2]).applyQuaternion(_g);
+      _q.setFromAxisAngle(_a, (deg * this.pose.weight * Math.PI) / 180).multiply(b.getWorldQuaternion(_p));
+      b.quaternion.copy(b.parent.getWorldQuaternion(_p).invert().multiply(_q));
+      b.updateMatrixWorld(true);
+    }
+  }
+
+  // Slide the lying body along the bed until the top of the head is just short of the headboard, and down onto the
+  // mattress by the hips. Sims are of different heights, so it is measured on the posed body, not assumed.
+  settleInBed(bed) {
+    const { lie, head } = bed, bones = this.slots();
+    this.group.updateMatrixWorld(true);
+    const crown = bones.head.getWorldPosition(new THREE.Vector3()).addScaledVector(head, CROWN);
+    this.group.position.addScaledVector(head, lie.stop - 0.04 - crown.sub(lie.centre).dot(head));
+    this.group.position.y += lie.mattress + HIP_LIFT - bones.hips.getWorldPosition(_v).y;
+    this.group.updateMatrixWorld(true);
   }
 
   // Something done where the Sim stands (a phone call, a stretch): up from the last thing first. game/life.mjs ends
@@ -196,8 +354,10 @@ export class Sim {
     const was = this.state;
     if (was === 'sit') {
       this.state = 'standing-up';
+      if (this.seat) this.seat.dir = -1;
       this.play('Sitting_Exit', { once: true, fade: 0.15, then: () => (this.release(), then()) });
     } else if (was === 'sleep') {
+      this.unpose();
       this.group.rotation.set(0, this.using.facing, 0);
       this.group.position.copy(this.using.spot);
       this.settleHair();
@@ -236,7 +396,21 @@ export class Sim {
   }
 
   update(dt, sims) {
+    // A held pose: its bones back as the clip found them, the clip, then the pose over it; let go once the Sim is
+    // doing something else.
+    if (this.pose && !this.pose.states.includes(this.state)) this.unpose();
+    if (this.pose) for (const [name] of this.pose.list) this.bones[name]?.quaternion.copy(this.restOf[name]);
     this.mixer.update(dt);
+    if (this.pose) this.applyPose();
+    if (this.seat) {
+      const seat = this.seat, k = THREE.MathUtils.clamp(seat.k + (seat.dir * dt) / seat.dur, 0, 1);
+      const ease = (t) => t * t * (3 - 2 * t);
+      this.position.addScaledVector(seat.offset, ease(k) - ease(seat.k));
+      seat.k = k;
+      if (this.pose?.seat) this.pose.weight = ease(k);
+      if (seat.dir < 0 && k === 0) (this.seat = null), this.pose?.seat && this.unpose();
+      else if (this.state !== 'sit' && this.state !== 'standing-up') (this.position.addScaledVector(seat.offset, -ease(k)), (this.seat = null));
+    }
     if (this.standIn && (this.standIn.left -= dt) <= 0) {
       const then = this.standIn.then;
       this.standIn = null;

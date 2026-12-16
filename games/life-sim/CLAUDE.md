@@ -327,6 +327,26 @@ Save v8 keeps `calendar` (start, the last day done, what was told and advertised
 
 Checks: [tests/r17-polish.md](tests/r17-polish.md).
 
+## Round 18: fitting the furniture, puddles
+
+- A pot of flowers is made in code (`world.mjs` `MADE.FLOWER_POT`).
+- Lying: `world.mjs` `lieProfile` reads each bed model once (rays down: the mattress, the pillow, the headboard's inside
+  face; a double bed's halves each on their own line, `twinOf`), kept in the bed's `bed.lie`. `sim.mjs` `lieDown` holds
+  `POSES.sleep` and `settleInBed` slides the body until the head is on the pillow.
+- A pose layer (`sim.mjs`): `hold(pose, states)` lays `[bone slot, axis, degrees]` turns over whatever clip plays, in the
+  Sim's own frame, every frame while the Sim is in one of `states`; `pose.weight` fades it. Add a pose to `POSES`.
+- Sitting: `Sim.sitOn` reads the seat under the Sim when they sit (rays down onto the thing: its height, front edge and
+  backrest) and slides them onto it during `Sitting_Enter` (`this.seat`), back off during `Sitting_Exit`. The sit clip's
+  numbers are `SIT_HIPS`, `SIT_BOTTOM` and `SIT_KNEES`. A new seat needs nothing; a seat far off a person's size should
+  get a smaller `fit` (the sofas are 0.75).
+- A thing's `use.gap` sets how far in front of it a Sim stands (the pet's basket: 0.22, to kneel and reach the pet).
+- Puddles (`world.mjs` `PUDDLE`, `use.puddle`): things in the park and on the street, off the walk grid, drawn only while
+  wet (`wetPuddles`, page.mjs `puddlesTick`). Their offer (actions.mjs `puddle`) is only in the rain; `act: 'splash'`
+  jumps (sim.mjs `splashAbout`, counted in `sim.splashes`) and the page throws up drops at each landing
+  (dressing.mjs `splashLook`, page.mjs `splashTick`). To add a puddle, push a `PUDDLE` placement with `PUDDLE_USE`.
+
+Checks: [tests/r18-fit.md](tests/r18-fit.md). The round's tasks: [tasks/](tasks/README.md).
+
 ## How to add a house to the street (the nearest thing to a level)
 
 Round 16: `HOUSES` is filled by `makeTown`. The classic town (seed 0) is the `CLASSIC` list; a seeded town follows

@@ -18,18 +18,18 @@
 //   skills     { skill: ×n } (round 16, phase 5; skills.mjs): that skill's points (a sporty Sim gains fitness faster)
 // Nothing here harms a Sim: a grumpy Sim grumbles, a clumsy one says "oops".
 export const TRAITS = {
-  cheerful: { icon: '😄', opposite: 'grumpy', always: 'sunny', received: { any: 0.05 }, skills: { music: 1.2, charm: 1.1 } },
+  cheerful: { icon: '😄', opposite: 'grumpy', always: 'sunny', received: { any: 0.05 }, likes: { splashPuddles: 1.5 }, skills: { music: 1.2, charm: 1.1 } },
   grumpy: { icon: '😒', opposite: 'cheerful', decay: { social: 0.75 }, always: 'grumbly', received: { any: -0.08, joke: -0.1 }, likes: { tv: 1.3, tinker: 1.3 }, skills: { charm: 0.7, handiness: 1.1 } },
   foodie: { icon: '🍝', decay: { hunger: 1.2 }, likes: { cook: 1.8, eat: 1.4, eatPizza: 1.6, snack: 1.3, hotChocolate: 1.5, tendGarden: 1.3 }, after: { eat: 'yum', eatPizza: 'yum' }, skills: { cooking: 1.4, gardening: 1.1 } },
   lazy: { icon: '🛋️', opposite: 'sporty', decay: { energy: 1.2 }, likes: { tv: 1.5, sitDown: 1.6, nap: 1.6, rest: 1.5, sitBench: 1.4, dance: 0.6, stretch: 0.5, washUp: 0.6, workout: 0.4 }, after: { nap: 'cosyNap' }, skills: { fitness: 0.6, gardening: 0.8 } },
-  sporty: { icon: '🏃', opposite: 'lazy', decay: { energy: 0.85, hygiene: 1.15 }, likes: { dance: 1.8, stretch: 2.2, tv: 0.7, workout: 2.2 }, after: { dance: 'pumped', stretch: 'pumped', workout: 'pumped' }, skills: { fitness: 1.5 } },
+  sporty: { icon: '🏃', opposite: 'lazy', decay: { energy: 0.85, hygiene: 1.15 }, likes: { splashPuddles: 1.6, dance: 1.8, stretch: 2.2, tv: 0.7, workout: 2.2 }, after: { dance: 'pumped', stretch: 'pumped', workout: 'pumped' }, skills: { fitness: 1.5 } },
   bookworm: { icon: '📚', likes: { read: 2, study: 1.8, stargaze: 1.6, dance: 0.8 }, learn: 1.3, after: { read: 'goodBook' } },
   chatty: { icon: '🗣️', opposite: 'shy', decay: { social: 1.3 }, social: 1.5, likes: { phone: 1.6, text: 1.3, practiseCharm: 1.3 }, chance: { chat: 0.05 }, skills: { charm: 1.4 } },
   shy: { icon: '🙈', opposite: 'chatty', decay: { social: 0.7 }, social: 0.7, likes: { read: 1.3, phone: 0.7, paint: 1.3 }, chance: { any: -0.05 }, after: { read: 'quietTime' }, skills: { charm: 0.6, painting: 1.2 } },
   romantic: { icon: '🌹', likes: { flirt: 2, kissCheek: 1.8, compliment: 1.5, stargaze: 1.4, paint: 1.4, playMusic: 1.4 }, chance: { flirt: 0.1, askDate: 0.1 }, received: { flirt: 0.05 }, skills: { charm: 1.2, painting: 1.2, music: 1.2 } },
-  joker: { icon: '🤡', likes: { joke: 2.2, tv: 1.2, playMusic: 1.3 }, chance: { joke: 0.15 }, received: { joke: 0.1 }, skills: { charm: 1.2 } },
-  neat: { icon: '🧽', opposite: 'messy', decay: { hygiene: 1.15 }, likes: { washUp: 1.8, shower: 1.4, washHands: 1.4, bath: 1.4, tinker: 1.4, tendGarden: 1.3 }, after: { washUp: 'spotless' }, skills: { handiness: 1.25, gardening: 1.2 } },
-  messy: { icon: '🧦', opposite: 'neat', decay: { hygiene: 0.85 }, likes: { washUp: 0.4, shower: 0.8, paint: 1.3 }, ignores: ['stinky'], skills: { painting: 1.2 } },
+  joker: { icon: '🤡', likes: { splashPuddles: 1.6, joke: 2.2, tv: 1.2, playMusic: 1.3 }, chance: { joke: 0.15 }, received: { joke: 0.1 }, skills: { charm: 1.2 } },
+  neat: { icon: '🧽', opposite: 'messy', decay: { hygiene: 1.15 }, likes: { splashPuddles: 0.4, washUp: 1.8, shower: 1.4, washHands: 1.4, bath: 1.4, tinker: 1.4, tendGarden: 1.3 }, after: { washUp: 'spotless' }, skills: { handiness: 1.25, gardening: 1.2 } },
+  messy: { icon: '🧦', opposite: 'neat', decay: { hygiene: 0.85 }, likes: { splashPuddles: 1.4, washUp: 0.4, shower: 0.8, paint: 1.3 }, ignores: ['stinky'], skills: { painting: 1.2 } },
   nightOwl: { icon: '🦉', nightDecay: { energy: 0.5 }, morningDecay: { energy: 1.4 }, likes: { stargaze: 1.8, tv: 1.2, playMusic: 1.3 }, after: { stargaze: 'starry' }, skills: { music: 1.2 } },
   clumsy: { icon: '🤕', likes: { dance: 1.2 }, chance: { any: -0.03 }, skills: { handiness: 0.6, cooking: 0.85 }, after: { cook: { moodlet: 'oops', chance: 0.3 }, washUp: { moodlet: 'oops', chance: 0.2 }, dance: { moodlet: 'oops', chance: 0.15 } } }
 };

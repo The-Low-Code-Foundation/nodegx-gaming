@@ -142,3 +142,9 @@ activities and dislikes don't include painting, music, a workout, gardening, tin
 about the pet or the new hobbies; no wishes for selling paintings, picking vegetables, busking or odd jobs; nothing
 from phases 5 and 6 to buy with happy points; a "Town champion" dream (a rosette at each town event); snow doesn't stop
 busking, the bench or the garden; busking has no guitar; and each season one thing to do only then, as the snowman is.
+
+## Round 18: from play-testing
+
+Six tasks, one file each, in [tasks/](tasks/README.md): a pot of flowers that has flowers; Sims that fit the furniture
+(beds, seats, the table, the pet); puddles you can see and splash in; a new cat and dog made in Blender; putting your
+own note on the notice board; and cars, to drive and to see in the town. None is started.

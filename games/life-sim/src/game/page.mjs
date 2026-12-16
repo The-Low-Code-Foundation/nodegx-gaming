@@ -25,9 +25,9 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { makeSky, tick as tickDressing, daylight, partyDecor, weatherLook, greySky, snowman, seasonLook, eventDecor } from '../dressing.mjs';
+import { makeSky, tick as tickDressing, daylight, partyDecor, weatherLook, greySky, snowman, seasonLook, eventDecor, splashLook } from '../dressing.mjs';
 import { CANDIDATES, loadTemplate } from '../characters.mjs';
-import { buildPlace, STATIONS, MADE, measure, ghost, placementOf, houseFurniture, stallModel } from '../world.mjs';
+import { buildPlace, STATIONS, MADE, measure, ghost, placementOf, houseFurniture, stallModel, wetPuddles, PUDDLE_TIME } from '../world.mjs';
 import { Sim } from '../sim.mjs';
 import { Life, SPEEDS, SKILL_LEVELS, skillLevel } from './life.mjs';
 import { NEEDS, MOODLETS, EMOTIONS } from './needs.mjs';
@@ -1109,6 +1109,7 @@ async function spotFor(s, want) {
 // the office only on work days): they come into view when you arrive, and go when you leave.
 const GO_HOME = { id: 'goHome', act: 'travel', travel: 'home', minutes: 1, gives: {}, icon: '🏠', free: false };
 const GO_AWAY = { id: 'goHome', act: 'travel', travel: 'away', minutes: 1, gives: {}, icon: '🏠', free: false };
+const GO_STREET = { id: 'goStreet', act: 'travel', travel: 'street', minutes: 1, gives: {}, icon: '🚪', free: false };
 const goTo = (id) => ({ id: 'goVisit', act: 'travel', travel: id, minutes: 1, gives: {}, icon: houseById(id)?.kind === 'sale' ? '🪧' : '🏡', free: false });
 const neighbours = [];
 const guests = []; // { life, comesAt, until, arrived }: friends invited round to your home
@@ -1793,7 +1794,8 @@ renderer.domElement.addEventListener('pointerup', (e) => {
     // Round 16, phase 4.2: the notice board (or its name board): what has changed in the town. Read from anywhere.
     if (item?.use?.board || h.object.userData.board) return openNews();
     if (item?.use?.front) return openDoorMenu(item, e.clientX, e.clientY);
-    if (away && item?.use?.offers !== 'streetBus') continue;
+    // Round 18: a puddle on the street too (they go out to it).
+    if (away && item?.use?.offers !== 'streetBus' && !item?.use?.puddle) continue;
     if (item && offersFor(item).length) return openMenu(item, e.clientX, e.clientY);
     if (item && item.bought && item.bought.id !== 'campBed') {
       only ??= item;
@@ -1839,6 +1841,8 @@ function openMenu(item, x, y, point = null) {
   $('menu').innerHTML = head + offers.map((o, i) => `<button data-i="${i}" ${why(o) ? 'disabled' : ''}>${o.baby ? `${o.icon} ` : ''}${t(`action.${o.id}`)}<span class="gain">${why(o) ? t(why(o)) : o.task ? '🪙' : o.earn ? earnGain(o) : gain(o)}</span></button>`).join('') + extra + doorRows;
   for (const b of $('menu').querySelectorAll('button[data-i]'))
     b.onclick = () => {
+      // Round 18: a puddle on the street while they are indoors: out of the door first.
+      if (item?.use?.puddle && view === street && (sel.place !== street || !sel.present)) sel.command(GO_STREET);
       sel.command(offers[b.dataset.i], sideFor(sel, item), point);
       $('menu').hidden = true;
     };
@@ -2291,6 +2295,32 @@ function weatherTick() {
   weatherFx?.set(WEATHER[id].look, view === park || (!!street && view === street));
   for (const m of ducks) m.visible = id !== 'rain';
   if (id !== 'snow') for (const s of snowmen.splice(0)) s.removeFromParent();
+  puddlesTick(id === 'rain');
+}
+// Round 18: the puddles (world.mjs `PUDDLE`, in the park and on the street) fill over two game hours of rain and dry up
+// over three after it; a game that starts in the rain has them already. Not saved.
+let wet = null, wetAt = 0;
+function puddlesTick(raining) {
+  const was = wet;
+  wet = wet === null ? (raining ? 0.8 : 0) : Math.min(1, Math.max(0, wet + ((raining ? 1 / 120 : -1 / 180) * (minutes - wetAt))));
+  wetAt = minutes;
+  if (was !== null && Math.abs(wet - was) < 0.002 && wet !== 0 && wet !== 1) return;
+  if (was === wet) return;
+  for (const p of [park, street]) if (p) wetPuddles(p.items, wet);
+}
+// The water a jump in a puddle throws up (dressing.mjs `splashLook`), at each landing (sim.mjs `splashes`).
+const splashFx = splashLook();
+if (splashFx) scene.add(splashFx.points);
+const splashSeen = new Map();
+function splashTick(dt) {
+  PUDDLE_TIME.value += dt;
+  if (!splashFx) return;
+  splashFx.tick(dt);
+  for (const l of everyone) {
+    const n = l.sim.splashes ?? 0;
+    if (n !== (splashSeen.get(l) ?? 0) && inView(l) && l.sim.state === 'splash') splashFx.burst(l.sim.position.clone().setY(0.03));
+    splashSeen.set(l, n);
+  }
 }
 // ---- the calendar's day (round 16, phase 6; calendar.mjs) ----
 // Each step (townTick): a new season recolours the garden and the park (dressing.mjs seasonLook, nothing new drawn),
@@ -3391,6 +3421,7 @@ function frame(now) {
   sun.position.copy(sun.target.position).add(sunOffset);
   tickDressing(dt, { minutes, hour: (minutes % 1440) / 60 });
   weatherFx?.tick(dt, controls.target);
+  splashTick(dt);
   renderer.render(scene, camera);
   renderBubbles(now);
   if (now - uiAt > 250) {
@@ -3456,7 +3487,7 @@ window.__life = {
   townLifeOn, townLife, townLifeTick, playTownDay, TOWNLIFE, babiesAt, newsText, npcs, openNews, reachTick, REACH, DRAWN, lastReach: null,
   // Round 16, phase 6.
   calendarOn, calendar, dateNow, seasonNow, weekendNow, calendarTick, SEASONS, TOWN_EVENTS, birthdayOf, birthdayToday, birthdayHere, npcBirthday, get fair() { return fair; }, townEventsTick, weekendTick, leanOf, lieInNow, offToday,
-  weatherNow, weatherTick, get weather() { return weather && { ...weather }; }, set weatherId(id) { weather = { day: Math.floor(minutes / 1440), id, told: true }; }, snowmen, weatherFx, ducks,
+  weatherNow, weatherTick, get weather() { return weather && { ...weather }; }, set weatherId(id) { weather = { day: Math.floor(minutes / 1440), id, told: true }; }, snowmen, weatherFx, ducks, splashFx, wetPuddles: (k) => { for (const p of [park, street]) if (p) wetPuddles(p.items, k); },
   folk, get extras() { return extras(); }, furniture, storage, save, snapshot, openShop, startPlacing, stopPlacing, turnPlacing, placeHere, hover, sell, beauty, openLook, get home() { return home; }, saving,
   get placing() { return placing; }, get start() { return start?.kind ?? null; },
   setSpeed, advance, get minutes() { return minutes; }, set minutes(v) { minutes = v; },

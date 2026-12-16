@@ -1644,6 +1644,62 @@ export function weatherLook() {
     }
   };
 }
+// Round 18: water thrown up by a jump in a puddle (sim.mjs `splashAbout`): a burst of drops flying up and out from
+// where the feet land, falling back in about half a second. Eight bursts at once at most (the oldest is reused), all in
+// one draw call of points moved in the vertex shader.
+export function splashLook() {
+  if (!DOM) return null;
+  const BURSTS = 8, DROPS = 44, r = rand(29);
+  const seeds = new Float32Array(BURSTS * DROPS * 3);
+  for (let b = 0; b < BURSTS; b++)
+    for (let i = 0; i < DROPS; i++) {
+      const k = (b * DROPS + i) * 3, a = r() * Math.PI * 2;
+      seeds[k] = Math.cos(a) * (0.4 + r() * 0.9);
+      seeds[k + 1] = Math.sin(a) * (0.4 + r() * 0.9);
+      seeds[k + 2] = b + r() * 0.9;
+    }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(seeds, 3));
+  const uniforms = { time: { value: 0 }, origin: { value: Array.from({ length: BURSTS }, () => new THREE.Vector3(0, -99, 0)) }, start: { value: new Array(BURSTS).fill(-99) } };
+  const material = new THREE.ShaderMaterial({
+    uniforms,
+    transparent: true,
+    depthWrite: false,
+    vertexShader: `uniform float time; uniform vec3 origin[${BURSTS}]; uniform float start[${BURSTS}]; varying float vA;
+      void main() {
+        int b = int(floor(position.z));
+        float up = fract(position.z), age = time - start[b];
+        vec3 p = origin[b] + vec3(position.x * age * 1.3, (1.2 + up * 2.0) * age - 4.9 * age * age, position.y * age * 1.3);
+        vA = age < 0.0 || p.y < origin[b].y - 0.02 ? 0.0 : 1.0 - age * 1.4;
+        vec4 mv = modelViewMatrix * vec4(p, 1.0);
+        gl_Position = projectionMatrix * mv;
+        gl_PointSize = vA <= 0.0 ? 0.0 : min((40.0 + 50.0 * up) / -mv.z, 16.0);
+      }`,
+    fragmentShader: `varying float vA;
+      void main() {
+        float a = smoothstep(0.5, 0.1, length(gl_PointCoord - 0.5)) * vA;
+        if (a < 0.02) discard;
+        gl_FragColor = vec4(0.82, 0.88, 0.96, a * 0.9);
+        #include <colorspace_fragment>
+      }`
+  });
+  const points = new THREE.Points(geo, material);
+  points.frustumCulled = false;
+  points.renderOrder = 6;
+  let next = 0;
+  return {
+    points,
+    // A burst at `at` (world position, on the ground) now.
+    burst(at) {
+      uniforms.origin.value[next].copy(at);
+      uniforms.start.value[next] = uniforms.time.value;
+      next = (next + 1) % BURSTS;
+    },
+    tick(dt) {
+      uniforms.time.value += dt;
+    }
+  };
+}
 // A grey sky for cloud and rain: the sky's colours (makeSky's uniforms, after its update) toward grey by `k` (0 to 1;
 // the page scales it by the daylight, so a cloudy night stays dark), and the stars behind the clouds (`cloud`).
 const GREY_TOP = new THREE.Color(0x8d96a3), GREY_LOW = new THREE.Color(0xb7bdc4);

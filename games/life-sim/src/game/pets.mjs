@@ -35,9 +35,11 @@ export const ADOPT_FEE = 40;
 // What can be done for the pet, at its basket; and the phone call to adopt one (the Sim's own, `self`).
 export const PET_OFFERS = {
   petBed: [
-    { id: 'feedPet', act: 'interact', clip: 'Interact', minutes: 8, gives: { fun: 5 }, pet: { hunger: 700 }, petUntil: 'hunger', icon: '🥣' },
-    { id: 'playPet', act: 'interact', clip: 'mc_stretch', minutes: 20, gives: { fun: 45, energy: -4 }, pet: { play: 300 }, petUntil: 'play', moodlet: 'petPlay', icon: '🧶' },
-    { id: 'strokePet', act: 'interact', clip: 'Interact', minutes: 10, gives: { social: 50, fun: 15 }, pet: { love: 600 }, petUntil: 'love', moodlet: 'petCuddle', icon: '💕' },
+    // Round 18: down at the pet's level (characters.mjs loads the two clips): a crouch to put the bowl down, kneeling
+    // to play and to stroke. They used to stand and wave a hand (or stretch) over it.
+    { id: 'feedPet', act: 'interact', clip: 'Crouch_Idle_Loop', minutes: 8, gives: { fun: 5 }, pet: { hunger: 700 }, petUntil: 'hunger', icon: '🥣' },
+    { id: 'playPet', act: 'interact', clip: 'Fixing_Kneeling', minutes: 20, gives: { fun: 45, energy: -4 }, pet: { play: 300 }, petUntil: 'play', moodlet: 'petPlay', icon: '🧶' },
+    { id: 'strokePet', act: 'interact', clip: 'Fixing_Kneeling', minutes: 10, gives: { social: 50, fun: 15 }, pet: { love: 600 }, petUntil: 'love', moodlet: 'petCuddle', icon: '💕' },
     // Round 17: the dog only (`petKind`): off to the park together, the dog at their heel (page.mjs `walkPet`).
     { id: 'walkDog', act: 'travel', travel: 'park', petKind: 'dog', minutes: 1, gives: {}, free: false, icon: '🦮' }
   ],

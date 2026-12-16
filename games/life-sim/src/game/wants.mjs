@@ -66,7 +66,7 @@ export const WANTS = [
   // 'birthdayCake'), and going to the town's event (the page counts 'townEvent' there while it is on).
   { id: 'birthdayCake', icon: '🎂', did: 'birthdayCake', points: 40, base: 0 },
   { id: 'townEvent', icon: '🎡', did: 'townEvent', points: 40, base: 0 },
-  { id: 'puddles', icon: '💦', did: 'splashPuddles', points: 25, base: 2, traits: { sporty: 1.5, neat: 0.4 }, when: (c) => c.weather === 'rain' },
+  { id: 'puddles', icon: '💦', did: 'splashPuddles', points: 25, base: 2, traits: { sporty: 1.5, cheerful: 1.3, joker: 1.3, messy: 1.3, neat: 0.4 }, when: (c) => c.weather === 'rain' },
   // Round 17: the pet (pets.mjs; `c.pet`: its kind, at home). Done at its basket; the walk counts on reaching the park.
   { id: 'playPet', icon: '🧶', did: 'playPet', points: 20, base: 1.5, traits: { cheerful: 1.5, sporty: 1.3, joker: 1.3, lazy: 0.7 }, need: 'fun', when: (c) => !!c.pet },
   { id: 'strokePet', icon: '💕', did: 'strokePet', points: 15, base: 1.5, traits: { shy: 1.5, lazy: 1.5, romantic: 1.3 }, need: 'social', when: (c) => !!c.pet },

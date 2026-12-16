@@ -340,7 +340,90 @@ const PET_BED = madeModel(merged([
   box(0.7, 0.2, 0.06, 0, 0.16, -0.36, mat5(0xb07a4a, 0.9)),
   cyl(0.09, 0.06, 0.22, 0.03, 0.3, mat5(0x2b6cc4, 0.4)), cyl(0.075, 0.02, 0.22, 0.06, 0.3, mat5(0x8a5a2a, 1))
 ]), 0.3);
-export const MADE = { CAMP_BED, FRIDGE, TV, TELESCOPE, COT, EASEL, KEYBOARD, PLANTER, WORKBENCH, PET_BED };
+// Round 18: a pot of flowers (the shop's `flowerPot`; Quaternius's Houseplant_7 it used had leaves and no flowers). A
+// terracotta pot, a mound of leaves, and a dozen flowers of five petals round a yellow middle. The flowers' colours are
+// vertex colours, so the whole pot is four draw calls (pot, soil, leaves, flowers).
+const FLOWER_POT = (() => {
+  let seed = 123457;
+  const r = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const at = (geometry, x, y, z, sx = 1, sy = sx, sz = sx) => ({ geometry, matrix: new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion(), new THREE.Vector3(sx, sy, sz)) });
+  const tinted = (geometry, hex) => {
+    const c = new THREE.Color(hex), n = geometry.attributes.position.count;
+    geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3).map((_, i) => c.toArray()[i % 3]), 3));
+    return geometry;
+  };
+  const terracotta = mat5(0xc0673f, 0.85), flowers = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 });
+  const parts = [
+    { geometry: new THREE.CylinderGeometry(0.16, 0.115, 0.3, 20), material: terracotta, matrix: new THREE.Matrix4().makeTranslation(0, 0.15, 0) },
+    { geometry: new THREE.CylinderGeometry(0.175, 0.175, 0.05, 20), material: terracotta, matrix: new THREE.Matrix4().makeTranslation(0, 0.285, 0) },
+    { geometry: new THREE.CylinderGeometry(0.15, 0.15, 0.02, 20), material: soil, matrix: new THREE.Matrix4().makeTranslation(0, 0.3, 0) }
+  ];
+  // Leaves and flowers on a golden-angle spiral over a dome (the middle highest), so they spread evenly round the pot.
+  const spiral = (i, n, reach) => [i * 2.39996, reach * Math.sqrt((i + 0.5) / n)];
+  for (let i = 0; i < 26; i++) {
+    const [a, d] = spiral(i, 26, 0.15), y = 0.4 - d * 0.5 + r() * 0.03;
+    parts.push({ ...at(new THREE.IcosahedronGeometry(0.05, 0), Math.cos(a) * d, y, Math.sin(a) * d, 1.1, 0.8 + r() * 0.4, 1.1), material: leaf });
+  }
+  const colours = [0xe8484a, 0xf08ac0, 0xffffff, 0x9a6ad8, 0xf2a33a];
+  for (let i = 0; i < 14; i++) {
+    const [a, d] = spiral(i, 14, 0.14), y = 0.5 - d * 0.55 + r() * 0.03;
+    const x = Math.cos(a) * d, z = Math.sin(a) * d, colour = colours[i % colours.length];
+    parts.push({ ...at(tinted(new THREE.IcosahedronGeometry(0.02, 1), 0xf6d23a), x, y + 0.012, z), material: flowers });
+    for (let k = 0; k < 5; k++) {
+      const p = (k / 5) * Math.PI * 2 + i;
+      parts.push({ ...at(tinted(new THREE.IcosahedronGeometry(0.032, 1), colour), x + Math.cos(p) * 0.034, y, z + Math.sin(p) * 0.034, 1, 0.45, 1), material: flowers });
+    }
+  }
+  return madeModel(merged(parts), 0.55);
+})();
+// Round 18: a puddle, a flat pool of rain water about a metre and a half across (`fit: { width }`), clicked to splash in
+// (actions.mjs `puddle`). In the park and on the street; the page shows them while it rains and as they dry
+// (`wetPuddles`), and they are never on the walk grid (`walkable`). Rings spread where drops land: the material's
+// colour is lifted along a few rings that move with `PUDDLE_TIME` (seconds, the page's), in the model's own units.
+export const PUDDLE_TIME = { value: 0 };
+const PUDDLE = (() => {
+  const shape = new THREE.Shape();
+  for (let i = 0; i <= 48; i++) {
+    const a = (i / 48) * Math.PI * 2, r = 1 + 0.16 * Math.sin(3 * a + 0.7) + 0.09 * Math.sin(5 * a + 2.1) + 0.05 * Math.sin(8 * a + 1.3);
+    const x = Math.cos(a) * r * 1.25, y = Math.sin(a) * r * 0.85;
+    i ? shape.lineTo(x, y) : shape.moveTo(x, y);
+  }
+  const water = new THREE.MeshStandardMaterial({ color: 0x4a5868, roughness: 0.05, metalness: 0.35, transparent: true, opacity: 0.86, depthWrite: false });
+  water.onBeforeCompile = (sh) => {
+    sh.uniforms.rainTime = PUDDLE_TIME;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vPud;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvPud = position.xz;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vPud;\nuniform float rainTime;').replace('#include <color_fragment>', `#include <color_fragment>
+      float ring = 0.0;
+      for (int i = 0; i < 7; i++) {
+        float f = float(i), k = rainTime * 0.8 + f * 0.31, t = fract(k), n = floor(k) + f * 17.0;
+        vec2 c = vec2(fract(sin(n * 12.9898) * 43758.55), fract(sin(n * 78.233) * 24634.63)) * vec2(1.6, 1.0) - vec2(0.8, 0.5);
+        ring += smoothstep(0.014, 0.0, abs(length(vPud - c) - t * 0.3)) * (1.0 - t) * (1.0 - t);
+      }
+      diffuseColor.rgb += ring * 0.22;`);
+  };
+  water.customProgramCacheKey = () => 'puddle';
+  const geometry = new THREE.ShapeGeometry(shape, 2).rotateX(-Math.PI / 2);
+  return madeModel([{ geometry, material: water, matrix: new THREE.Matrix4() }], 1);
+})();
+// How wet the puddles are: 0 (dry, not drawn and not clicked) to 1 (full size). The size goes with it.
+const _wet = new THREE.Matrix4(), _inv = new THREE.Matrix4();
+export function wetPuddles(items, k) {
+  const s = Math.max(k, 0.0001);
+  for (const it of items) {
+    if (!it.use?.puddle) continue;
+    _inv.copy(it.obj.matrix).invert();
+    _wet.copy(it.obj.matrix).multiply(new THREE.Matrix4().makeScale(s, 1, s)).multiply(_inv);
+    for (const [mesh, i] of it.instances) {
+      const base = (it.dryBase ??= new Map()).get(mesh) ?? (it.dryBase.set(mesh, new THREE.Matrix4()), mesh.getMatrixAt(i, it.dryBase.get(mesh)), it.dryBase.get(mesh));
+      mesh.setMatrixAt(i, _wet.clone().multiply(base));
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.visible = k > 0.01;
+    }
+  }
+}
+const PUDDLE_USE = { act: 'splash', label: 'Splash', walkable: true, offers: 'puddle', puddle: true };
+
+export const MADE = { CAMP_BED, FRIDGE, TV, TELESCOPE, COT, EASEL, KEYBOARD, PLANTER, WORKBENCH, PET_BED, FLOWER_POT };
 
 // Round 16, phase 6.3: a stall for the town's events (calendar.mjs TOWN_EVENTS `stalls`): a counter under a striped
 // awning on two posts, its goods on top by kind. Faces +Z, where the Sim stands. One model a kind (its boxes merged
@@ -413,8 +496,51 @@ export async function measure(src, x, z, turn, fit, use = null, lift = 0) {
     footprint.setFromCenterAndSize(c, size.set(size.x * use.trim, size.y, size.z * use.trim));
   }
   const item = { name: typeof src === 'string' ? src.split('/').pop().replace('.glb', '') : 'made', obj, use, footprint, half, model };
+  if (use?.act === 'sleep') item.lie = lieProfile(model);
   spots([item]);
   return item;
+}
+
+// Round 18: where a Sim lies on a bed, read from the model once, in its own units (height 1, centred, the front at +Z,
+// so the headboard is at -Z): the mattress's top, the pillow's, and where the headboard's inside face is. Rays straight
+// down along the middle of the bed. Before this, the body was put at a fixed share of the headboard's height and a
+// fixed 0.32 m from the foot end, so a Sim floated over the mattress with their head through the headboard.
+const RAY = new THREE.Raycaster(), DOWN = new THREE.Vector3(0, -1, 0);
+// Measured along three lines: the middle (one sleeper), and each half's (a double bed's two sides, `twinOf`).
+const SIDE = 0.21;
+function lieProfile(model) {
+  if (model.lie) return model.lie;
+  const meshes = model.parts.map((p) => {
+    const m = new THREE.Mesh(p.geometry, p.material);
+    m.matrixAutoUpdate = false;
+    m.matrix.copy(p.matrix);
+    m.matrixWorld.copy(p.matrix);
+    return m;
+  });
+  const half = model.size.z / 2;
+  const along = (x) => {
+    const topAt = (z) => (RAY.set(new THREE.Vector3(x, 2, z), DOWN), RAY.intersectObjects(meshes, false)[0]?.point.y ?? 0);
+    // The mattress: the middle of the tops from a fifth to three fifths of the way up from the foot.
+    const mids = [];
+    for (let t = 0.2; t <= 0.61; t += 0.05) mids.push(topAt(half - t * 2 * half));
+    mids.sort((a, b) => a - b);
+    const mattress = mids[Math.floor(mids.length / 2)];
+    // The headboard: from the head end inwards, while the top is well above the mattress (most of the way to the top).
+    const high = mattress + (model.size.y - mattress) * 0.7;
+    let stop = -half;
+    while (stop < 0 && (topAt(stop + 0.002) > high || topAt(stop + 0.002) === 0)) stop += 0.004;
+    let pillow = mattress;
+    for (let z = stop; z < stop + half * 0.4; z += 0.01) pillow = Math.max(pillow, topAt(z));
+    return { mattress, pillow: Math.min(pillow, high), stop, x };
+  };
+  const w = model.size.x * SIDE;
+  return (model.lie = { mid: along(0), sides: [along(w), along(-w)] });
+}
+// One measured line in the room: the mattress's and pillow's heights, and the headboard's distance from the bed's
+// middle towards its head.
+function lieInRoom(it, line) {
+  const s = it.obj.scale.x, y = it.obj.position.y;
+  return { centre: it.footprint.getCenter(new THREE.Vector3()).setY(0), mattress: y + line.mattress * s, pillow: y + line.pillow * s, stop: -line.stop * s };
 }
 
 // A see-through copy of a model, to show where something would go before it is bought: green where it fits, red
@@ -475,11 +601,15 @@ async function furnish(group, placements) {
 function twinOf(it) {
   const { head, feet, top, across, halfWide } = it.bed;
   const off = halfWide * 0.42;
-  it.bed = { ...it.bed, feet: feet.clone().addScaledVector(across, off) };
+  // Round 18: each side lies on its own half's measurements (its own pillow). The first side is towards `across`.
+  const modelX = new THREE.Vector3(1, 0, 0).applyAxisAngle(UP, it.obj.rotation.y);
+  const [near, far] = it.lie ? (across.dot(modelX) > 0 ? it.lie.sides : [...it.lie.sides].reverse()).map((l) => lieInRoom(it, l)) : [];
+  it.bed = { ...it.bed, feet: feet.clone().addScaledVector(across, off), lie: near };
+  const lie = far;
   const twin = {
     name: it.name, obj: it.obj, use: it.use, footprint: it.footprint, half: it.half, side: true, twin: it,
     spot: it.spot.clone().addScaledVector(head, -0.6), facing: it.facing,
-    bed: { head, top, across, halfWide, feet: feet.clone().addScaledVector(across, -off) }
+    bed: { head, top, across, halfWide, lie, feet: feet.clone().addScaledVector(across, -off) }
   };
   it.twin = twin;
   return twin;
@@ -490,7 +620,8 @@ function spots(items) {
   for (const it of items) {
     if (!it.use) continue;
     const fwd = new THREE.Vector3(0, 0, 1).applyAxisAngle(UP, it.obj.rotation.y);
-    const gap = it.use.act === 'sit' ? 0.05 : it.use.act === 'dance' ? -it.half.z : 0.45;
+    // Round 18: `use.gap` sets it (the pet's basket: close enough to kneel and reach the pet).
+    const gap = it.use.gap ?? (it.use.act === 'sit' ? 0.05 : it.use.act === 'dance' || it.use.act === 'splash' ? -it.half.z : 0.45);
     it.spot = it.obj.position.clone().setY(0).addScaledVector(fwd, it.half.z + gap);
     it.facing = it.use.act === 'sit' ? Math.atan2(fwd.x, fwd.z) : Math.atan2(-fwd.x, -fwd.z);
     // Used from inside (a shower): stand in the middle, facing out.
@@ -505,6 +636,8 @@ function spots(items) {
       const across = alongX ? new THREE.Vector3(0, 0, -Math.sign(c.z) || 1) : new THREE.Vector3(-Math.sign(c.x) || 1, 0, 0);
       const halfLong = (alongX ? b.max.x - b.min.x : b.max.z - b.min.z) / 2, halfWide = (alongX ? b.max.z - b.min.z : b.max.x - b.min.x) / 2;
       it.bed = { head, feet: c.clone().setY(0).addScaledVector(head, -halfLong + 0.32), top: b.max.y, across, halfWide };
+      // Round 18: the mattress, the pillow and the headboard in the room (sim.mjs `lieDown` lays the Sim by them).
+      if (it.lie) it.bed.lie = lieInRoom(it, it.lie.mid);
       it.spot = c.clone().setY(0).addScaledVector(across, halfWide + 0.3);
       it.facing = Math.atan2(-across.x, -across.z);
     }
@@ -571,7 +704,7 @@ async function home(group, change = {}) {
     [F('Kitchen_Sink'), 1.45, -2.65, 0, 0.92, { act: 'interact', label: 'Wash up' }],
     [F('Table_RoundSmall'), 1.9, -0.2, 0, 0.75],
     [F('Chair_1'), 1.9, 0.55, 2 * Q, 0.95, { act: 'sit', label: 'Eat' }],
-    [F('Couch_Medium1'), -1.6, 1.9, 2 * Q, 0.85, { act: 'sit', label: 'Watch TV' }],
+    [F('Couch_Medium1'), -1.6, 1.9, 2 * Q, 0.75, { act: 'sit', label: 'Watch TV' }],
     [F('Carpet_Round'), -0.6, 0.3, 0, { width: 2.2 }, { act: 'dance', label: 'Dance', walkable: true }],
     [F('Light_Floor1'), -2.9, 2.5, 0, 1.6],
     [F('Houseplant_3'), 3.1, 2.5, 0, 0.9],
@@ -661,6 +794,8 @@ async function park(group, life = false) {
   P.push([S('TreeStump'), -6.2, -7, 0, 0.35, { act: 'interact', label: 'Feed the ducks', offers: 'ducks', ...(life && { moving: 'ducks', pond: [-10, -7, 3.6] }) }]);
   // The dance floor: the plaza's centre.
   P.push([F('Carpet_Round'), 0, 0, 0, { width: 3 }, { act: 'dance', label: 'Dance', walkable: true, offers: 'parkDance' }]);
+  // Round 18: puddles on the paths, seen and clicked only when it rains (`wetPuddles`).
+  if (life) for (const [x, z, turn, w] of [[-7.5, 0.2, 0.4, 1.7], [0.3, -6.5, 1.9, 1.4], [12.5, 0.4, 2.8, 1.5], [-0.3, 9.8, 1.1, 1.3]]) P.push([PUDDLE, x, z, turn, { width: w }, PUDDLE_USE, 0.012]);
   // The life game's way in and out (round 9): a bus stop on the east path, clear of the town's buildings.
   if (life) P.push([BUS_STOP, 9.5, -1.7, -Q, 2.45, { act: 'door', label: 'Bus stop', offers: 'busStop' }]);
   // Scattered last, clear of everything placed above.
@@ -703,7 +838,7 @@ async function office(group) {
       P.push([F('Chair_1'), tx + Math.sin(a) * 0.95, tz + Math.cos(a) * 0.95, a + Math.PI, 0.95, { act: 'sit', label: 'Meeting' }]);
     }
   }
-  P.push([F('Couch_Large1'), 8.6, 4.4, Math.PI, 0.85, { act: 'sit', label: 'Relax' }], [F('Couch_Medium1'), 6.0, 4.6, Math.PI, 0.85, { act: 'sit', label: 'Relax' }]);
+  P.push([F('Couch_Large1'), 8.6, 4.4, Math.PI, 0.75, { act: 'sit', label: 'Relax' }], [F('Couch_Medium1'), 6.0, 4.6, Math.PI, 0.75, { act: 'sit', label: 'Relax' }]);
   P.push([S('TV_1'), 7.4, 6.5, Math.PI, { width: 1.4 }], [F('Carpet_Round'), 7.4, 5.3, 0, { width: 3 }, { walkable: true }]);
   P.push([F('Kitchen_Fridge'), 10.4, -5.0, -Q, 1.9, { act: 'interact', label: 'Get a snack' }], [F('Kitchen_Sink'), 10.5, -3.9, -Q, 0.92, { act: 'interact', label: 'Make coffee' }]);
   P.push([F('Kitchen_2Drawers'), 10.5, -3.1, -Q, 0.92], [F('Kitchen_Oven'), 10.5, -2.3, -Q, 0.92, { act: 'interact', label: 'Heat lunch' }]);
@@ -751,7 +886,7 @@ async function lifeOffice(group, { labels = {} } = {}) {
     [FRIDGE, 7.4, 4.9, -Q, 1.9, { act: 'interact', label: 'Get a snack', offers: 'officeFridge', moving: 'fridge' }],
     [F('Kitchen_Sink'), 7.45, 3.95, -Q, 0.92, { act: 'interact', label: 'Hot chocolate', offers: 'officeSink' }],
     [F('Kitchen_2Drawers'), 7.45, 3.15, -Q, 0.92],
-    [F('Couch_Medium1'), 2.6, 5.35, Math.PI, 0.85, { act: 'sit', label: 'Have a rest', offers: 'officeCouch' }],
+    [F('Couch_Medium1'), 2.6, 5.35, Math.PI, 0.75, { act: 'sit', label: 'Have a rest', offers: 'officeCouch' }],
     [F('Carpet_Round'), 2.6, 4.0, 0, { width: 2.2 }, { walkable: true }],
     [F('Houseplant_1'), -7.4, -5.4, 0, 1.2], [F('Houseplant_4'), 6.6, -5.5, 0, 1.2], [F('Houseplant_6'), -7.4, 5.4, 0, 1.2], [F('Houseplant_3'), 0.6, 5.5, 0, 0.9],
     [F('Light_Floor1'), 4.4, 5.5, 0, 1.7], [F('Trashcan_Small1'), 7.5, 2.4, 0, 0.35]
@@ -1037,6 +1172,8 @@ async function lifeStreet(group, { w, d, fronts, name }) {
   P.push([BUS_STOP, mid, z0 + 11.4, Math.PI, 2.45, { act: 'door', label: 'Bus stop', offers: 'streetBus' }]);
   // Round 16, phase 4.2: the notice board beside it, facing the houses, with a name board over it (the page's).
   P.push([NOTICE_BOARD, mid + 3.2, z0 + 11.2, Math.PI, 2.06, { act: 'look', label: 'Notice board', offers: 'streetBoard', board: true }]);
+  // Round 18: puddles on the front pavement by the garden hedges, seen and clicked only when it rains (`wetPuddles`).
+  for (const [k, f] of fronts.entries()) if (k % 2 === 0) P.push([PUDDLE, f.x + f.width / 2 - 0.4, z0 + 3.0 + (k % 4 ? 0.3 : -0.2), k * 1.3, { width: 1.3 + (k % 3) * 0.2 }, PUDDLE_USE, -0.006]);
   const items = await furnish(group, P);
   const dressed = await dressStreet(group, furnish, S, { w, d, fronts, name });
   const boardLabel = typeof document === 'undefined' ? null : streetLabel();

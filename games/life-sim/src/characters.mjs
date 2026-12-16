@@ -12,7 +12,9 @@ import { loadMocap, fitMocap, genderOf, byKey, CORE } from './mocap.mjs';
 
 export const HEIGHT = 1.65;
 // The clips the spike uses, out of the library's 46.
-export const CLIP_NAMES = ['Idle_Loop', 'Walk_Loop', 'Sitting_Enter', 'Sitting_Idle_Loop', 'Sitting_Exit', 'Interact', 'PickUp_Table', 'Dance_Loop', 'Idle_Talking_Loop'];
+// Round 18: `Fixing_Kneeling` and `Crouch_Idle_Loop` for seeing to the pet down at its level (pets.mjs PET_OFFERS);
+// `Jump_Start` and `Jump_Land` for splashing in a puddle (sim.mjs `splashAbout`).
+export const CLIP_NAMES = ['Idle_Loop', 'Walk_Loop', 'Sitting_Enter', 'Sitting_Idle_Loop', 'Sitting_Exit', 'Interact', 'PickUp_Table', 'Dance_Loop', 'Idle_Talking_Loop', 'Fixing_Kneeling', 'Crouch_Idle_Loop', 'Jump_Start', 'Jump_Land'];
 
 // The library clips a realistic person plays from Rocketbox's own capture instead (mocap.mjs).
 const MOCAP_STANDS_IN = { Idle_Loop: 'idle', Walk_Loop: 'walk', Idle_Talking_Loop: 'talk', Dance_Loop: 'dance' };
