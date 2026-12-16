@@ -242,3 +242,16 @@ h3 button.small { margin-left: 8px; padding: 2px 8px; font-size: 12px; border-ra
 #card .result .bits { margin-top: 6px; font-size: 14px; opacity: 0.85; }
 /* Round 17: the favourite colour's swatch carries a heart. */
 .swatches button.fav { color: #fff; font-size: 14px; line-height: 1; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5); }
+/* Round 18 (task 05): notes on the notice board. */
+#card h3 { margin: 12px 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.03em; opacity: 0.65; }
+#card .note-row { align-items: center; }
+#card .note-row > span:nth-child(2) { flex: 1; }
+#card .note-row small { opacity: 0.65; font-weight: 400; }
+#card button.mini { padding: 3px 9px; font-size: 12px; border-radius: 8px; white-space: nowrap; }
+#card .note-kinds button b { font-weight: 600; }
+#card .note-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 0; }
+#card .note-pick > span { min-width: 64px; font-size: 13px; opacity: 0.7; }
+#card .note-pick button { padding: 6px 12px; border-radius: 10px; font-size: 14px; }
+#card .note-pick button.on { background: #2b6cc4; color: #fff; border-color: #2b6cc4; }
+#card .note-paper { margin: 12px auto 4px; max-width: 320px; padding: 14px 16px; font-size: 15px; line-height: 1.4; border-radius: 3px; color: #3a3026;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18); transform: rotate(-1.2deg); border: 1px solid rgba(0, 0, 0, 0.08); }

@@ -61,3 +61,32 @@ checked every second, no pose and no seat slide was ever left on a Sim doing som
 | The park's dance floor | dance (and busking with skills on); no splashing there now |
 | Free will in the rainy park, fun at 35 | sporty, cheerful, joker: splashing scores highest (0.6, dancing 0.3); neat, bookworm, lazy: not in the top five |
 | Draw calls | two more outdoors: the puddles (one per place) and the drops |
+
+## The new cat and dog (R18-04)
+
+- Size in every clip (the skinned box, six times through each): the dog's height 0.50 standing, 0.496 to 0.50
+  walking, 0.487 to 0.499 running (under 3%; the old dog grew as it walked). Each clip's own pose (sit, lie, sleep) is
+  its own size and does not change while it plays.
+- Stroke a dog, feed a dog, play with a cat (`?seed=5&freewill=0&start=12:00&skills=1`, adopted from the test hook):
+  the Sim kneels or crouches, the pet faces them in its basket (Stroked, Play) or eats at its bowl. PASS.
+- At night (start 23:30): the cat walks to its basket, climbs onto the cushion and sleeps curled up. PASS.
+- Walk the dog: it trots at the walker's heel (Run) on the street and sits by them in the park. PASS.
+- Free will, a hungry dog from 20:00 at speed 3: fed and played with unprompted; Idle, Walk, Sit, Lie, Stretch, Beg,
+  LookUp, Eat, Play, then Sleep in the basket all night. A cat from 17:00: Groom, TailFlick, Stroked too. No errors.
+- A save from before (a pet with no coat) loads with the first coat. The vet's patients are the new models.
+
+## Notes on the notice board (R18-05)
+
+Test URL: `?seed=5&freewill=0&start=10:00&townlife=1&skills=1` (the hook: `__life.pinNote`, `board`, `answerTownNote`).
+
+- The board card shows your notes, the pin button and the street's notes; the pinning card lists six kinds, greys what
+  can't be pinned with why (no coins, nothing to sell, married, one already up), and shows the note as it will read.
+- Friends, love and help notes pinned from 10:00, at speed 3: answered within the afternoon by fitting people (a date
+  in the park, an odd job round theirs, two new friends), each card naming the note. PASS.
+- A party note for 18:00 pinned at 14:30, with a sale of paintings: three answered and all three came to the party at
+  18:00; a painting sold at the door for its price. PASS.
+- A garage sale answered (a half-price thing in storage) and a lost cat (the Sim walks to the park and finds it, even
+  when the next trip starts straight away). PASS.
+- The notes show on the board in the street, and the snapshot keeps the board (`notes`, save v9).
+- Ten game hours with free will, events and town life on and three notes up: seven answers, no errors.
+- The pets after this round's page changes: stroking the cat still plays Stroked. PASS.

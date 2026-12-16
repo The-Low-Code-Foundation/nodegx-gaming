@@ -9,9 +9,9 @@ and write the checks you ran into `tests/r18-<task>.md`, as earlier rounds did.
 | 01 | [A pot of flowers that has flowers](R18-01-flower-pot.md) | done |
 | 02 | [Sims that fit the furniture: beds, seats, the table, the pet](R18-02-sims-fit-furniture.md) | done |
 | 03 | [Puddles you can see and splash in](R18-03-puddles.md) | done |
-| 04 | [A new cat and dog, made in Blender](R18-04-new-cat-and-dog.md) | not started |
-| 05 | [Put your own note on the notice board](R18-05-notice-board-note.md) | not started |
-| 06 | [Cars: drive somewhere, and cars in the town](R18-06-cars.md) | not started |
+| 04 | [A new cat and dog, made in Blender](R18-04-new-cat-and-dog.md) | built |
+| 05 | [Put your own note on the notice board](R18-05-notice-board-note.md) | built |
+| 06 | [Cars: drive somewhere, and cars in the town](R18-06-cars.md) | look B chosen |
 
 The order is a suggestion. Task 01 is the smallest. Task 02 comes before task 04, because the new pets need the Sim to
 kneel and face them, and task 02 builds the measuring that task 04 reuses.

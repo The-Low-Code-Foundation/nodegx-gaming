@@ -976,9 +976,7 @@ async function lifeCafe(group, { labels = {} } = {}) {
 // own names: `labels`), the kennels to see to between questions (what free will does there), a fridge and a sink for a
 // snack and a hot chocolate, chairs to wait on. The patients are the pets' models (pets.mjs), only looked at: a dog
 // on the table having a check-up, cats resting in the kennels. Nobody is ill or hurt: it's check-ups and care.
-const A = (n) => `assets/animals/${n}.glb`;
-// The pets' models face +X: turned this much, one faces +Z like the furniture.
-const FACE_Z = -Math.PI / 2;
+const A = (n) => `assets/animals/pet-${n}.glb`;
 const bars = mat5(0xc8ccd2, 0.35), mint = mat5(0x7cc8b4, 0.6), blanket = mat5(0x6a8fd8, 1);
 // The exam table: a steel top on a pedestal, a blue mat on it.
 const EXAM_TABLE = madeModel(merged([
@@ -1005,7 +1003,7 @@ async function lifeVet(group, { labels = {} } = {}) {
     [F('Kitchen_Sink'), -3.45, -3.55, 0, 0.92, { act: 'interact', label: 'Hot chocolate', offers: 'officeSink' }],
     [F('Bookshelf'), -1.9, -3.75, 0, 1.9, st('geography')],
     [EXAM_TABLE, 0.6, -3.1, 0, 0.92, st('science')],
-    [A('Dog'), 0.6, -3.1, 0, 0.5, null, 0.93], // along the table, looking to the right
+    [A('dog'), 0.6, -3.1, Math.PI / 2, 0.42, null, 0.93], // along the table, looking to the right
     [F('Shelf_Large'), 2.9, -3.6, 0, 1.8],
     // The reception desk (maths) and the pinboard of care cards (English).
     [DESK, -2.2, 0.4, 0, 0.75, st('maths')],
@@ -1014,8 +1012,8 @@ async function lifeVet(group, { labels = {} } = {}) {
     // The kennels on the right, facing in, a cat resting in two of the cages (side on, to be seen).
     [KENNEL, 4.6, -1.3, -Q, 0.84, tend],
     [KENNEL, 4.6, 0.6, -Q, 0.84, tend],
-    [A('Cat'), 4.62, -0.93, FACE_Z, 0.3, null, 0.17],
-    [A('Cat'), 4.62, 0.23, -FACE_Z, 0.3, null, 0.17],
+    [A('cat'), 4.62, -0.93, 0, 0.3, null, 0.17],
+    [A('cat'), 4.62, 0.23, Math.PI, 0.3, null, 0.17],
     // Chairs to wait on by the front windows (only looked at), plants, a lamp, a bin.
     ...[0.2, 1.0, 1.8].map((x) => [F('Chair_1'), x, 3.45, Math.PI, 0.95]),
     [F('Houseplant_4'), 4.5, 3.4, 0, 1.2], [F('Houseplant_6'), -1.0, 3.5, 0, 1.0], [F('Light_Floor1'), -4.4, 3.4, 0, 1.7], [F('Trashcan_Small1'), -1.0, -3.6, 0, 0.35]

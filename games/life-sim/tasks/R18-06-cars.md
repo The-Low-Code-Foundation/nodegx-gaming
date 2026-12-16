@@ -1,6 +1,8 @@
 # R18-06: Cars: drive somewhere, and cars in the town
 
-**Status:** not started
+**Status:** look chosen (16 Dec 2026): B, low-poly with real-world shapes, [art/cars-B-street.jpg](art/cars-B-street.jpg)
+and [art/cars-B-line.jpg](art/cars-B-line.jpg). The other look was rounded toy cars. The pictures copy a real maker's
+badge and shapes: the models stay generic, with no badge and no real car's front. Not started.
 
 ## What is wrong today
 

@@ -25,7 +25,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { makeSky, tick as tickDressing, daylight, partyDecor, weatherLook, greySky, snowman, seasonLook, eventDecor, splashLook } from '../dressing.mjs';
+import { makeSky, tick as tickDressing, daylight, partyDecor, weatherLook, greySky, snowman, seasonLook, eventDecor, splashLook, boardNotes } from '../dressing.mjs';
 import { CANDIDATES, loadTemplate } from '../characters.mjs';
 import { buildPlace, STATIONS, MADE, measure, ghost, placementOf, houseFurniture, stallModel, wetPuddles, PUDDLE_TIME } from '../world.mjs';
 import { Sim } from '../sim.mjs';
@@ -56,7 +56,8 @@ import { DECK, EVENTS, POWER_CUT, eventById, pickEvent, pickWho, outcomeOf } fro
 import { WEATHER, rollWeather } from './weather.mjs';
 import { Pet, PETS, PET_KINDS, PET_NEEDS, MAX_PETS, ADOPT_FEE, WALK, addPets } from './pets.mjs';
 import { SKILLS, SKILL_IDS, addSkills, levelsOf, FIXING, EARNING, ODD_JOB, freshSide, earnWhy } from './skills.mjs';
-import { TOWNLIFE, dayOfTown, startTown, priceFor, REACH, pickReach, sociable, DRAWN } from './townlife.mjs';
+import { TOWNLIFE, dayOfTown, startTown, priceFor, REACH, pickReach, sociable, DRAWN, getOn } from './townlife.mjs';
+import { NOTE, NOTES, NOTE_KINDS, partyAt as notePartyAt, townNoteById, pickAnswer, pickTownNote } from './notes.mjs';
 import { CALENDAR, SEASONS, SEASON_IDS, seasonById, YEAR_DAYS, dateOf, yearDayOf, rollStart, startFor, rollBirthday, BIRTHDAY, PRESENT_KINDS, TOWN_EVENTS, TOWN_EVENT, PRIZES, contestPlace, townEventOn, eventOpen, WEEKEND, isWeekend } from './calendar.mjs';
 
 const params = new URLSearchParams(location.search);
@@ -241,6 +242,9 @@ const weatherOn = !quick || !!weatherForced || calendarOn;
 let weather = saved?.weather ?? null;
 // The event deck's state (round 16, phase 3; `eventsOn` above).
 const deck = { next: null, last: null, seen: {}, day: null, today: 0, party: null, ...(saved?.deck ?? {}) };
+// Round 18 (v9): the notice board's notes (notes.mjs): the household's (`mine`), the town's (`town`), the next note's
+// number, the lost cat being looked for (`seek`), the day the town last pinned one, and when the town next looks.
+const board = { mine: [], town: [], next: 1, seek: null, townDay: null, at: 0, ...(saved?.notes ?? {}) };
 // Round 16, phase 4: the town lives without you (townlife.mjs), not on a test URL unless `?townlife=1`. Its state: the
 // last day played out, the day someone last moved in (and when each newcomer did), the town's babies, the notice
 // board's news (and how many are new to the household), whether its bonds have been started.
@@ -621,13 +625,19 @@ async function drawPet(pet) {
   petModels[pet.kind] ??= petLoader.loadAsync(def.model);
   const gltf = await petModels[pet.kind];
   const body = SkeletonUtils.clone(gltf.scene);
+  // Round 18: its coat (pets.mjs PETS `coats`), on materials of its own.
+  const coat = def.coats[pet.coat] ?? Object.values(def.coats)[0];
+  body.traverse((o) => {
+    if (!o.isMesh) return;
+    o.material = o.material.clone();
+    if (coat[o.material.name] !== undefined) o.material.color.setHex(coat[o.material.name]);
+  });
   const box = new THREE.Box3().setFromObject(body), size = box.getSize(new THREE.Vector3());
   const k = def.height / size.y;
   body.scale.setScalar(k);
   body.position.set(-((box.min.x + box.max.x) / 2) * k, -box.min.y * k, -((box.min.z + box.max.z) / 2) * k);
-  // The models face +X; the game's things face +Z.
+  // Round 18: the models face +Z, as the game's things do (Quaternius's faced +X).
   const inner = new THREE.Group();
-  inner.rotation.y = -Math.PI / 2;
   inner.add(body);
   const group = new THREE.Group();
   group.add(inner);
@@ -639,17 +649,23 @@ async function drawPet(pet) {
   group.add(proxy);
   scene.add(group);
   const mixer = new THREE.AnimationMixer(body);
-  const clip = (n) => mixer.clipAction(gltf.animations.find((a) => a.name === n));
-  Object.assign(pet, { mesh: group, proxy, mixer, idle: clip('Idle'), walking: clip('Walking'), path: [], wait: 2, playing: null });
+  const acts = Object.fromEntries(gltf.animations.map((a) => [a.name, mixer.clipAction(a)]));
+  Object.assign(pet, { mesh: group, proxy, mixer, acts, path: [], wait: 2, playing: null, pastime: 'Idle' });
+  // The dog's wag: the tail only, over whatever else plays, while it is happy (`drawPets`).
+  if (acts.Wag) acts.Wag.setEffectiveWeight(0).play();
   pet.mesh.position.copy(pet.bed.spot);
-  petPlay(pet, 'idle');
+  petPlay(pet, 'Idle');
   if (!pet.bubble) makeBubble(pet);
 }
-function petPlay(pet, which) {
+// Round 18: a clip by its name in the GLB (`Idle` when it has none such: the dog doesn't groom), at `pace` (1 normal).
+function petPlay(pet, which, pace = 1) {
+  if (!pet.acts[which]) which = 'Idle';
+  const next = pet.acts[which];
+  next.timeScale = pace;
   if (pet.playing === which) return;
-  const next = pet[which], was = pet.playing && pet[pet.playing];
+  const was = pet.playing && pet.acts[pet.playing];
   next.reset().play();
-  if (was) next.crossFadeFrom(was, 0.25, false);
+  if (was) next.crossFadeFrom(was, 0.3, false);
   pet.playing = which;
 }
 // Its basket placed again (moved, or the household moved house: a new item each time). `jump`: it is there at once.
@@ -661,7 +677,6 @@ function rebed(pet, item, jump = false) {
   if (jump && pet.mesh) pet.mesh.position.copy(item.spot).setY(0);
 }
 // Where it lies in its basket.
-const basketAt = (pet) => pet.bed.obj.position.clone().setY(0);
 // Its basket, and its welcome card. `kind` null: the shelter's card (the cat or the dog, for the fee).
 async function adoptPet(kind, fee = 0) {
   if (pets.length >= MAX_PETS || !home) return null;
@@ -733,17 +748,18 @@ function walkPet(pet, w, dt) {
     // A new place (out of a door): there at once.
     pet.where = w.place;
     pet.mesh.position.copy(heel);
-    petPlay(pet, 'idle');
+    petPlay(pet, 'Sit');
     return true;
   }
-  const step = Math.min(d, Math.max(PETS[pet.kind].speed * 2, d * 2) * dt);
+  const def = PETS[pet.kind], v = Math.max(def.speed * 2, d * 2), step = Math.min(d, v * dt);
   if (d > 0.08) {
     pet.mesh.position.addScaledVector(petLook.divideScalar(d), step);
     pet.mesh.rotation.y = Math.atan2(petLook.x, petLook.z);
-    petPlay(pet, 'walking');
+    // Round 18: trotting to keep up, its legs at the speed it goes.
+    petPlay(pet, 'Run', Math.min(3, v / (def.pace * 1.9)));
   } else {
     pet.mesh.rotation.y = r;
-    petPlay(pet, 'idle');
+    petPlay(pet, 'Sit');
   }
   return true;
 }
@@ -754,28 +770,58 @@ function drawPets(dt) {
     pet.mixer.update(dt);
     if (pet.walker && walkPet(pet, pet.walker, dt)) continue;
     pet.mesh.visible = view === home && !!pet.bed && !pet.bed.gone;
-    const carer = everyone.find((l) => l.present && l.place === home && l.doing?.item === pet.bed && l.doing.started);
+    // Round 18: someone coming to see to it, or doing it (`seen`): it waits in its basket, looking up at them, then eats
+    // at its bowl, plays or is stroked (the offer's `petClip`), facing them. At night it sleeps curled up in its basket. A
+    // hungry pet waits by its bowl. Otherwise it wanders, and in between does something of its own (`pastimes`).
+    const carer = everyone.find((l) => l.present && l.place === home && l.doing?.item === pet.bed && l.doing.offer.pet);
+    const seen = !!carer?.doing.started, clip = seen ? carer.doing.offer.petClip : null;
     const night = PET_NIGHT((minutes % 1440) / 60);
-    const goal = carer || night ? basketAt(pet) : null;
-    if (goal && pet.mesh.position.distanceTo(goal) > 0.15 && (!pet.path.length || pet.path.at(-1).distanceTo(goal) > 0.15)) pet.path = home.grid.path(pet.mesh.position, goal).concat(goal);
+    const hungry = pet.sulking === 'hunger';
+    const at = clip === 'Eat' || (hungry && !carer && !night) ? AT_BOWL : carer || night ? IN_BASKET : null;
+    const goal = at && basketPoint(pet, at);
+    const flat = pet.mesh.position.clone().setY(0);
+    if (goal) {
+      const g = goal.clone().setY(0);
+      if (flat.distanceTo(g) > 0.15 && (!pet.path.length || pet.path.at(-1).distanceTo(g) > 0.15)) pet.path = home.grid.path(flat, g).concat(g);
+    }
     if (!goal && !pet.path.length && (pet.wait -= dt) <= 0) {
       const there = new THREE.Vector3((Math.random() - 0.5) * (home.bounds.w - 1.5), 0, (Math.random() - 0.5) * (home.bounds.d - 1.5));
-      if (home.grid.free(there) && there.distanceTo(pet.mesh.position) < 4) pet.path = home.grid.path(pet.mesh.position, there);
+      if (home.grid.free(there) && there.distanceTo(flat) < 4) pet.path = home.grid.path(flat, there);
       pet.wait = 4 + Math.random() * 8;
+      pet.pastime = pickPastime(pet);
     }
-    const next = pet.path[0];
+    const next = pet.path[0], def = PETS[pet.kind];
+    // Up onto its cushion and down again (in the basket, `goal.y`), never through it.
+    const y = !next && goal ? goal.y : 0;
+    pet.mesh.position.y += Math.sign(y - pet.mesh.position.y) * Math.min(Math.abs(y - pet.mesh.position.y), dt * 0.8);
     if (next) {
-      petPlay(pet, 'walking');
-      petLook.copy(next).sub(pet.mesh.position).setY(0);
-      const d = petLook.length(), step = PETS[pet.kind].speed * dt;
-      if (d <= step) pet.mesh.position.copy(next).setY(0), pet.path.shift();
+      petPlay(pet, 'Walk', def.speed / def.pace);
+      petLook.copy(next).sub(flat);
+      const d = petLook.length(), step = def.speed * dt;
+      if (d <= step) pet.mesh.position.set(next.x, pet.mesh.position.y, next.z), pet.path.shift();
       else pet.mesh.position.addScaledVector(petLook.divideScalar(d), step);
       if (d > 0.01) pet.mesh.rotation.y = Math.atan2(petLook.x, petLook.z);
     } else {
-      petPlay(pet, 'idle');
-      if (carer) pet.mesh.rotation.y = Math.atan2(carer.sim.position.x - pet.mesh.position.x, carer.sim.position.z - pet.mesh.position.z);
+      // A cat rubs against the legs of whoever has just come to it (`Rub`); a dog looks up.
+      const close = carer && carer.sim.position.distanceTo(pet.mesh.position) < 0.75;
+      petPlay(pet, clip ?? (carer ? (close && pet.acts.Rub ? 'Rub' : 'LookUp') : night && goal ? 'Sleep' : goal ? 'Sit' : pet.pastime));
+      // Facing whoever sees to it; at the bowl, the bowl; asleep, along its basket.
+      const face = clip === 'Eat' || (goal && !carer && hungry) ? basketPoint(pet, BOWL) : carer ? carer.sim.position : null;
+      if (face) pet.mesh.rotation.y = Math.atan2(face.x - pet.mesh.position.x, face.z - pet.mesh.position.z);
+      else if (goal) pet.mesh.rotation.y = pet.bed.obj.rotation.y + Math.PI / 2;
     }
+    // The dog's tail wags over the rest while it is happy or being seen to (not asleep or lying down).
+    pet.acts.Wag?.setEffectiveWeight((pet.happy || carer) && !['Sleep', 'Lie'].includes(pet.playing) ? 1 : 0);
   }
+}
+// Round 18: places in the basket (world.mjs MADE.PET_BED, in its own units: the model is 1 tall), and something to do.
+const IN_BASKET = new THREE.Vector3(0, 0.55, -0.33), BOWL = new THREE.Vector3(0.73, 0, 1.0), AT_BOWL = new THREE.Vector3(1.6, 0, 1.0);
+const basketPoint = (pet, local) => local.clone().applyMatrix4(pet.bed.obj.matrix);
+function pickPastime(pet) {
+  const list = PETS[pet.kind].pastimes, all = list.reduce((a, [, w]) => a + w, 0);
+  let r = Math.random() * all;
+  for (const [clip, w] of list) if ((r -= w) <= 0) return clip;
+  return 'Idle';
 }
 // The pets' needs, and the household glad of a happy pet (at home).
 function petsTick(min) {
@@ -1506,11 +1552,12 @@ function inviteOver(other, quiet = false, stay = GUEST.stays) {
   if (!quiet) toast(t('ui.guest.asked', { name: sel.name, other: other.name }));
   return true;
 }
-async function throwParty(who = sel) {
-  if (homeParty || household.money < HOME_PARTY.cost) return;
+// Round 18: `paid` (a party note's: paid when it was pinned), `extra` (who said they'd come: people's numbers).
+async function throwParty(who = sel, { paid = false, extra = [] } = {}) {
+  if (homeParty || (!paid && household.money < HOME_PARTY.cost)) return;
   await loadNeighbours();
-  const friends = npcs().filter((l) => lives.some((h) => bondOf(h, l).friendship >= INVITED));
-  household.money -= HOME_PARTY.cost;
+  const friends = npcs().filter((l) => extra.includes(l.who) || lives.some((h) => bondOf(h, l).friendship >= INVITED));
+  if (!paid) household.money -= HOME_PARTY.cost;
   homeParty = { until: minutes + HOME_PARTY.minutes, decor: partyDecor(home.bounds.w, home.bounds.d) };
   home.group.add(homeParty.decor);
   for (const l of lives) if (l.present && l.place === home) l.addMoodlet('party');
@@ -2072,7 +2119,7 @@ function stepKey(l, g, k) {
 }
 function wantCtx(l) {
   const f = factsOf(l);
-  return { traits: l.traits, likes: l.likes, goal: l.goal?.id ?? null, needs: l.needs, hour: (minutes % 1440) / 60, money: household.money, job: f.job, friends: f.friends, romance: f.romance, babies: f.babies, has: f.has, weather: weatherNow(), season: seasonNow(), off: offNow(), skills: skillsOn ? f.skills : null, pet: homePet()?.kind ?? null };
+  return { traits: l.traits, likes: l.likes, goal: l.goal?.id ?? null, needs: l.needs, hour: (minutes % 1440) / 60, money: household.money, job: f.job, friends: f.friends, romance: f.romance, babies: f.babies, has: f.has, weather: weatherNow(), season: seasonNow(), off: offNow(), skills: skillsOn ? f.skills : null, pet: homePet()?.kind ?? null, board: townLifeOn };
 }
 function wantsTick() {
   if (!aimsOn) return;
@@ -2236,9 +2283,10 @@ function openNews() {
   const rows = townLife.news.map((n, k) => `<div class="diary-row${k < townLife.unread ? ' new' : ''}"><span class="when">${t('ui.day.short', { day: n.day })}</span><span class="icon">${n.icon}</span><span>${newsText(n)}</span></div>`).join('');
   townLife.unread = 0;
   const job = skillsOn ? oddJobRow() : '';
-  openCard(sel, 'news', `<h2>📰 ${t('news.title', { street: streetName() })}</h2>${job}${rows || `<p class="intro">${t(townLifeOn ? 'news.empty' : 'news.quiet')}</p>`}
+  openCard(sel, 'news', `<h2>📰 ${t('news.title', { street: streetName() })}</h2>${notesRows()}${job}${rows ? `<h3>${t('news.news')}</h3>${rows}` : `<p class="intro">${t(townLifeOn ? 'news.none' : 'news.quiet')}</p>`}
     <div class="actions"><button id="card-close">${t('ui.close')}</button></div>`);
   $('card-close').onclick = closeCard;
+  notesButtons();
   $('card').querySelector('[data-oddjob]')?.addEventListener('click', () => {
     sel.oddJob = household.side.oddJob.house;
     goVisit(household.side.oddJob.house);
@@ -2263,6 +2311,245 @@ function oddJobRow() {
   const why = job.done ? t('earn.oddJob.done') : level < EARNING.oddJob.from ? t('earn.why.oddJob', { level: EARNING.oddJob.from }) : !v.ok ? t(`town.why.${v.why}`) : '';
   return `<div class="diary-row new"><span class="icon">🔨</span><span>${t('earn.oddJob.ask', { name: host?.name ?? '', house: houseTitle(job.house), job: t(`earn.job.${job.job}`), coins: EARNING.oddJob.pay(level) })}</span></div>
     <div class="actions"><button class="go" data-oddjob ${why ? 'disabled' : ''}>🔨 ${t('earn.oddJob.go', { name: sel.name })}${why ? ` <small>${why}</small>` : ''}</button></div>`;
+}
+// ---- notes on the notice board (round 18, task 05: notes.mjs) ----
+// The household pins notes and the town answers them (a call or a knock: an event card naming the note); the town pins
+// notes too, answered from the board. Only with town life on (a test URL: ?townlife=1).
+const townPerson = (who) => npcs().find((l) => l.who === who) ?? null;
+// The town's people as notes.mjs sees them: events' people, and whether married, and their likes.
+const notePeople = (l) => eventPeople(l).map((p) => ({ ...p, married: !!spouseOf(p.life, everyone), likes: p.life.likes }));
+// A note's words: what it offers, and for a party when.
+function noteVars(n) {
+  const v = { name: n.by ?? sel.name };
+  if (n.kind === 'party') v.what = t('note.party.when', { day: t(`note.party.day.${dayWord(notePartyAt(n))}`), time: hhmm(n.pick.hour * 60) });
+  else if (n.pick?.what) v.what = t(`note.${n.kind}.what.${n.pick.what}`);
+  return v;
+}
+// Today, tomorrow or the day after, from now (a party note's words change as the days go by).
+const dayWord = (at) => ['today', 'tomorrow', 'after'][Math.max(0, Math.min(2, Math.floor(at / 1440) - Math.floor(minutes / 1440)))];
+const daysLeft = (n) => Math.max(1, Math.ceil((n.until - minutes) / 1440));
+function notesRows() {
+  if (!townLifeOn) return '';
+  const mine = board.mine.map((n) => {
+    const def = NOTES[n.kind];
+    const said = def.answers ? ` <small>${t(n.kind === 'party' ? 'note.coming' : 'note.answers', { n: n.kind === 'party' ? n.coming.length : n.answers })}</small>` : '';
+    return `<div class="diary-row note-row"><span class="icon">${def.icon}</span><span>${t(`note.${n.kind}.board`, noteVars(n))}${said} <small>${t('note.daysLeft', { n: daysLeft(n) })}</small></span><button class="mini" data-unpin="${n.id}" title="${t('note.unpin')}">✖</button></div>`;
+  }).join('');
+  const full = board.mine.length >= NOTE.most;
+  const town = board.town.map((n) => {
+    const def = townNoteById(n.kind), who = townPerson(n.who);
+    if (!def || !who) return '';
+    const why = n.answered ? t('townNote.answered') : n.kind === 'party' && deck.party ? t('townNote.why.party') : '';
+    return `<div class="diary-row note-row"><span class="icon">${def.icon}</span><span>${t(`townNote.${def.id}.board`, { who: who.name, house: who.house ? houseTitle(who.house) : '', what: n.pick ? t(`townNote.club.${n.pick}`) : '' })} <small>${t('note.daysLeft', { n: daysLeft(n) })}</small></span>
+      <button class="mini go" data-answer="${n.id}" ${why ? 'disabled' : ''}>${why || t(`townNote.${def.id}.answer`)}</button></div>`;
+  }).join('');
+  return `<h3>${t('note.mine')}</h3>${mine || `<p class="intro">${t('note.none')}</p>`}
+    <div class="actions"><button class="go" id="pin-note" ${full ? 'disabled' : ''}>📌 ${t('note.pin', { name: sel.name })}${full ? ` <small>${t('note.why.full', { n: NOTE.most })}</small>` : ''}</button></div>
+    ${town ? `<h3>${t('note.town')}</h3>${town}` : ''}`;
+}
+function notesButtons() {
+  if (!townLifeOn) return;
+  $('pin-note').onclick = () => openPinNote();
+  for (const b of $('card').querySelectorAll('[data-unpin]'))
+    b.onclick = () => {
+      board.mine = board.mine.filter((n) => n.id !== Number(b.dataset.unpin));
+      drawBoardNotes();
+      closeCard();
+      openNews();
+    };
+  for (const b of $('card').querySelectorAll('[data-answer]')) b.onclick = () => answerTownNote(board.town.find((n) => n.id === Number(b.dataset.answer)));
+}
+// Why a kind of note can't be pinned now (words), or ''.
+function pinWhy(kind) {
+  const def = NOTES[kind];
+  if (def.skills && !skillsOn) return t('note.why.skills');
+  if (def.when && !def.when({ married: !!spouseOf(sel, everyone) })) return t(`note.${kind}.why`);
+  if (def.cost && household.money < def.cost) return t('note.why.money');
+  if (board.mine.some((n) => n.kind === kind)) return t('note.why.up');
+  if (kind === 'sale' && !NOTES.sale.pick.what.some(canSell)) return t('note.why.nothing');
+  return '';
+}
+// The pinning card: the kinds of note, then the chosen kind's choices (`pick`) and how it will read, then "Pin it".
+function openPinNote(kind = null, pick = {}) {
+  if (!kind) {
+    const rows = NOTE_KINDS.map((k) => {
+      const def = NOTES[k], why = pinWhy(k);
+      return `<button data-kind="${k}" ${why ? 'disabled' : ''}>${def.icon} <b>${t(`note.${k}`)}</b>${def.cost ? ` <span class="cost">${t('ui.cost', { cost: def.cost })}</span>` : ''}<br><small>${why || t(`note.${k}.does`, { name: sel.name })}</small></button>`;
+    }).join('');
+    openCard(sel, 'pin', `<h2>📌 ${t('note.pinTitle')}</h2><p class="intro">${t('note.pinIntro')}</p><div class="choices note-kinds">${rows}</div>
+      <div class="actions"><button id="pin-back">${t('note.back')}</button></div>`);
+    for (const b of $('card').querySelectorAll('[data-kind]')) b.onclick = () => openPinNote(b.dataset.kind);
+    $('pin-back').onclick = () => (closeCard(), openNews());
+    return;
+  }
+  const def = NOTES[kind];
+  for (const [name, ids] of Object.entries(def.pick ?? {})) pick[name] ??= kind === 'sale' && name === 'what' ? ids.find(canSell) ?? ids[0] : ids[0];
+  // A party today whose hour has gone (or is too close): the first hour still to come, or tomorrow.
+  const gone = (h) => pick.day === 'today' && (minutes % 1440) >= h * 60 - 30;
+  if (kind === 'party' && gone(pick.hour)) {
+    const h = def.pick.hour.find((x) => !gone(x));
+    if (h) pick.hour = h;
+    else pick.day = 'tomorrow';
+  }
+  const groups = Object.entries(def.pick ?? {}).map(([name, ids]) => `<div class="note-pick"><span>${t(`note.pick.${name}`)}</span>${ids.map((id) => {
+    const off = (kind === 'sale' && !canSell(id)) || (kind === 'party' && (name === 'hour' ? gone(id) : id === 'today' && def.pick.hour.every(gone)));
+    return `<button data-pick="${name}" data-id="${id}" class="${pick[name] === id ? 'on' : ''}" ${off ? 'disabled' : ''}>${name === 'hour' ? hhmm(id * 60) : t(`note.${kind}.${name}.${id}`)}</button>`;
+  }).join('')}</div>`).join('');
+  const note = { kind, pick, at: minutes, by: sel.name };
+  openCard(sel, 'pin', `<h2>${def.icon} ${t(`note.${kind}`)}</h2><p class="intro">${t(`note.${kind}.does`, { name: sel.name })}</p>${groups}
+    <div class="note-paper" style="background:#${def.colour.toString(16).padStart(6, '0')}">📌 ${t(`note.${kind}.board`, noteVars(note))}</div>
+    <div class="actions"><button id="pin-back">${t('note.back')}</button><button class="go" id="pin-it">📌 ${t('note.pinIt')}${def.cost ? ` <span class="cost">${t('ui.cost', { cost: def.cost })}</span>` : ''}</button></div>`);
+  for (const b of $('card').querySelectorAll('[data-pick]')) b.onclick = () => openPinNote(kind, { ...pick, [b.dataset.pick]: b.dataset.pick === 'hour' ? Number(b.dataset.id) : b.dataset.id });
+  $('pin-back').onclick = () => openPinNote();
+  $('pin-it').onclick = () => {
+    pinNote(kind, pick);
+    closeCard();
+    openNews();
+  };
+}
+function pinNote(kind, pick = {}, by = sel) {
+  const def = NOTES[kind];
+  if (def.cost) household.money -= def.cost;
+  const n = { id: board.next++, kind, pick: { ...pick }, at: minutes, by: by.name, answers: 0, from: [], coming: [] };
+  n.until = kind === 'party' ? notePartyAt(n) + 60 : minutes + NOTE.days * 1440;
+  board.mine.push(n);
+  board.at = Math.min(board.at, minutes + NOTE.every);
+  by.count('pinNote');
+  toast(t('note.pinned', { name: by.name, note: t(`note.${kind}`) }));
+  drawBoardNotes();
+  save();
+  return n;
+}
+// Whether there is any of it to sell (a sale note): paintings on the pile, ripe vegetables; a cake is baked to order.
+function canSell(what) {
+  const side = household.side;
+  if (!side) return false;
+  return what === 'paintings' ? side.paintings.length > 0 : what === 'veg' ? side.veg >= 100 : true;
+}
+// One of the note's things sold to whoever answered: the coins.
+function sellFromNote(l, note) {
+  const side = household.side, what = note.pick.what;
+  if (!side || !canSell(what)) return 0;
+  const lv = (id) => skillLevel(l.skills[id] ?? 0);
+  let coins;
+  if (what === 'paintings') coins = side.paintings.shift();
+  else if (what === 'veg') {
+    coins = Math.round(EARNING.veg.worth(lv('gardening')) * (household.crop?.worth ?? 1));
+    side.veg = 0;
+  } else {
+    coins = 12 + 4 * lv('cooking');
+    l.needs.energy = Math.max(0, l.needs.energy - 10);
+  }
+  household.money += coins;
+  side.earned += coins;
+  return coins;
+}
+// Answering a town note, from the board.
+function answerTownNote(n) {
+  const def = n && townNoteById(n.kind), who = n && townPerson(n.who);
+  if (!def || !who || n.answered) return;
+  const { seek, bargain, party, diary, ...out } = def.answer;
+  const words = { name: sel.name, who: who.name, house: who.house ? houseTitle(who.house) : '' };
+  n.answered = true;
+  closeCard();
+  sel.count('townNote');
+  if (seek) {
+    board.seek = n.id;
+    n.went = Object.fromEntries(lives.map((l) => [l.name, l.tally?.[`go.${seek}`] ?? 0]));
+    toast(t(`townNote.${def.id}.done`, words));
+    if (sel.place !== places[seek] && seek === 'park') sel.command(offerById('Door_1', 'goPark'));
+    drawBoardNotes();
+    return save();
+  }
+  if (bargain) {
+    const cheap = SHOP.filter((x) => x.use?.decor && x.price <= 40 && !x.skills);
+    const item = cheap[Math.floor(Math.random() * cheap.length)], cost = Math.ceil(item.price / 2);
+    if (household.money >= cost) {
+      household.money -= cost;
+      storage.push(item.id);
+      Object.assign(words, { item: t(`shop.${item.id}`), cost });
+    }
+  }
+  if (party && who.house) deck.party = { id: who.house, day: Math.floor(minutes / 1440) };
+  eventOutcome(sel, { id: `townNote.${def.id}`, icon: def.icon }, who, mateOf(sel), out);
+  toast(t(`townNote.${def.id}.done${words.item ? '.bought' : ''}`, words));
+  save();
+}
+// The board, every UI tick: notes run out, a party note's party begins, the town pins its own (perhaps, once a day
+// from 09:00), the lost cat is found, and every NOTE.every game minutes the town reads the household's notes (one
+// answer a look, a call or a knock).
+function notesTick() {
+  if (!townLifeOn || !colleaguesIn || !neighboursIn) return;
+  const day = Math.floor(minutes / 1440), hour = (minutes % 1440) / 60;
+  for (const n of board.mine.filter((n) => n.kind === 'party' && !n.done && minutes >= notePartyAt(n))) {
+    n.done = true;
+    const host = lives.find((l) => l.present && l.place === home);
+    if (host && awake(minutes)) throwParty(host, { paid: true, extra: n.coming });
+    else toast(t('note.party.nobody'));
+  }
+  board.mine = board.mine.filter((n) => n.until > minutes);
+  board.town = board.town.filter((n) => n.until > minutes && townPerson(n.who));
+  if (board.townDay !== day && hour >= 9) {
+    board.townDay = day;
+    if (board.town.length < NOTE.town.most && Math.random() < NOTE.town.perDay) {
+      const got = pickTownNote(notePeople(sel), hour, board.town.map((n) => n.kind), Math.random);
+      if (got) {
+        board.town.push({ id: board.next++, kind: got.note.id, who: got.who.life.who, pick: got.pick, at: minutes, until: minutes + NOTE.town.days * 1440 });
+        townLife.unread++;
+      }
+    }
+  }
+  if (boardShown !== boardKey()) drawBoardNotes();
+  // The lost cat: found once one of them is where it was seen, or has been there since (the tally's `go.park` went
+  // up: at speed a stop in the park can be over between two looks).
+  const seek = board.seek != null ? board.town.find((n) => n.id === board.seek) : null;
+  if (board.seek != null && !seek) board.seek = null;
+  if (seek && !card) {
+    const def = townNoteById(seek.kind), who = townPerson(seek.who);
+    const went = `go.${def.answer.seek}`;
+    if (lives.some((l) => (l.present && l.place === places[def.answer.seek]) || (l.tally?.[went] ?? 0) > (seek.went?.[l.name] ?? 0))) {
+      board.seek = null;
+      board.town = board.town.filter((n) => n !== seek);
+      const { seek: _, diary, ...out } = def.answer;
+      eventOutcome(sel, { id: `townNote.${def.id}`, icon: def.icon }, who, null, out);
+      if (diary) milestone(def.icon, `townNote.${def.id}.diary`, { name: sel.name, who: who.name });
+      toast(t(`townNote.${def.id}.found`, { name: sel.name, who: who.name }));
+      drawBoardNotes();
+    }
+  }
+  // The town reads the household's notes.
+  if (minutes < board.at || card || placing || !eventFree(sel)) return;
+  board.at = minutes + NOTE.every;
+  if (hour < NOTE.hours[0] || hour >= NOTE.hours[1]) return;
+  for (const n of board.mine) {
+    const def = NOTES[n.kind];
+    if (n.answers >= def.answers || n.done || (n.kind === 'sale' && !canSell(n.pick.what))) continue;
+    const people = notePeople(sel).filter((p) => !n.from.includes(p.life.who) && !guests.some((g) => g.life === p.life));
+    const p = pickAnswer(n.kind, people, sel, getOn, Math.random);
+    if (!p) continue;
+    n.answers++;
+    n.from.push(p.life.who);
+    window.__life.lastNoteAnswer = { note: n.kind, who: p.life.name, at: minutes };
+    return openEvent(def.answer, p.life, sel, { vars: noteVars(n), note: n });
+  }
+}
+// The notes on the board in the street (dressing.mjs `boardNotes`): the household's, then the town's.
+let boardShown = null;
+const boardKey = () => [...board.mine.map((n) => n.kind), '|', ...board.town.map((n) => `${n.kind}${n.id === board.seek ? '?' : ''}`)].join(',');
+const boardFx = boardNotes();
+function drawBoardNotes() {
+  const item = street?.items.find((i) => i.use?.board);
+  if (!item) return;
+  if (!boardFx.group.parent) {
+    street.group.add(boardFx.group);
+    boardFx.group.matrixAutoUpdate = false;
+    boardFx.group.matrix.copy(item.obj.matrix);
+  }
+  boardShown = boardKey();
+  boardFx.show([
+    ...board.mine.map((n) => ({ colour: NOTES[n.kind].colour, icon: NOTES[n.kind].icon })),
+    ...board.town.map((n) => ({ colour: townNoteById(n.kind)?.colour ?? 0xffffff, icon: townNoteById(n.kind)?.icon ?? '📌' }))
+  ]);
 }
 function openDiary() {
   if (card || placing) return;
@@ -2607,14 +2894,15 @@ function eventsTick() {
   if (got) openEvent(got.event, got.who);
 }
 // The card. `who`: the person it is about (or null).
-function openEvent(e, who = null, l = sel) {
+// Round 18: `ctx.vars` more words for the card; `ctx.note` the household's note it answers (notes.mjs).
+function openEvent(e, who = null, l = sel, ctx = {}) {
   const day = Math.floor(minutes / 1440);
   if (deck.day !== day) Object.assign(deck, { day, today: 0 });
   deck.seen[e.id] = day;
   deck.today++;
   deck.last = minutes;
   const c = eventCtx(l), mate = mateOf(l);
-  const vars = { name: l.name, who: who?.name ?? '', mate: mate?.name ?? '', house: who?.house ? houseTitle(who.house) : '', pet: pets[0]?.name ?? '' };
+  const vars = { name: l.name, who: who?.name ?? '', mate: mate?.name ?? '', house: who?.house ? houseTitle(who.house) : '', pet: pets[0]?.name ?? '', ...(ctx.vars ?? {}) };
   const head = e.kind === 'call' ? `📞 ${t('event.ringing', vars)}` : e.kind === 'knock' ? `🚪 ${t('event.knock', vars)}` : '';
   const shown = e.choices.filter((ch) => !ch.when || ch.when(c));
   const buttons = shown
@@ -2632,7 +2920,7 @@ function openEvent(e, who = null, l = sel) {
       const ch = shown[b.dataset.i];
       if (ch.cost) household.money -= ch.cost;
       const { result, out } = outcomeOf(ch, l.kit, Math.random, skillsOn ? levelsOf(l.skills, skillLevel) : {});
-      const bits = eventOutcome(l, e, who, mate, out);
+      const bits = eventOutcome(l, e, who, mate, out, ctx.note);
       // Round 16, phase 5: a try at fixing something teaches handiness (more when it works).
       if (skillsOn && ch.skill) for (const id of Object.keys(ch.skill)) l.learn(id, FIXING.learn[result === 'good' ? 'good' : 'bad']);
       $('card').querySelector('.choices').outerHTML = `<div class="result ${result === 'bad' ? 'no' : 'yes'}"><b>${t(`event.${e.id}.${ch.id}.${result}`, vars)}</b>${bits.length ? `<div class="bits">${bits.join(' · ')}</div>` : ''}</div>
@@ -2653,8 +2941,15 @@ function befriend(a, b, friendship = 0, romance = 0) {
   }
 }
 // What came of a choice; returns what to say under it ("+20 🪙 · 🍰 Cake").
-function eventOutcome(l, e, who, mate, out) {
+function eventOutcome(l, e, who, mate, out, note = null) {
   const bits = [];
+  // Round 18: answering the household's note (notes.mjs): coming to its party, buying what it sells.
+  if (note && out.coming && who) note.coming.push(who.who);
+  if (note && out.sell) {
+    const coins = sellFromNote(l, note);
+    if (coins) bits.push(`+${coins} 🪙`);
+  }
+  if (note && out.count === 'noteAnswered' && who) milestone(NOTES[note.kind].icon, 'diary.noteAnswered', { name: l.name, who: who.name, note: `note.${note.kind}` });
   if (out.money) {
     household.money = Math.max(0, household.money + out.money);
     bits.push(`${out.money > 0 ? '+' : ''}${out.money} 🪙`);
@@ -2956,6 +3251,8 @@ function snapshot() {
     diary: diary.slice(),
     // Round 16, phase 3: the event deck.
     deck: { ...deck, seen: { ...deck.seen } },
+    // Round 18 (v9): the notice board's notes.
+    notes: structuredClone(board),
     weather: weather && { ...weather },
     // Round 16, phase 6 (v8): the calendar.
     calendar: structuredClone(calendar),
@@ -3434,6 +3731,7 @@ function frame(now) {
     checkGoals();
     wantsTick();
     eventsTick();
+    notesTick();
     weatherTick();
     renderPeople();
     renderToasts();
@@ -3485,6 +3783,8 @@ window.__life = {
   skillsOn, SKILLS, placeExtra, spotFor, shopItem, oddJobToday, EARNING, ODD_JOB, earnGain, careerPlace, workOf, openJobs, openStation,
   // Round 16, phase 4.
   townLifeOn, townLife, townLifeTick, playTownDay, TOWNLIFE, babiesAt, newsText, npcs, openNews, reachTick, REACH, DRAWN, lastReach: null,
+  // Round 18: the notice board's notes.
+  board, pinNote, answerTownNote, notesTick, openPinNote, drawBoardNotes, lastNoteAnswer: null, get cardNow() { return card; },
   // Round 16, phase 6.
   calendarOn, calendar, dateNow, seasonNow, weekendNow, calendarTick, SEASONS, TOWN_EVENTS, birthdayOf, birthdayToday, birthdayHere, npcBirthday, get fair() { return fair; }, townEventsTick, weekendTick, leanOf, lieInNow, offToday,
   weatherNow, weatherTick, get weather() { return weather && { ...weather }; }, set weatherId(id) { weather = { day: Math.floor(minutes / 1440), id, told: true }; }, snowmen, weatherFx, ducks, splashFx, wetPuddles: (k) => { for (const p of [park, street]) if (p) wetPuddles(p.items, k); },

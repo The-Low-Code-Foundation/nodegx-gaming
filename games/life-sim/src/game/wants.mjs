@@ -34,6 +34,8 @@ export const WANTS = [
   { id: 'ducks', icon: '🦆', did: 'feedDucks', points: 30, traits: { cheerful: 2, shy: 1.3 }, seasons: { spring: 1.4, summer: 1.2 } },
   { id: 'flowers', icon: '🌷', did: 'smellFlowers', points: 25, traits: { romantic: 2.5 }, seasons: { spring: 2.2, summer: 1.3, winter: 0.4 } },
   { id: 'phone', icon: '📞', did: 'phone', points: 15, traits: { chatty: 3, shy: 0.6 }, need: 'social' },
+  // Round 18 (notes.mjs): a note on the street's board (only with town life on: `c.board`).
+  { id: 'pinNote', icon: '📌', did: 'pinNote', points: 25, base: 0.7, traits: { chatty: 2, cheerful: 1.4, shy: 0.6 }, goals: { popular: 1.5 }, when: (c) => c.board },
   { id: 'chat', icon: '💬', did: 'chat', points: 15, traits: { chatty: 3, shy: 0.5, grumpy: 0.6 }, goals: { popular: 2 }, need: 'social' },
   { id: 'joke', icon: '😂', did: 'joke', points: 20, traits: { joker: 4, grumpy: 0.5 }, goals: { popular: 1.5 } },
   { id: 'compliment', icon: '😊', did: 'compliment', points: 20, traits: { romantic: 2, cheerful: 1.5 }, goals: { popular: 1.5 } },

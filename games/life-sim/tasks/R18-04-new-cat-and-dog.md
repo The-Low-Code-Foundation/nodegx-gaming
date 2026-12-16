@@ -1,6 +1,22 @@
 # R18-04: A new cat and dog, made in Blender
 
-**Status:** not started
+**Status:** built (16 Dec 2026), look B, the smooth vinyl toy ([art/pets-B.jpg](art/pets-B.jpg)). The other two looks
+were faceted low-poly and plush. Checked as below; Richard has the stills to look at before the branch is merged.
+
+## What was built
+
+- `tools/pets/build_pets.py` builds both animals in Blender from the command line and writes
+  `assets/animals/pet-cat.glb` and `pet-dog.glb`; `-- --render DIR` also renders stills. One mesh and one armature
+  each, no scale anywhere, only the hips and the root move. The eyes are bones (turned shut to blink and sleep).
+- Clips: Idle, Walk, Run, Sit, Lie, Sleep (curled), Eat, Play, Stroked, LookUp, Stretch; the cat's Groom, Rub,
+  TailFlick; the dog's Beg, and Wag (the tail only, played over any clip while the dog is happy or being seen to).
+- `pets.mjs` `PETS`: the models, each kind's `coats` (cat: ginger, black, tabby, white; dog: golden, brown, black and
+  white, cream), rolled when the pet comes home and saved (`Pet.coat`); a save from before gets the first coat. Its
+  `pastimes` (what it does between wanders) and each offer's `petClip` (Eat, Play, Stroked).
+- `page.mjs` `drawPets`: someone coming: in the basket, looking up (a cat rubs against them); seen to: the offer's clip,
+  facing them, eating at the bowl; a hungry pet waits by its bowl; at night it sleeps curled up on its cushion; the
+  walk and the trot are timed to the speed it goes. `walkPet`: trots to keep up and sits at heel.
+- The vet's patients are the new models. The old Quaternius animals are gone (and from CREDITS.md).
 
 ## What is wrong today
 
@@ -60,4 +76,5 @@ More kinds of pet, pets having babies, and pets leaving the house on their own.
 
 ## Also fixed
 
-(Add a line for each other fault found and fixed while doing this task.)
+- Three moodlets had no bubble words and showed their key (`moodlet.dogWalk.text` after a dog walk,
+  `favouriteFood.text`, `myColour.text`).

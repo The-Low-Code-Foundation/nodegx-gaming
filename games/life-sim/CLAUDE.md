@@ -70,13 +70,16 @@ Time: one game minute a second at speed 1 (`SPEEDS` in `life.mjs`). Every need n
 - `pets.mjs`: a cat or a dog (round 16, phase 5.4): `PETS` (model, size, names), `PET_NEEDS` (hunger, play, love),
   `PET_OFFERS` at the basket (feed, play, stroke) and the phone (adopt), `addPets`, and `Pet` (its needs; it sulks,
   never comes to harm). The models are `assets/animals/` (CREDITS.md).
+- `notes.mjs`: notes on the street's notice board (round 18): `NOTES` (what the household can pin, who answers and the
+  card they bring), `TOWN_NOTES` (the town's own), `pickAnswer`, `pickTownNote`.
 - `calendar.mjs`: the calendar (round 16, phase 6): `SEASONS` (a week each: the weather's odds, the planter's crop, free
   will's leanings), `dateOf`, `BIRTHDAY`, `TOWN_EVENTS` (one a season: place, hours, stalls, contest skill) and
   `PRIZES`, `WEEKEND` (the lie-in, leanings, the outing). The season's look is dressing.mjs `seasonLook`.
 - `baby.mjs`, `childcare.mjs`: the baby's needs and names; the nanny and the nursery.
 - `create.mjs`, `looks.mjs`: make-your-Sim screen; a Sim's look as data and how it is dressed.
 - `props.mjs`: what is in a Sim's hands or on the table, the eating motion, wedding clothes.
-- `save.mjs`: the save in `localStorage` (`lifesim.save.v1` key, format v8 since round 16 phase 6; a v1 to v7 save
+- `save.mjs`: the save in `localStorage` (`lifesim.save.v1` key, format v9 since round 18 (the board's notes; an older
+  save loads with an empty board), v8 since round 16 phase 6; a v1 to v7 save
   from an earlier round still loads and is upgraded: the classic town, traits and likes rolled for everyone, no dream
   yet (a "Pick a dream" button), new wishes, 0 happy points, a life story that starts with "before this story", a fresh
   event deck and the day's weather rolled; the town as made, and town life starting that day; no side earnings; the
@@ -264,9 +267,9 @@ town event's `edge` (calendar.mjs) gives a career levels in its contest (the bak
 Pets (`pets.mjs`) are cared for the way babies are: the basket (shop.mjs `PET_BED`, made in code) carries the pet
 (`item.pet`), its offers carry `pet` (need points a game hour) and `petUntil`; Life calls `item.pet.care` while
 doing one, and free will scores `item.pet.relief(offer)`. The page (`adoptPet`, `drawPets`, `petsTick`) places the
-basket, names the pet on a card, and walks it about the home on the floor grid (a clone of the GLB with its Idle and
-Walking clips); it goes to its basket when someone sees to it, and at night. One pet a household (`MAX_PETS`). The
-stray cat's "Keep it" (events.mjs `pets: true`) adopts it; the phone's "Adopt a pet" opens the shelter (40 coins).
+basket, names the pet on a card, and walks it about the home on the floor grid (a clone of the GLB, in its `coat`;
+round 18 has our own models, see below); it goes to its basket when someone sees to it, and at night. One pet a
+household (`MAX_PETS`). The stray cat's "Keep it" (events.mjs `pets: true`) adopts it; the phone's "Adopt a pet" opens the shelter (40 coins).
 Save v7 keeps `side` and `pets` (each with its basket's index in the furniture). Checks and measurements:
 [tests/r16-phase5.md](tests/r16-phase5.md).
 
@@ -327,7 +330,7 @@ Save v8 keeps `calendar` (start, the last day done, what was told and advertised
 
 Checks: [tests/r17-polish.md](tests/r17-polish.md).
 
-## Round 18: fitting the furniture, puddles
+## Round 18: fitting the furniture, puddles, new pets, notes on the board
 
 - A pot of flowers is made in code (`world.mjs` `MADE.FLOWER_POT`).
 - Lying: `world.mjs` `lieProfile` reads each bed model once (rays down: the mattress, the pillow, the headboard's inside
@@ -339,6 +342,17 @@ Checks: [tests/r17-polish.md](tests/r17-polish.md).
   backrest) and slides them onto it during `Sitting_Enter` (`this.seat`), back off during `Sitting_Exit`. The sit clip's
   numbers are `SIT_HIPS`, `SIT_BOTTOM` and `SIT_KNEES`. A new seat needs nothing; a seat far off a person's size should
   get a smaller `fit` (the sofas are 0.75).
+- The pets (task 04) are our own, built by `tools/pets/build_pets.py` in Blender (`blender --background --python
+  tools/pets/build_pets.py`, `-- --render DIR` for stills). They face +Z. `PETS` gives each kind its `coats` (the
+  materials coat, belly, stripe, ear, nose, eye, shine, cheek) and `pastimes`; an offer's `petClip` is what the pet does
+  meanwhile. `drawPets` picks the clip: in the basket, at the bowl, asleep at night, or a pastime; the dog's `Wag` plays
+  over the rest. To add a clip: a `clip(...)` call in the script, build, then use its name.
+- Notes on the notice board (task 05, `notes.mjs`): the board card (`openNews`) lists the household's notes and the
+  town's; `openPinNote` pins one (`pinNote`); `notesTick` (in the UI tick) has the town answer them every `NOTE.every`
+  game minutes with an event card (`openEvent(def.answer, who, sel, { vars, note })`; an outcome's `coming` and `sell`
+  act on the note), starts a party note's party (`throwParty` with `paid` and `extra`), pins the town's own, and finds
+  the lost cat (the tally's `go.park`). The 3D notes are dressing.mjs `boardNotes`. To add a kind of note: an entry in
+  `NOTES` and its words (`note.<kind>…`, `event.<answer id>…`).
 - A thing's `use.gap` sets how far in front of it a Sim stands (the pet's basket: 0.22, to kneel and reach the pet).
 - Puddles (`world.mjs` `PUDDLE`, `use.puddle`): things in the park and on the street, off the walk grid, drawn only while
   wet (`wetPuddles`, page.mjs `puddlesTick`). Their offer (actions.mjs `puddle`) is only in the rain; `act: 'splash'`

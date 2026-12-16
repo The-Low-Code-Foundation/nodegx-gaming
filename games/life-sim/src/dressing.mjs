@@ -1735,3 +1735,52 @@ export function snowman() {
   return g;
 }
 
+
+// Round 18 (task 05): the notes pinned on the street's notice board (world.mjs NOTICE_BOARD), the household's and the
+// town's: a coloured card each with its icon, and a red pin, on the cork. `show(list)`: [{ colour, icon }], at most six
+// shown. The group goes on the board's own matrix (the model is 2.06 m tall: `inner` is in metres).
+const NOTE_SLOTS = [[-0.46, 1.74, -0.06], [0.02, 1.76, 0.04], [0.48, 1.73, 0.07], [-0.44, 1.16, 0.05], [0.04, 1.15, -0.04], [0.48, 1.17, -0.07]];
+export function boardNotes() {
+  const group = new THREE.Group(), inner = new THREE.Group();
+  inner.scale.setScalar(1 / 2.06);
+  group.add(inner);
+  const card = new THREE.PlaneGeometry(0.34, 0.26), pin = new THREE.SphereGeometry(0.016, 8, 6);
+  const pinMat = new THREE.MeshStandardMaterial({ color: 0xd63a3a, roughness: 0.4 });
+  const made = new Map();
+  const texture = (colour, icon) => {
+    const key = `${colour}:${icon}`;
+    if (made.has(key)) return made.get(key);
+    const c = document.createElement('canvas');
+    c.width = 128;
+    c.height = 100;
+    const g = c.getContext('2d');
+    g.fillStyle = `#${colour.toString(16).padStart(6, '0')}`;
+    g.fillRect(0, 0, 128, 100);
+    g.font = '46px sans-serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText(icon, 64, 40);
+    g.fillStyle = 'rgba(60,50,40,0.35)';
+    for (const [y, w] of [[74, 88], [84, 70], [93, 80]]) g.fillRect(64 - w / 2, y, w, 3);
+    const map = new THREE.CanvasTexture(c);
+    map.colorSpace = THREE.SRGBColorSpace;
+    const m = new THREE.MeshStandardMaterial({ map, roughness: 0.9 });
+    made.set(key, m);
+    return m;
+  };
+  return {
+    group,
+    show(list) {
+      inner.clear();
+      list.slice(0, NOTE_SLOTS.length).forEach(({ colour, icon }, i) => {
+        const [x, y, tilt] = NOTE_SLOTS[i];
+        const paper = new THREE.Mesh(card, texture(colour, icon));
+        paper.position.set(x, y, 0.068 + i * 0.001);
+        paper.rotation.z = tilt;
+        const p = new THREE.Mesh(pin, pinMat);
+        p.position.set(x, y + 0.1, 0.075);
+        inner.add(paper, p);
+      });
+    }
+  };
+}

@@ -1,6 +1,20 @@
 # R18-05: Put your own note on the notice board
 
-**Status:** not started. The meaning below is Claude's reading of the request. Richard checks it before the build.
+**Status:** built (16 Dec 2026), reading 1: the player pins notes and the town answers. Checked as below.
+
+## What was built
+
+- `src/game/notes.mjs`: `NOTES`, the six kinds the household can pin (a party, looking for friends, looking for love,
+  for sale, help offered, a message), each with its choices, who may answer and how keenly (traits, shared likes, how
+  well they'd get on, the bond), and the card an answer brings (an event, shown by `openEvent`, naming the note).
+  `TOWN_NOTES`, the town's own (a lost cat, a garage sale, a club, a party tonight), answered from the board.
+- `page.mjs`: the board card has "Your notes" (with answers, who's coming, days left, ✖ to take one down), "Pin up a
+  note" (a card of kinds, then the choices and the note as it will read), and "Notes from the street" with a button
+  each. `notesTick` runs it: a party note's party starts at its hour with everyone who answered, a sale sells one of
+  the things at the door, the town pins a note now and then, and the lost cat is found by going to the park.
+- `dressing.mjs` `boardNotes`: the notes pinned on the 3D board, a coloured card each with its icon and a red pin.
+- A wish to pin a note (`pinNote`), a diary entry when one is answered. Save v9 keeps the board; an older save loads
+  with an empty board.
 
 ## What the request most likely means
 
@@ -54,4 +68,5 @@ Typing free text that other Sims read and understand. The town answers by the ki
 
 ## Also fixed
 
-(Add a line for each other fault found and fixed while doing this task.)
+- The board card said "Nothing pinned up yet" whenever there was no news, even with notes up. It now says the news is
+  empty.
