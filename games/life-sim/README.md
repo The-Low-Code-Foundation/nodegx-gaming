@@ -52,6 +52,15 @@ box of kittens, a queue out of the door), the pet has its own (a ball dropped at
 wishes, a dog can be taken for a walk to the park, the career dream names your own job's titles, eating your favourite
 food is a treat, and wearing your favourite colour cheers you up.
 
+## Christmas mode
+
+From 1 December to 6 January (by your computer's date) the town has a white Christmas: snow falling and on the ground,
+everyone outdoors in a coat, a bobble hat and a scarf, fairy lights on the street and a big tree in the park. Buy a
+Christmas tree with twinkling lights for the flat (or a big one for the garden), give anyone a Christmas present (pick
+one; a present that goes with their favourite things goes down best), give the pet a toy, throw a Christmas party
+(paper chains and Santa hats), get a Christmas bonus at work, and on Christmas morning there are presents from friends.
+Add `?christmas=1` to the address to try it at any time of year, or `?christmas=0` to switch it off.
+
 ## Run it locally
 
 ES modules need a server (opening `index.html` from disk will not work):

@@ -50,6 +50,10 @@ export const INTERACTIONS = [
   // present (it costs; better from a friend who knows their favourites: `likes: 'gift'`). Never a present by free will.
   { id: 'talkLikes', icon: '💞', act: 'social', minutes: 20, talk: true, gives: { social: 140, fun: 30 }, friendship: 5, fail: 0, chance: 0.9, moodlet: 'chatted', partnerMoodlet: 'chatted', failMoodlet: null, free: true, likes: 'shared' },
   { id: 'gift', icon: '🎁', act: 'social', minutes: 4, clip: 'mc_talkHappy', cost: 15, gives: { social: 150, fun: 30 }, friendship: 6, chance: 1, react: 'mc_cheer', partnerMoodlet: 'niceGift', hearts: '🎁', likes: 'gift' },
+  // Christmas mode (christmas.mjs): a Christmas present, only in Christmas mode (`only: 'christmas'`). The page asks which
+  // one (christmas.mjs PRESENTS) and sends this with that present's price, friendship and favourite (`present`,
+  // `presentLike`); as here, it is a pair of socks. Life `likeOutcome` says whether it went down well.
+  { id: 'xmasGift', icon: '🎄', act: 'social', minutes: 5, clip: 'mc_talkHappy', cost: 6, gives: { social: 160, fun: 40 }, friendship: 4, chance: 1, react: 'mc_cheer', partnerMoodlet: 'xmasPresent', hearts: '🎁', likes: 'xmas', only: 'christmas', present: 'socks', presentLike: null },
   // PG badness (brief answer 5: "insulting people ok"): fun for the one who does it, not for the other, and the
   // friendship pays. Never chosen by free will.
   { id: 'tease', icon: '😜', act: 'social', minutes: 4, clip: 'mc_talkHappy', gives: { fun: 200, social: 60 }, partnerGives: { fun: -150 }, friendship: -10, fail: -10, chance: 1, react: 'mc_talkSad', partnerMoodlet: 'teased' }

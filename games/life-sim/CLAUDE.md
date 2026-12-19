@@ -402,6 +402,39 @@ Checks: [tests/r18-fit.md](tests/r18-fit.md). The round's tasks: [tasks/](tasks/
 
 Checks: [tests/r19-list.md](tests/r19-list.md).
 
+## Christmas mode
+
+From 1 December to 6 January by the computer's own date (`christmas.mjs` `christmasOn`; `?christmas=1` or `?christmas=0`
+to force it either way), the game is Christmassy. `christmas.mjs` is the data (presents, the bonus, Christmas morning,
+the garden tree's price, the wool colours); its header lists every piece and where it lives. In short:
+
+- Snow every day (`weatherNow`), also in the home's garden: dressing.mjs `weatherLook`'s `set(look, outdoors, { hole,
+  heavy })` leaves the home's floor out (no flakes or snow sheet inside its walls). The game's season reads as winter
+  (`seasonNow`: the clock, its toast, the look, the crop and the season's things to do), whatever week of its year it is.
+- Winter clothes (`winter.mjs` `winterWear(body, colours)`): a padded coat grown from the body's own mesh and skinned to
+  its skeleton, a knitted hat with a bobble measured round the head and hair (hair that would come through it is left
+  out while it is on), a striped scarf on the shoulders, and a Santa hat. page.mjs `winterTick` shows them on everyone in
+  view in the park and on the street (and the Santa hat at a Christmas party), making them the first time they are
+  needed, one a tick (25–40 ms each). A change of clothes (`folk.redress`) takes them off first. Check them on all twelve
+  people with `tools/winter-lineup.html` (`?santa=1`, `?out=0`, `?clip=Walk_Loop&t=0.45`, `?angle=160`; `sheet(deg, y,
+  dist)` in the console draws a contact sheet).
+- A Christmas tree (world.mjs `XMAS_TREE`, made in code; its lights twinkle by `TWINKLE`, which the page counts up): to
+  buy (shop.mjs `xmasTree`, `christmas: true` keeps it out of the shop otherwise; actions.mjs `xmasTree` offers), one
+  for the garden (the lovely tab's last row; page.mjs `gardenTreeTick`), one in the park (`christmasTown`, on the plaza's
+  east side, on the walk grid), and fairy lights along the street (`christmasStreet`, their poles on the walk grid).
+- Presents: social.mjs `xmasGift` (`only: 'christmas'`); clicking it opens the list (page.mjs `openPresents`), and the
+  interaction goes with the chosen present's `cost`, `friendship`, `present` and `presentLike`; Life `likeOutcome`
+  (`likes: 'xmas'`) says whether they love it. The pet's: pets.mjs `petPresent` (an offer with `christmas: true`, which
+  `inWeather` hides otherwise).
+- A Christmas party: `throwParty` in Christmas mode uses dressing.mjs `partyDecor(w, d, { christmas: true })` (paper
+  chains and baubles) and the `xmasParty` moodlet; the phone has "Throw a Christmas party" (actions.mjs `xmasParty`).
+- The bonus: Life `payDay` calls `onPay`; page.mjs `christmasBonus` pays `bonusFor(day's pay)` once a Christmas each.
+- Christmas morning: page.mjs `christmasMorningTick`, from Christmas Eve by the computer's date.
+- The save keeps `christmas` (`xmasState`: year, bonus, morning, garden, told), an optional field (still v10); a save
+  from another Christmas starts it afresh.
+
+To add a present: an entry in `PRESENTS` and `xmas.present.<id>` in strings. Checks: [tests/xmas.md](tests/xmas.md).
+
 ## How to add a house to the street (the nearest thing to a level)
 
 Round 16: `HOUSES` is filled by `makeTown`. The classic town (seed 0) is the `CLASSIC` list; a seeded town follows

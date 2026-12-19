@@ -28,7 +28,8 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { makeSky, tick as tickDressing, daylight, partyDecor, weatherLook, greySky, snowman, seasonLook, eventDecor, splashLook, boardNotes, streetTraffic, leafHeap } from '../dressing.mjs';
 import { CAR_COLOURS } from '../cars.mjs';
 import { CANDIDATES, loadTemplate } from '../characters.mjs';
-import { buildPlace, STATIONS, MADE, measure, ghost, placementOf, houseFurniture, stallModel, wetPuddles, PUDDLE_TIME } from '../world.mjs';
+import { buildPlace, STATIONS, MADE, measure, ghost, placementOf, houseFurniture, stallModel, wetPuddles, PUDDLE_TIME, TWINKLE } from '../world.mjs';
+import { winterWear } from './winter.mjs';
 import { Sim } from '../sim.mjs';
 import { Life, SPEEDS, SKILL_LEVELS, skillLevel } from './life.mjs';
 import { NEEDS, MOODLETS, EMOTIONS } from './needs.mjs';
@@ -59,9 +60,13 @@ import { Pet, PETS, PET_KINDS, PET_NEEDS, MAX_PETS, ADOPT_FEE, WALK, addPets } f
 import { SKILLS, SKILL_IDS, addSkills, levelsOf, FIXING, EARNING, ODD_JOB, freshSide, earnWhy } from './skills.mjs';
 import { TOWNLIFE, dayOfTown, startTown, priceFor, REACH, pickReach, sociable, DRAWN, getOn } from './townlife.mjs';
 import { NOTE, NOTES, NOTE_KINDS, partyAt as notePartyAt, townNoteById, pickAnswer, pickTownNote } from './notes.mjs';
+import { christmasOn, christmasYear, pastEve, PRESENTS, LOVED, presentById, PET_PRESENT, bonusFor, MORNING, GARDEN, woolFor } from './christmas.mjs';
 import { CALENDAR, SEASONS, SEASON_IDS, seasonById, YEAR_DAYS, dateOf, yearDayOf, rollStart, startFor, rollBirthday, BIRTHDAY, PRESENT_KINDS, TOWN_EVENTS, TOWN_EVENT, PRIZES, contestPlace, townEventOn, eventOpen, WEEKEND, isWeekend } from './calendar.mjs';
 
 const params = new URLSearchParams(location.search);
+// Christmas mode (christmas.mjs): 1 December to 6 January by this computer's clock, or `?christmas=1|0`.
+const xmas = christmasOn(new Date(), params.get('christmas'));
+const xmasYear = christmasYear(new Date());
 const $ = (id) => document.getElementById(id);
 for (const el of document.querySelectorAll('[data-t]')) el.textContent = t(el.dataset.t);
 $('hint').textContent = t('ui.hint');
@@ -218,6 +223,18 @@ let neighboursIn = false;
 const template = await loadTemplate(CANDIDATES.find((c) => c.id === 'rocketbox'), { renderer, scene, camera });
 // Every Sim is a clone of their person; the person's own body stays aside to lend its hair and clothes (looks.mjs).
 const folk = people(template);
+// Christmas mode: winter clothes (winter.mjs) are made from the body as it is dressed, so a change of clothes takes
+// them off first (and puts back any hair they trimmed) and `winterTick` makes them again for the new look.
+const redressBody = folk.redress;
+folk.redress = async (body, look) => {
+  const l = everyone.find((x) => x.sim?.body === body);
+  if (l) (l.redressing = (l.redressing ?? 0) + 1), l.winter?.dispose(), (l.winter = null);
+  try {
+    return await redressBody(body, look);
+  } finally {
+    if (l) l.redressing--;
+  }
+};
 
 // ---- the start (round 10): carry on, or a new game made on the create-a-Sim screen ----
 const YEAR_STORED = (() => {
@@ -246,6 +263,10 @@ const deck = { next: null, last: null, seen: {}, day: null, today: 0, party: nul
 // Round 18 (v9): the notice board's notes (notes.mjs): the household's (`mine`), the town's (`town`), the next note's
 // number, the lost cat being looked for (`seek`), the day the town last pinned one, and when the town next looks.
 const board = { mine: [], town: [], next: 1, seek: null, townDay: null, at: 0, ...(saved?.notes ?? {}) };
+// Christmas mode (christmas.mjs): this Christmas's own (`year`): who has had their bonus (by name), whether Christmas
+// morning's presents came, whether the household bought a tree for the garden, whether the welcome was said. A save
+// from another Christmas starts it afresh; a save from before keeps none (an optional field: still v10).
+const xmasState = { year: xmasYear, bonus: {}, morning: false, garden: false, told: false, ...(saved?.christmas?.year === xmasYear ? saved.christmas : {}) };
 // Round 16, phase 4: the town lives without you (townlife.mjs), not on a test URL unless `?townlife=1`. Its state: the
 // last day played out, the day someone last moved in (and when each newcomer did), the town's babies, the notice
 // board's news (and how many are new to the household), whether its bonds have been started.
@@ -413,6 +434,7 @@ async function makeSim(who, at, i, { name = null, look = null, body = null, ...o
   life.partnerOf = (other) => partners(life, other);
   life.onArrive = arrived;
   life.onDid = wished;
+  life.onPay = christmasBonus;
   life.offerOk = (offer) => inWeather(offer) && !offerWhy(life, offer) && (!offer.bread || household.bread > 0);
   // Round 16, phase 6: the season's and the weekend's leanings, and a weekend lie-in (calendar.mjs).
   if (calendarOn) (life.lean = (id, hour) => leanOf(life, id, hour)), (life.lieIn = () => lieInNow(life));
@@ -1683,13 +1705,14 @@ async function throwParty(who = sel, { paid = false, extra = [] } = {}) {
   await loadNeighbours();
   const friends = npcs().filter((l) => extra.includes(l.who) || lives.some((h) => bondOf(h, l).friendship >= INVITED));
   if (!paid) household.money -= HOME_PARTY.cost;
-  homeParty = { until: minutes + HOME_PARTY.minutes, decor: partyDecor(home.bounds.w, home.bounds.d) };
+  // Christmas mode: a Christmas party (paper chains and baubles, Santa hats: `winterTick`).
+  homeParty = { until: minutes + HOME_PARTY.minutes, decor: partyDecor(home.bounds.w, home.bounds.d, { christmas: xmas }), christmas: xmas };
   home.group.add(homeParty.decor);
-  for (const l of lives) if (l.present && l.place === home) l.addMoodlet('party');
+  for (const l of lives) if (l.present && l.place === home) l.addMoodlet(xmas ? 'xmasParty' : 'party');
   who.count('hostParty');
   milestone('🥳', birthdayToday(who) ? 'diary.birthdayParty' : 'diary.party', { name: who.name });
   const came = friends.filter((f) => inviteOver(f, true, HOME_PARTY.minutes));
-  toast(t(came.length ? 'ui.party.home' : 'ui.party.homeNobody', { n: came.length }));
+  toast(t(came.length ? (xmas ? 'xmas.party' : 'ui.party.home') : 'ui.party.homeNobody', { n: came.length }));
   save();
 }
 function guestsTick() {
@@ -1836,13 +1859,14 @@ const today0 = Math.floor(minutes / 1440);
 if (seasonForced || dateForced != null) calendar.start = startFor(today0, dateForced ?? yearDayOf(seasonForced, 1));
 else if (calendar.start == null) calendar.start = saved ? startFor(today0, today0 % CALENDAR.seasonDays) : rollStart(TOWN.seed ? townDice(TOWN.seed, 7999) : Math.random);
 const dateNow = () => dateOf(Math.floor(minutes / 1440), calendar.start);
-const seasonNow = () => (calendarOn ? dateNow().season : null);
+// Christmas mode: winter, whatever week of the game's year it is (the clock, the weather, the season's things to do).
+const seasonNow = () => (calendarOn ? (xmas ? 'winter' : dateNow().season) : null);
 const weekendNow = () => calendarOn && isWeekend(weekday(minutes));
 const yearKey = () => `${dateNow().year}`;
 // The day's date for the clock: "🌸 Spring 3".
 const dateText = () => {
-  const d = dateNow();
-  return t('season.date', { icon: seasonById(d.season).icon, season: t(`season.${d.season}`), n: d.dayOfSeason });
+  const d = dateNow(), season = seasonNow();
+  return t('season.date', { icon: seasonById(season).icon, season: t(`season.${season}`), n: d.dayOfSeason });
 };
 // Round 16, phase 6.2: everyone's birthday, a day of the year. The town's people's (and the flatmate's, and anyone who
 // moves in) by the town's dice, so the same town has the same birthdays; the Sim you made, as chosen on that screen.
@@ -2049,7 +2073,7 @@ function openSocialMenu(other, x, y) {
   const busy = other.busyFor(sel);
   const asleep = busy === 'asleep' || busy === 'away';
   const shown = INTERACTIONS.filter((ix) =>
-    ix.only === 'notHousehold' ? !lives.includes(other) : ix.only === 'household' ? lives.includes(other) : ix.only === 'unmarried' ? !spouseOf(sel, everyone) && !spouseOf(other, everyone) : true
+    ix.only === 'christmas' ? xmas : ix.only === 'notHousehold' ? !lives.includes(other) : ix.only === 'household' ? lives.includes(other) : ix.only === 'unmarried' ? !spouseOf(sel, everyone) && !spouseOf(other, everyone) : true
   );
   const head = `<div class="with">${t('ui.menu.with', { name: other.name })}<small>${t(`friendship.${friendshipLevel(bond).id}`)}${bond.married ? ` · 💍 ${t('ui.married.short')}` : bond.romance > 0 ? ` · 💗 ${t(`romance.${romanceLevel(bond).id}`)}` : ''}</small>${traitLine(other)}</div>`;
   const rows = asleep
@@ -2062,13 +2086,16 @@ function openSocialMenu(other, x, y) {
           const why = lock ? `<span class="gain">🔒 ${t('ui.locked', { level: t(`${lock.kind}.${lock.level}`) })}</span>` : full ? `<span class="gain">🔒 ${t('ui.baby.full')}</span>` : '';
           // Round 16: a present costs (greyed out when the coins are short).
           const short = !lock && !full && ix.cost && household.money < ix.cost;
-          const price = ix.cost ? ` <span class="cost">${t('ui.cost', { cost: ix.cost })}</span>` : '';
+          // Christmas mode: a Christmas present's price is on the list of presents that comes next.
+          const price = ix.cost && ix.id !== 'xmasGift' ? ` <span class="cost">${t('ui.cost', { cost: ix.cost })}</span>` : '';
           return `<button data-id="${ix.id}" ${lock || full || short ? 'disabled' : ''}>${ix.icon} ${t(`action.${ix.id}`)}${price}${why}</button>`;
         })
         .join('');
   $('menu').innerHTML = head + rows;
   for (const b of $('menu').querySelectorAll('button'))
     b.onclick = () => {
+      // Christmas mode: which present first.
+      if (b.dataset.id === 'xmasGift') return openPresents(other, x, y);
       sel.command(interactionById(b.dataset.id), null, null, other);
       $('menu').hidden = true;
     };
@@ -2086,8 +2113,8 @@ function renderSelf() {
   for (const b of $('self').children) {
     const o = SELF[b.dataset.i];
     // A pizza is delivered to the flat; a job is looked for once.
-    b.hidden = (o.id === 'findJob' && !!sel.job) || ((o.id === 'orderPizza' || o.id === 'orderCake') && sel.place !== home) || (o.id === 'adoptPet' && pets.length >= MAX_PETS) || (o.birthday && !birthdayHere());
-    b.disabled = (!!o.cost && household.money < o.cost) || (o.id === 'birthdayParty' && (household.money < HOME_PARTY.cost || !!homeParty));
+    b.hidden = (o.christmas && !xmas) || (o.id === 'findJob' && !!sel.job) || ((o.id === 'orderPizza' || o.id === 'orderCake') && sel.place !== home) || (o.id === 'adoptPet' && pets.length >= MAX_PETS) || (o.birthday && !birthdayHere());
+    b.disabled = (!!o.cost && household.money < o.cost) || ((o.id === 'birthdayParty' || o.id === 'xmasParty') && (household.money < HOME_PARTY.cost || !!homeParty));
     b.title = b.disabled ? t('ui.money.short', { name: sel.name, cost: o.cost }) : '';
   }
 }
@@ -2287,7 +2314,8 @@ function wished(l, id) {
   if (id === 'bakeCake' || id === 'orderCake') birthdayCake(l, id === 'bakeCake' ? 'baked' : 'bought');
   // Round 16, phase 6.3: the town event's contest.
   if (id === 'enterContest' && lives.includes(l)) enterContest(l);
-  if (id === 'birthdayParty' && lives.includes(l)) {
+  if (id === 'petPresent' && lives.includes(l)) petPresented(l);
+  if ((id === 'birthdayParty' || id === 'xmasParty') && lives.includes(l)) {
     if (homeParty) toast(t('town.partyOn'));
     else if (household.money < HOME_PARTY.cost) toast(t('ui.money.short', { name: l.name, cost: HOME_PARTY.cost }));
     else throwParty(l);
@@ -2695,6 +2723,8 @@ function openDiary() {
 const placeKey = (p) => (p === home ? 'home' : p === park ? 'park' : p === office ? 'office' : p === street ? 'street' : p?.house ? 'house' : p?.work ?? null);
 function weatherNow() {
   if (weatherForced) return weatherForced;
+  // Christmas mode: a white Christmas, every day.
+  if (xmas) return 'snow';
   if (!weatherOn) return 'sun';
   const day = Math.floor(minutes / 1440);
   if (weather?.day !== day) weather = { day, id: rollWeather(Math.random, calendarOn ? seasonById(seasonNow()).weather : null), told: false };
@@ -2704,15 +2734,38 @@ function weatherNow() {
 // the snowmen melt when the snow goes.
 const weatherFx = weatherLook();
 if (weatherFx) scene.add(weatherFx.group);
+if (xmas) seasonLook('winter');
 const ducks = park.moving.find((m) => m.kind === 'ducks')?.pond.ducks ?? [];
 const snowmen = [];
 function weatherTick() {
   const id = weatherNow();
   if (weatherOn && weather && !weather.told && (minutes % 1440) >= 6 * 60) (weather.told = true), toast(t('weather.today', { icon: WEATHER[id].icon, weather: t(`weather.${id}`) }));
-  weatherFx?.set(WEATHER[id].look, view === park || (!!street && view === street));
+  // Christmas mode: the snow in the home's garden too (none inside the walls: `hole`), and a little heavier.
+  const outdoors = view === park || (!!street && view === street);
+  weatherFx?.set(WEATHER[id].look, outdoors || (xmas && view === home), { hole: xmas && view === home ? home.bounds : null, heavy: xmas });
   for (const m of ducks) m.visible = id !== 'rain';
   if (id !== 'snow') for (const s of snowmen.splice(0)) s.removeFromParent();
   puddlesTick(id === 'rain');
+}
+// Christmas mode: everyone in view out of doors (the park, the street, the home's garden on the way out) in a coat, a
+// hat with a bobble and a scarf; a Santa hat at a Christmas party at home.
+// Made the first time someone needs them (25–40 ms each: one a tick, so a crowd in the park comes in over a second).
+function winterTick() {
+  if (!xmas) return;
+  let made = false;
+  for (const l of everyone) {
+    if (!inView(l) || l.redressing) continue;
+    const out = l.place === park || (!!street && l.place === street);
+    const santa = !!homeParty && l.place === home;
+    const kind = santa ? 'santa' : out ? 'out' : null;
+    if (!l.winter) {
+      if (!kind || made || l.winter === false) continue;
+      made = true;
+      l.winter = winterWear(l.sim.body, woolFor(l.name, COLOUR_HEX[l.likes?.colour] ?? null)) ?? false;
+      if (!l.winter) continue;
+    }
+    if (l.winter.shown !== kind) l.winter.show(kind);
+  }
 }
 // Round 18: the puddles (world.mjs `PUDDLE`, in the park and on the street) fill over two game hours of rain and dry up
 // over three after it; a game that starts in the rain has them already. Not saved.
@@ -2735,6 +2788,7 @@ scene.add(leaves);
 let leavesFor = null;
 function splashTick(dt) {
   PUDDLE_TIME.value += dt;
+  TWINKLE.value += dt; // the Christmas tree's lights (world.mjs XMAS_TREE)
   if (!splashFx) return;
   splashFx.tick(dt);
   for (const l of everyone) {
@@ -2760,15 +2814,16 @@ function calendarTick() {
   birthdaysTick(d);
   townEventsTick(d);
   weekendTick();
-  if (d.season !== seasonShown) {
-    seasonLook(d.season);
-    household.crop = seasonById(d.season).crop;
+  const season = seasonNow(); // Christmas mode: winter whatever the game's season
+  if (season !== seasonShown) {
+    seasonLook(season);
+    household.crop = seasonById(season).crop;
     const first = seasonShown == null;
-    seasonShown = d.season;
-    const told = `${d.year}.${d.season}`;
+    seasonShown = season;
+    const told = `${d.year}.${season}`;
     if (calendar.told !== told) {
       calendar.told = told;
-      toast(t(first ? 'season.now' : 'season.new', { icon: seasonById(d.season).icon, season: t(`season.${d.season}`) }));
+      toast(t(first ? 'season.now' : 'season.new', { icon: seasonById(season).icon, season: t(`season.${season}`) }));
     }
   }
 }
@@ -2809,6 +2864,135 @@ function birthdayCake(by, how) {
     milestone('🎂', `diary.cake.${how}`, { name: l.name, by: by.name });
     toast(t('birthday.candles', { name: l.name }));
   }
+}
+// ---- Christmas mode (christmas.mjs) ----
+// What the page does for it beyond the snow (`weatherNow`), the winter look (`calendarTick`), the clothes
+// (`winterTick`), the party (`throwParty`) and the shop (`openShop`): the bonus at work, Christmas morning, the pet's
+// present, the tree in the garden, the lights along the street and a big tree in the park, and a welcome.
+// The Christmas bonus: with a day's pay at work (Life `payDay` → `onPay`), once a Christmas for each of the household.
+function christmasBonus(l, dayPay) {
+  if (!xmas || !lives.includes(l) || xmasState.bonus[l.name]) return;
+  const bonus = bonusFor(dayPay);
+  xmasState.bonus[l.name] = bonus;
+  household.money += bonus;
+  l.addMoodlet('xmasBonus');
+  l.hearts.push({ icon: '💰' });
+  toast(t('xmas.bonus', { name: l.name, bonus }));
+  milestone('💰', 'xmas.diary.bonus', { name: l.name, bonus });
+  save();
+}
+// The pet's present (pets.mjs `petPresent`): a toy of its own.
+function petPresented(l) {
+  const pet = pets[0];
+  if (pet?.name) toast(t(`xmas.pet.${PET_PRESENT.toy[pet.kind] ?? 'bone'}`, { name: l.name, pet: pet.name }));
+}
+// Christmas morning: from MORNING.at on the first game morning on or after Christmas Eve (this computer's date), once a
+// Christmas. Everyone in the household gets presents from their closest friends in the town (one of PRESENTS each,
+// chosen for what they like), a moodlet, and a line in the life story.
+function christmasMorningTick() {
+  if (!xmas || xmasState.morning || !pastEve(new Date()) || !colleaguesIn) return;
+  const hour = (minutes % 1440) / 60;
+  if (hour < MORNING.at || hour > 20) return;
+  xmasState.morning = true;
+  toast(t('xmas.morning'));
+  for (const l of lives) {
+    l.addMoodlet('christmasMorning');
+    const friends = npcs().filter((o) => !lives.includes(o) && (peekBond(l, o)?.friendship ?? 0) >= MORNING.friends)
+      .sort((a, b) => peekBond(l, b).friendship - peekBond(l, a).friendship).slice(0, MORNING.most);
+    // Housemates give each other something too.
+    const from = [...lives.filter((o) => o !== l), ...friends];
+    from.forEach((o, k) => {
+      const liked = PRESENTS.filter((p) => p.like && l.likes);
+      const p = liked.length ? liked[(k + l.name.length) % liked.length] : PRESENTS[(k * 3 + l.name.length) % PRESENTS.length];
+      bondOf(l, o).friendship += MORNING.friendship;
+      toast(t(p.like && l.likes ? `xmas.got.${p.like}` : 'xmas.got', { a: o.name, b: l.name, thing: t(`xmas.present.${p.id}`), fav: l.likes && p.like ? t(`like.${p.like}.${l.likes[p.like]}`) : '' }));
+    });
+    milestone('🎄', 'xmas.diary.morning', { name: l.name, n: from.length });
+  }
+  save();
+}
+// The tree in the garden (christmas.mjs GARDEN, bought from the shop's lovely tab): outside the home's front, right of
+// the patio, taller than the one indoors. Made again whenever the home is (a move, an extension).
+let gardenTree = null;
+function madeObject(model, height) {
+  const g = new THREE.Group();
+  for (const part of model.parts) {
+    const m = new THREE.Mesh(part.geometry, part.material);
+    m.matrixAutoUpdate = false;
+    m.matrix.copy(part.matrix);
+    m.castShadow = true;
+    m.receiveShadow = true;
+    g.add(m);
+  }
+  g.scale.setScalar(height);
+  return g;
+}
+function gardenTreeTick() {
+  if (!xmas || !xmasState.garden || gardenTree?.parent === home.group) return;
+  gardenTree ??= madeObject(MADE.XMAS_TREE, 2.6);
+  gardenTree.position.set(home.bounds.w / 2 + 2.7, 0, home.bounds.d / 2 + 0.6);
+  home.group.add(gardenTree);
+}
+function buyGardenTree() {
+  if (xmasState.garden || household.money < GARDEN.price) return;
+  household.money -= GARDEN.price;
+  xmasState.garden = true;
+  gardenTreeTick();
+  sel.addMoodlet('festive');
+  toast(t('xmas.garden.bought', { name: sel.name }));
+  milestone('🎄', 'xmas.diary.garden', { name: sel.name });
+  save();
+}
+// The town at Christmas: fairy lights along Sunny Lane, and a big tree in the park, lit (the same tree, 3.6 m). The
+// park's tree stands on the plaza's east side, clear of the dance floor in the middle, the benches on the diagonals
+// and the fair's stalls; it is one of the park's things (like its bushes: looked at, walked round), so the walk grid
+// keeps people out of it, also when the grid is made again.
+const XMAS_PARK_TREE = { x: 3.0, z: 0, height: 3.6, foot: 1.0 };
+function christmasTown() {
+  if (!xmas) return;
+  const { x, z, height, foot } = XMAS_PARK_TREE;
+  const tree = madeObject(MADE.XMAS_TREE, height);
+  tree.position.set(x, 0, z);
+  tree.rotation.y = Math.PI / 2;
+  park.group.add(tree);
+  const item = { name: 'XmasTree', obj: tree, use: null, footprint: new THREE.Box3(new THREE.Vector3(x - foot, 0, z - foot), new THREE.Vector3(x + foot, height, z + foot)), half: new THREE.Vector3(foot, height / 2, foot) };
+  park.items.push(item);
+  park.grid.block(item);
+}
+let streetLit = false;
+function christmasStreet() {
+  if (!xmas || streetLit || !street) return;
+  streetLit = true;
+  const fr = street.street.fronts, z = -STREET_SIZE.d / 2 + XMAS_STREET_Z;
+  const line = [];
+  for (let x = fr[0].x - 2; x <= fr[fr.length - 1].x + 2; x += 6) line.push([x, z]);
+  street.group.add(eventDecor('lights', line));
+  // Their poles are walked round (as the park's tree is).
+  for (const [x, pz] of line) {
+    const item = { name: 'XmasPole', obj: new THREE.Object3D(), use: null, footprint: new THREE.Box3(new THREE.Vector3(x - 0.06, 0, pz - 0.06), new THREE.Vector3(x + 0.06, 3.1, pz + 0.06)), half: new THREE.Vector3(0.06, 1.55, 0.06) };
+    street.items.push(item);
+    street.grid.block(item);
+  }
+}
+const XMAS_STREET_Z = 12.7;
+christmasTown();
+// Once, when a game starts in Christmas mode: what there is to do.
+function christmasWelcome() {
+  if (!xmas || xmasState.told) return;
+  xmasState.told = true;
+  toast(t('xmas.welcome'));
+}
+// The present card (social.mjs `xmasGift`): which present, and what it costs; then off to give it.
+function openPresents(other, x, y) {
+  const rows = PRESENTS.map((p) => `<button data-present="${p.id}" ${household.money < p.price ? 'disabled' : ''}>${p.icon} ${t(`xmas.present.${p.id}`).replace(/^./, (c) => c.toUpperCase())} <span class="cost">${t('ui.cost', { cost: p.price })}</span></button>`).join('');
+  $('menu').innerHTML = `<div class="with">${t('xmas.pick', { name: other.name })}</div>${rows}`;
+  for (const b of $('menu').querySelectorAll('[data-present]'))
+    b.onclick = () => {
+      const p = presentById(b.dataset.present);
+      sel.command({ ...interactionById('xmasGift'), cost: p.price, friendship: p.friendship, present: p.id, presentLike: p.like ?? null }, null, null, other);
+      $('menu').hidden = true;
+    };
+  showMenu(x, y, PRESENTS.length + 1);
 }
 // ---- the town's events (round 16, phase 6.3; calendar.mjs TOWN_EVENTS) ----
 // One a season. On the notice board TOWN_EVENT.ahead days before; on the morning, told, with a wish to go; its stalls
@@ -3014,7 +3198,7 @@ function offerWhy(l, offer) {
 }
 // An offer only in one weather (actions.mjs `weather`: a snowman) isn't there at all in another.
 // Round 19: and the season's (`season`: only then, with the calendar on).
-const inWeather = (offer) => (!offer.weather || offer.weather === weatherNow()) && (!offer.season || offer.season === seasonNow());
+const inWeather = (offer) => (!offer.weather || offer.weather === weatherNow()) && (!offer.season || offer.season === seasonNow()) && (!offer.christmas || xmas);
 // What isn't on offer now, by id (wishes for them don't come up).
 const offNow = () => [...WEATHER[weatherNow()].off, ...(deck.powerOff > minutes ? POWER_CUT.off : [])];
 const eventFree = (l) => l.present && !l.card && !l.doing?.offer.task && l.doing?.offer.act !== 'sleep' && l.doing?.offer.act !== 'travel';
@@ -3414,7 +3598,9 @@ function snapshot() {
     // Each baby, with the cot they lie in (its place in `furniture`).
     babies: babies.filter((b) => b.cot).map((b) => ({ ...b.saved(), cot: furniture.findIndex((e) => e.item === b.cot) })),
     // Round 16, phase 5.4 (v7): the pet, with its basket's place in `furniture`.
-    pets: pets.filter((p) => p.bed && p.name).map((p) => ({ ...p.saved(), bed: furniture.findIndex((e) => e.item === p.bed) }))
+    pets: pets.filter((p) => p.bed && p.name).map((p) => ({ ...p.saved(), bed: furniture.findIndex((e) => e.item === p.bed) })),
+    // Christmas mode: this Christmas's state (or the last one's, kept as it was).
+    christmas: xmas ? { ...xmasState, bonus: { ...xmasState.bonus } } : saved?.christmas ?? null
   };
 }
 function save() {
@@ -3458,18 +3644,22 @@ function openShop() {
         return `<div class="offer"><div class="big">${s.icon}</div><div><b>${t(`shop.${id}`)}${n > 1 ? ` ×${n}` : ''}</b><div>${t(`shop.${id}.does`)}</div></div>
           <button class="go" data-unbox="${id}">${t('ui.shop.unbox')}</button></div>`;
       }).join('')
-    : SHOP.filter((s) => s.kind === shopTab && (!s.skills || skillsOn))
+    : SHOP.filter((s) => s.kind === shopTab && (!s.skills || skillsOn) && (!s.christmas || xmas))
     .map((s) => {
       const short = household.money < s.price;
       return `<div class="offer"><div class="big">${s.icon}</div><div><b>${t(`shop.${s.id}`)}</b><div>${t(`shop.${s.id}.does`)}${s.beauty ? ` · 🌸 ${t('ui.shop.lovely')}` : ''}</div></div>
         <button class="go" data-buy="${s.id}" ${short ? `disabled title="${t('ui.money.short', { name: sel.name, cost: s.price })}"` : ''}>${t('ui.cost', { cost: s.price })}</button></div>`;
     })
-    .join('');
+    .join('') + (shopTab === 'lovely' && xmas && !xmasState.garden
+      ? `<div class="offer"><div class="big">🎄</div><div><b>${t('xmas.garden')}</b><div>${t('xmas.garden.does')}</div></div>
+        <button class="go" data-garden ${household.money < GARDEN.price ? 'disabled' : ''}>${t('ui.cost', { cost: GARDEN.price })}</button></div>`
+      : '');
   openCard(sel, 'shop', `<h2>🛒 ${t('ui.shop.title')}</h2><p class="intro">${t('ui.shop.intro', { coins: household.money })}</p>
     <p class="lovely">🌸 ${t('ui.shop.howLovely')} <b>${'✿'.repeat(Math.min(b, 6))}${'·'.repeat(Math.max(0, 6 - b))}</b> ${b >= LOVELY ? t('ui.shop.lovelyYes') : t('ui.shop.lovelyNo', { n: LOVELY - b })}</p>
     <div class="tabs">${tabs}</div><div class="rows">${rows}</div><div class="actions"><button id="card-close">${t('ui.shop.done')}</button></div>`);
   for (const el of $('card').querySelectorAll('[data-kind]')) el.onclick = () => ((shopTab = el.dataset.kind), closeCard(), openShop());
   for (const el of $('card').querySelectorAll('[data-buy]')) el.onclick = () => startPlacing(shopItem(el.dataset.buy));
+  $('card').querySelector('[data-garden]')?.addEventListener('click', () => (buyGardenTree(), closeCard()));
   for (const el of $('card').querySelectorAll('[data-unbox]')) el.onclick = () => startPlacing(kindOf(el.dataset.unbox), null, true);
   $('card-close').onclick = closeCard;
 }
@@ -3509,7 +3699,7 @@ function openTown() {
       `<button class="go" data-go="${h.id}" ${v.ok && !busy ? '' : 'disabled'}>${partyAt(h.id) ? '🎉' : '🚶'} ${t('town.go')}</button>`));
   }
   rows.push(row('🌳', t('place.park'), t('town.park'), `<button data-park ${busy ? 'disabled' : ''}>🚶 ${t('town.go')}</button>`));
-  const partyButton = homeParty ? `<small>🎉 ${t('town.partyOn')}</small>` : `<button data-party ${money < HOME_PARTY.cost || !awake(minutes) ? 'disabled' : ''}>🎉 ${t('town.throwParty')} <small>${t('ui.cost', { cost: HOME_PARTY.cost })}</small></button>`;
+  const partyButton = homeParty ? `<small>🎉 ${t('town.partyOn')}</small>` : `<button data-party ${money < HOME_PARTY.cost || !awake(minutes) ? 'disabled' : ''}>${xmas ? `🎅 ${t('xmas.throwParty')}` : `🎉 ${t('town.throwParty')}`} <small>${t('ui.cost', { cost: HOME_PARTY.cost })}</small></button>`;
   openCard(who, 'town', `<h2>🗺️ ${streetName()}</h2><p class="intro">${t(busy ? 'town.introBusy' : 'town.intro', { name: who.name, coins: money })}</p>
     <div class="rows town">${rows.join('')}</div><div class="actions">${partyButton}<button id="card-close">${t('ui.shop.done')}</button></div>`);
   $('card-close').onclick = closeCard;
@@ -3886,6 +4076,11 @@ function frame(now) {
     notesTick();
     carTick();
     weatherTick();
+    winterTick();
+    christmasMorningTick();
+    gardenTreeTick();
+    christmasStreet();
+    christmasWelcome();
     renderPeople();
     renderToasts();
     renderCards();

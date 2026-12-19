@@ -138,6 +138,12 @@ export const MOODLETS = {
   birthdayCake: { emotion: 'happy', weight: 2, icon: '🍰', minutes: 360 },
   freshBread: { emotion: 'happy', weight: 1, icon: '🥖', minutes: 240 },
   present: { emotion: 'happy', weight: 1, icon: '🎁', minutes: 360 },
+  // Christmas mode (christmas.mjs).
+  festive: { emotion: 'happy', weight: 1, icon: '🎄', minutes: 240 },
+  xmasPresent: { emotion: 'happy', weight: 2, icon: '🎁', minutes: 360 },
+  xmasParty: { emotion: 'happy', weight: 2, icon: '🎅', minutes: 300 },
+  xmasBonus: { emotion: 'happy', weight: 1, icon: '💰', minutes: 240 },
+  christmasMorning: { emotion: 'happy', weight: 2, icon: '🎄', minutes: 480 },
   lieIn: { emotion: 'happy', weight: 1, icon: '😌', minutes: 180 },
   townEvent: { emotion: 'happy', weight: 2, icon: '🎡', minutes: 300 },
   rosette: { emotion: 'happy', weight: 2, icon: '🏅', minutes: 600 },

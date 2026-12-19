@@ -57,6 +57,8 @@ export const SHOP = [
   { id: 'smallPlant', kind: 'lovely', icon: '🌱', price: 15, model: 'Houseplant_3', fit: 0.9, use: { decor: true, trim: 0.5 }, beauty: 1 },
   { id: 'tallPlant', kind: 'lovely', icon: '🪴', price: 25, model: 'Houseplant_2', fit: 1.0, use: { decor: true, trim: 0.5 }, beauty: 1 },
   { id: 'bushyPlant', kind: 'lovely', icon: '🌿', price: 25, model: 'Houseplant_5', fit: 0.8, use: { decor: true, trim: 0.5 }, beauty: 1 },
+  // Christmas mode (christmas.mjs): a Christmas tree with twinkling lights, only in the shop then (`christmas`).
+  { id: 'xmasTree', kind: 'lovely', icon: '🎄', price: 60, made: 'XMAS_TREE', fit: 1.9, use: { act: 'interact', label: 'Christmas tree', offers: 'xmasTree', gap: 0.1 }, beauty: 3, christmas: true },
   { id: 'flowerPot', kind: 'lovely', icon: '🌺', price: 25, made: 'FLOWER_POT', fit: 0.55, use: { decor: true, trim: 0.5 }, beauty: 1 },
   { id: 'lamp2', kind: 'lovely', icon: '💡', price: 35, model: 'Light_Floor3', fit: 1.5, use: { decor: true, trim: 0.6 }, beauty: 1 },
   { id: 'lamp3', kind: 'lovely', icon: '🏮', price: 35, model: 'Light_Stand1', fit: 1.5, use: { decor: true, trim: 0.6 }, beauty: 1 },

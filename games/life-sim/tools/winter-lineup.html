@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <!-- The game's files are fetched from the game folder (its assets are named from there). -->
+    <base href="../" />
+    <title>Life Sim: winter clothes line-up</title>
+    <!-- A check page for Christmas mode's winter clothes (src/game/winter.mjs): the twelve people in a row, in their
+         coats, hats and scarves (or Santa hats), playing one clip, seen from one side. Serve the game folder and open
+         tools/winter-lineup.html. Switches: ?clip=Walk_Loop (any clip name), ?angle=0…360 (0: from the front),
+         ?santa=1, ?out=0 (no coats), ?t=1.2 (seconds into the clip, then held), ?zoom=1…4 (closer, on ?who=0…11). -->
+    <style>
+      html, body { margin: 0; height: 100%; background: #dfe8ee; font: 14px system-ui; }
+      #note { position: fixed; left: 8px; top: 8px; background: #fffc; padding: 4px 8px; border-radius: 6px; }
+    </style>
+    <script type="importmap">
+      { "imports": { "three": "./vendor/three/three.module.js", "three/addons/": "./vendor/three-addons/", "@pixiv/three-vrm": "./vendor/three-vrm/three-vrm.module.js" } }
+    </script>
+  </head>
+  <body>
+    <div id="note">Loading…</div>
+    <script type="module">
+      import * as THREE from 'three';
+      import { CANDIDATES, loadTemplate } from './src/characters.mjs';
+      import { people } from './src/game/looks.mjs';
+      import { Sim } from './src/sim.mjs';
+      import { winterWear } from './src/game/winter.mjs';
+
+      const q = new URLSearchParams(location.search);
+      const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+      renderer.setSize(innerWidth, innerHeight);
+      addEventListener('resize', () => (renderer.setSize(innerWidth, innerHeight), (camera.aspect = innerWidth / innerHeight), camera.updateProjectionMatrix()));
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      document.body.appendChild(renderer.domElement);
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0xdfe8ee);
+      scene.add(new THREE.HemisphereLight(0xeef4ff, 0x8a8070, 1.6));
+      const sun = new THREE.DirectionalLight(0xffffff, 2);
+      sun.position.set(2, 5, 4);
+      scene.add(sun);
+      const floor = new THREE.Mesh(new THREE.PlaneGeometry(30, 30).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0xf4f7fb }));
+      scene.add(floor);
+      const camera = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, 0.05, 100);
+      const template = await loadTemplate(CANDIDATES.find((c) => c.id === 'rocketbox'), { renderer, scene, camera });
+      const folk = people(template);
+      const colours = [0xc8344a, 0x2f6fd0, 0x3f9b5a, 0x202124, 0xe8873a, 0x7a4fd1, 0x2a9d9a, 0xf2c94c];
+      const sims = [];
+      const n = folk.cast.length, gap = 0.8;
+      for (let i = 0; i < n; i++) {
+        const sim = new Sim(await folk.body(i), new THREE.Vector3(), { shadowMap: false });
+        sim.group.position.set((i - (n - 1) / 2) * gap, 0, 0);
+        scene.add(sim.group);
+        const wear = winterWear(sim.body, { coat: colours[i % 8], hat: colours[(i + 3) % 8], scarf: colours[(i + 5) % 8], scarf2: 0xfbfbf6 });
+        const santa = q.get('santa') === '1', out = q.get('out') !== '0';
+        wear?.show(santa ? (out ? 'santaOut' : 'santa') : out ? 'out' : null);
+        sim.wear = wear;
+        sims.push(sim);
+        document.getElementById('note').textContent = `Loading ${i + 1} of ${n}…`;
+      }
+      const clip = q.get('clip') ?? 'Idle_Loop';
+      for (const s of sims) s.play(clip, { fade: 0 });
+      const angle = (Number(q.get('angle') ?? 0) * Math.PI) / 180, zoom = Number(q.get('zoom') ?? 1), who = Number(q.get('who') ?? 5);
+      const at = zoom > 1 ? sims[who].group.position.clone().setY(1.25) : new THREE.Vector3(0, 0.95, 0);
+      const dist = zoom > 1 ? 4.5 / zoom : 11;
+      camera.position.set(at.x + Math.sin(angle) * dist, at.y + (zoom > 1 ? 0.25 : 0.6), at.z + Math.cos(angle) * dist);
+      camera.lookAt(at);
+      const hold = q.has('t') ? Number(q.get('t')) : null;
+      const clock = new THREE.Clock();
+      let time = 0;
+      renderer.setAnimationLoop(() => {
+        const dt = Math.min(0.05, clock.getDelta());
+        if (hold == null || time < hold) {
+          const step = hold == null ? dt : Math.min(dt, hold - time);
+          time += step;
+          for (const s of sims) s.mixer.update(step);
+        }
+        renderer.render(scene, camera);
+      });
+      document.getElementById('note').textContent = `${clip} · ${q.get('angle') ?? 0}°`;
+      // A contact sheet: every person close up from one side, six to a row, laid over the page (`sheet(angle, height)`;
+      // height 1.35 for the head and shoulders, 1.0 for the whole coat). Click it to close it.
+      window.sheet = (deg = 0, y = 1.35, dist = y > 1.2 ? 0.95 : 2.0) => {
+        const W = 300, H = 340, cols = 6, out = document.createElement('canvas');
+        out.width = W * cols;
+        out.height = H * Math.ceil(sims.length / cols);
+        const g = out.getContext('2d'), size = renderer.getSize(new THREE.Vector2()), keep = camera.position.clone(), aspect = camera.aspect;
+        renderer.setSize(W, H, false);
+        camera.aspect = W / H;
+        camera.updateProjectionMatrix();
+        const a = (deg * Math.PI) / 180;
+        sims.forEach((s, i) => {
+          const p = s.group.position;
+          sims.forEach((o) => (o.group.visible = o === s));
+          camera.position.set(p.x + Math.sin(a) * dist, y + 0.12, p.z + Math.cos(a) * dist);
+          camera.lookAt(p.x, y, p.z);
+          renderer.render(scene, camera);
+          g.drawImage(renderer.domElement, 0, 0, W, H, (i % cols) * W, Math.floor(i / cols) * H, W, H);
+          g.fillStyle = '#000a';
+          g.fillText(`${i} ${folk.cast[i].name}`, (i % cols) * W + 6, Math.floor(i / cols) * H + 14);
+        });
+        sims.forEach((o) => (o.group.visible = true));
+        renderer.setSize(size.x, size.y, false);
+        camera.aspect = aspect;
+        camera.updateProjectionMatrix();
+        camera.position.copy(keep);
+        document.getElementById('sheet')?.remove();
+        const img = new Image();
+        img.id = 'sheet';
+        img.src = out.toDataURL('image/jpeg', 0.85);
+        Object.assign(img.style, { position: 'fixed', left: 0, top: 0, width: '100%', zIndex: 5, background: '#fff' });
+        img.onclick = () => img.remove();
+        document.body.appendChild(img);
+        return true;
+      };
+      window.ready = true;
+      window.lineup = { sims, folk, camera, scene, renderer };
+    </script>
+  </body>
+</html>

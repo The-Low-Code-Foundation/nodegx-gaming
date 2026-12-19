@@ -423,7 +423,69 @@ export function wetPuddles(items, k) {
 }
 const PUDDLE_USE = { act: 'splash', label: 'Splash', walkable: true, offers: 'puddle', puddle: true };
 
-export const MADE = { CAMP_BED, FRIDGE, TV, TELESCOPE, COT, EASEL, KEYBOARD, PLANTER, WORKBENCH, PET_BED, FLOWER_POT };
+// Christmas mode (game/christmas.mjs): a Christmas tree, made here. A pot, a trunk and four tiers of branches (low,
+// faceted cones, the furniture pack's style), baubles hung on the tiers, a gold star on top, a string of lights wound
+// round it that twinkle, and wrapped presents round the pot. The lights' glow needs no lamp: they are unlit colours
+// that `TWINKLE` (seconds, the page's) brightens and dims, each bulb at its own pace. 1.9 m as made.
+export const TWINKLE = { value: 0 };
+const XMAS_TREE = (() => {
+  const parts = [], m = (geometry, material, x = 0, y = 0, z = 0, ry = 0) => parts.push({ geometry, material, matrix: new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, ry, 0)), new THREE.Vector3(1, 1, 1)) });
+  const needles = new THREE.MeshStandardMaterial({ color: 0x2f6a3a, roughness: 0.85, flatShading: true });
+  const pot = mat5(0xa8322c, 0.5), bark = mat5(0x5a3a22, 0.9), gold = new THREE.MeshStandardMaterial({ color: 0xf2c24a, roughness: 0.25, metalness: 0.6, emissive: 0x6a4a08 });
+  m(new THREE.CylinderGeometry(0.2, 0.16, 0.26, 14), pot, 0, 0.13);
+  m(new THREE.CylinderGeometry(0.21, 0.21, 0.04, 14), pot, 0, 0.26);
+  m(new THREE.CylinderGeometry(0.05, 0.06, 0.2, 8), bark, 0, 0.36);
+  const tiers = [[0.62, 0.72, 0.42], [0.5, 0.62, 0.8], [0.38, 0.52, 1.14], [0.25, 0.44, 1.44]];
+  for (const [r, h, y] of tiers) m(new THREE.ConeGeometry(r, h, 11, 1), needles, 0, y + h / 2, 0, y * 7);
+  const radiusAt = (y) => Math.max(0, ...tiers.map(([r, h, b]) => (y >= b && y <= b + h ? r * (1 - (y - b) / h) : 0)));
+  // The star: five points, a little thick.
+  const star = new THREE.Shape();
+  for (let k = 0; k <= 10; k++) {
+    const a = (k / 10) * Math.PI * 2 + Math.PI / 2, r = k % 2 ? 0.045 : 0.11;
+    k ? star.lineTo(Math.cos(a) * r, Math.sin(a) * r) : star.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+  }
+  m(new THREE.ExtrudeGeometry(star, { depth: 0.03, bevelEnabled: false }).translate(0, 0, -0.015), gold, 0, 1.96);
+  // Baubles on each tier, just outside its surface, a little above its lower edge.
+  const shiny = (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.2, metalness: 0.5 });
+  const baubleMats = [shiny(0xd8283a), shiny(0xf2c24a), shiny(0x3a6ad8), shiny(0xd8dce4)];
+  tiers.forEach(([r, h, b], t) => {
+    const n = [7, 6, 5, 3][t];
+    for (let k = 0; k < n; k++) {
+      const a = (k / n) * Math.PI * 2 + t * 0.9, y = b + h * 0.12, rr = radiusAt(y) * 0.92 + 0.03;
+      m(new THREE.SphereGeometry(0.045, 12, 8), baubleMats[(k + t) % 4], Math.sin(a) * rr, y - 0.03, Math.cos(a) * rr);
+    }
+  });
+  // The lights: a spiral from the bottom tier to the top, each bulb its own colour and its own phase (`phase`).
+  const bulbs = [], colours = [0xffd27a, 0xff6a5a, 0x8ad0ff, 0xa0ff9a, 0xffa0e0];
+  const N = 84;
+  for (let k = 0; k < N; k++) {
+    const f = k / N, y = 0.5 + 1.36 * f, a = f * Math.PI * 2 * 5.5, rr = radiusAt(y) + 0.012;
+    const g = new THREE.SphereGeometry(0.022, 6, 4).translate(Math.sin(a) * rr, y, Math.cos(a) * rr);
+    const c = new THREE.Color(colours[k % colours.length]), n = g.attributes.position.count;
+    g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3).map((_, i) => c.toArray()[i % 3]), 3));
+    g.setAttribute('phase', new THREE.BufferAttribute(new Float32Array(n).fill((k * 2.399) % 6.283), 1));
+    bulbs.push(g);
+  }
+  const lights = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
+  lights.onBeforeCompile = (sh) => {
+    sh.uniforms.twinkle = TWINKLE;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float phase;\nuniform float twinkle;\nvarying float vGlow;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvGlow = 0.55 + 0.45 * sin(twinkle * 2.2 + phase * 3.0) * sin(twinkle * 0.9 + phase);');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vGlow;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= 0.6 + 1.4 * vGlow;');
+  };
+  lights.customProgramCacheKey = () => 'xmas-lights';
+  parts.push({ geometry: mergeGeometries(bulbs), material: lights, matrix: new THREE.Matrix4() });
+  // Presents round the pot: boxes in paper, a ribbon each way and a bow.
+  const papers = [0xc8344a, 0x2f6fd0, 0x3f9b5a, 0xf2c94c, 0x7a4fd1].map((c) => mat5(c, 0.6)), ribbon = new THREE.MeshStandardMaterial({ color: 0xf4efe2, roughness: 0.4, metalness: 0.2 });
+  [[0.36, 0.2, 0.26, 0.2, 0.18, 0.3], [-0.34, 0.15, 0.2, 0.16, 0.24, -0.4], [0.06, 0.38, 0.22, 0.14, 0.22, 0.2], [-0.12, -0.36, 0.18, 0.2, 0.18, 0.9]].forEach(([x, z, w, h, d, ry], k) => {
+    m(new THREE.BoxGeometry(w, h, d), papers[k], x, h / 2, z, ry);
+    m(new THREE.BoxGeometry(w + 0.006, h + 0.006, 0.03), ribbon, x, h / 2, z, ry);
+    m(new THREE.BoxGeometry(0.03, h + 0.006, d + 0.006), ribbon, x, h / 2, z, ry);
+    for (const s of [-1, 1]) m(new THREE.SphereGeometry(0.03, 8, 6).scale(1.3, 0.7, 0.8).translate(s * 0.03, 0, 0), ribbon, x, h + 0.015, z, ry);
+  });
+  return madeModel(merged(parts), 1.9);
+})();
+
+export const MADE = { CAMP_BED, FRIDGE, TV, TELESCOPE, COT, EASEL, KEYBOARD, PLANTER, WORKBENCH, PET_BED, FLOWER_POT, XMAS_TREE };
 
 // Round 16, phase 6.3: a stall for the town's events (calendar.mjs TOWN_EVENTS `stalls`): a counter under a striped
 // awning on two posts, its goods on top by kind. Faces +Z, where the Sim stands. One model a kind (its boxes merged

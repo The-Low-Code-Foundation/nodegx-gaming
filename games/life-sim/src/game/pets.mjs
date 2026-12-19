@@ -8,6 +8,7 @@
 // the dog, for the shelter's fee). On in a game with skills (phase 5), and on a test URL with ?skills=1.
 // Words: strings.mjs `pet.<kind>`, `pet.need.<id>`, `pet.wants.<id>`, `action.<offer id>`.
 import { urge } from './needs.mjs';
+import { PET_PRESENT } from './christmas.mjs';
 
 //   model    the GLB (built by tools/pets/build_pets.py; facing +Z); `height` its height in the room, metres (a little
 //            larger than life, to be seen from the game's camera); `speed` its walk, m/s; `pace` how far its Walk clip
@@ -69,6 +70,8 @@ export const PET_OFFERS = {
     { id: 'playPet', act: 'interact', clip: 'Kneel_Work', petClip: 'Play', minutes: 20, gives: { fun: 45, energy: -4 }, pet: { play: 300 }, petUntil: 'play', moodlet: 'petPlay', icon: '🧶' },
     { id: 'strokePet', act: 'interact', clip: 'Kneel_Work', petClip: 'Stroked', minutes: 10, gives: { social: 50, fun: 15 }, pet: { love: 600 }, petUntil: 'love', moodlet: 'petCuddle', icon: '💕' },
     // Round 17: the dog only (`petKind`): off to the park together, the dog at their heel (page.mjs `walkPet`).
+    // Christmas mode (christmas.mjs PET_PRESENT): a present for the pet, a toy of its own to play with. Only then.
+    { id: 'petPresent', act: 'interact', clip: 'Kneel_Work', petClip: 'Play', minutes: 10, cost: PET_PRESENT.price, gives: { fun: 40 }, pet: { play: 400, love: 300 }, moodlet: 'festive', christmas: true, free: false, icon: '🎁' },
     { id: 'walkDog', act: 'travel', travel: 'park', petKind: 'dog', minutes: 1, gives: {}, free: false, icon: '🦮' }
   ],
   self: [{ id: 'adoptPet', act: 'self', clip: 'mc_phone', hand: 'phone', minutes: 5, gives: {}, free: false, opens: 'pets', icon: '🐾' }]

@@ -1052,7 +1052,9 @@ export function eventDecor(kind, line) {
 
 // A party (round 14): balloons in bunches in the corners and bunting across the room, above everyone's heads. Looked
 // at, never walked round: the page shows it while a party is on.
-export function partyDecor(w, d) {
+// Christmas mode (`christmas`): paper chains across the room instead, with baubles hanging from them.
+export function partyDecor(w, d, { christmas = false } = {}) {
+  if (christmas) return christmasDecor(w, d);
   const g = new THREE.Group();
   const r = rand(77 + w);
   const colours = [0xe8484a, 0xf2c94c, 0x4a90e2, 0x7ed36a, 0xf08ac0, 0x9a6ad8];
@@ -1092,6 +1094,52 @@ export function partyDecor(w, d) {
   flagGeo.setAttribute('color', new THREE.Float32BufferAttribute(flagColours, 3));
   flagGeo.computeVertexNormals();
   g.add(new THREE.Mesh(flagGeo, new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.8 })));
+  return g;
+}
+
+// A Christmas party: two paper chains corner to corner (loops of red, green and gold paper, each linked through the
+// last, so every other one turned a quarter), sagging, and a bauble on a thread from every sixth loop.
+function christmasDecor(w, d) {
+  const g = new THREE.Group();
+  const chainColours = [0xc8202c, 0x2f8a46, 0xe0b23a, 0xf4f1ea];
+  const baubleColours = [0xc8202c, 0xe0b23a, 0x2f6fd0, 0xd8dde4];
+  const loops = [], baubles = [], threads = [];
+  for (const [[x0, z0], [x1, z1]] of [[[-w / 2 + 0.2, -d / 2 + 0.2], [w / 2 - 0.2, d / 2 - 0.2]], [[-w / 2 + 0.2, d / 2 - 0.2], [w / 2 - 0.2, -d / 2 + 0.2]]]) {
+    const len = Math.hypot(x1 - x0, z1 - z0), steps = Math.floor(len / 0.075);
+    for (let k = 1; k < steps; k++) {
+      const t = k / steps, y = 2.45 - Math.sin(t * Math.PI) * 0.35;
+      const p = new THREE.Vector3(x0 + (x1 - x0) * t, y, z0 + (z1 - z0) * t);
+      // The chain's direction here, with the sag's slope.
+      const dir = new THREE.Vector3(x1 - x0, -Math.cos(t * Math.PI) * Math.PI * 0.35, z1 - z0).normalize();
+      loops.push({ p, dir, k });
+      if (k % 6 === 3 && k > 4 && k < steps - 4) baubles.push({ p: p.clone().setY(y - 0.2), top: p.clone().setY(y - 0.035), c: baubleColours[Math.floor(k / 6) % baubleColours.length] });
+    }
+  }
+  const o = new THREE.Object3D(), c = new THREE.Color(), q = new THREE.Quaternion();
+  // A loop: a ring of paper stretched along the chain (TorusGeometry lies in XY; X is turned onto the chain's direction),
+  // each next one turned a quarter round the chain so it links through the last.
+  const loopGeo = new THREE.TorusGeometry(0.03, 0.006, 4, 12).scale(1.5, 1, 1);
+  const chain = new THREE.InstancedMesh(loopGeo, new THREE.MeshStandardMaterial({ roughness: 0.7 }), loops.length);
+  loops.forEach(({ p, dir, k }, i) => {
+    q.setFromUnitVectors(new THREE.Vector3(1, 0, 0), dir);
+    o.position.copy(p);
+    o.quaternion.copy(q).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), k % 2 ? Math.PI / 2 : 0));
+    o.updateMatrix();
+    chain.setMatrixAt(i, o.matrix);
+    chain.setColorAt(i, c.set(chainColours[k % chainColours.length]));
+  });
+  chain.castShadow = true;
+  const balls = new THREE.InstancedMesh(new THREE.SphereGeometry(0.065, 16, 12), new THREE.MeshStandardMaterial({ roughness: 0.18, metalness: 0.55 }), baubles.length);
+  const caps = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.016, 0.016, 0.022, 8), new THREE.MeshStandardMaterial({ color: 0xd4b25a, roughness: 0.3, metalness: 0.8 }), baubles.length);
+  baubles.forEach((b, i) => {
+    o.quaternion.identity();
+    o.position.copy(b.p), o.updateMatrix(), balls.setMatrixAt(i, o.matrix), balls.setColorAt(i, c.set(b.c));
+    o.position.copy(b.p).setY(b.p.y + 0.068), o.updateMatrix(), caps.setMatrixAt(i, o.matrix);
+    threads.push(b.top.x, b.top.y, b.top.z, b.p.x, b.p.y + 0.078, b.p.z);
+  });
+  const threadGeo = new THREE.BufferGeometry();
+  threadGeo.setAttribute('position', new THREE.Float32BufferAttribute(threads, 3));
+  g.add(chain, balls, caps, new THREE.LineSegments(threadGeo, new THREE.LineBasicMaterial({ color: 0xc8a850 })));
   return g;
 }
 
@@ -1586,14 +1634,16 @@ export function weatherLook() {
   geo.setAttribute('position', new THREE.BufferAttribute(seeds, 3));
   const uniforms = {
     time: { value: 0 }, centre: { value: new THREE.Vector3() }, box: { value: new THREE.Vector3(34, 12, 34) },
-    fall: { value: 9 }, sway: { value: 0 }, size: { value: 1 }, most: { value: 18 }, streak: { value: 1 }, colour: { value: new THREE.Color(0xcfd8e6) }, opacity: { value: 0.55 }
+    fall: { value: 9 }, sway: { value: 0 }, size: { value: 1 }, most: { value: 18 }, streak: { value: 1 }, colour: { value: new THREE.Color(0xcfd8e6) }, opacity: { value: 0.55 },
+    // Christmas mode: none inside the home's walls (half its width and depth round the origin; 0: no hole).
+    hole: { value: new THREE.Vector2(0, 0) }
   };
   const material = new THREE.ShaderMaterial({
     uniforms,
     transparent: true,
     depthWrite: false,
     fog: false,
-    vertexShader: `uniform float time, fall, sway, size, most; uniform vec3 centre, box;
+    vertexShader: `uniform float time, fall, sway, size, most; uniform vec3 centre, box; uniform vec2 hole;
       void main() {
         vec3 s = position * box;
         vec3 t = s + vec3(sin(time * 0.8 + position.y * 30.0) * sway, -time * fall, cos(time * 0.6 + position.x * 30.0) * sway);
@@ -1603,6 +1653,7 @@ export function weatherLook() {
         gl_Position = projectionMatrix * mv;
         // Not too big up close (a drop on the lens), and none right in front of the camera.
         gl_PointSize = -mv.z < 2.5 ? 0.0 : min(size * 260.0 / -mv.z, most);
+        if (abs(w.x) < hole.x && abs(w.z) < hole.y) gl_PointSize = 0.0;
       }`,
     fragmentShader: `uniform float streak, opacity; uniform vec3 colour;
       void main() {
@@ -1622,6 +1673,12 @@ export function weatherLook() {
   const cover = new THREE.Mesh(new THREE.CircleGeometry(70, 48).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0xf4f7fb, transparent: true, opacity: 0.7, depthWrite: false }));
   cover.position.y = 0.009;
   cover.visible = false;
+  // Christmas mode: not on the home's floor (the same hole as the flakes'), worked out from where each pixel is.
+  cover.material.onBeforeCompile = (sh) => {
+    sh.uniforms.hole = uniforms.hole;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vGround;').replace('#include <fog_vertex>', '#include <fog_vertex>\nvGround = (modelMatrix * vec4(position, 1.0)).xz;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vGround; uniform vec2 hole;').replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (abs(vGround.x) < hole.x && abs(vGround.y) < hole.y) discard;');
+  };
   const group = new THREE.Group();
   group.name = 'weather';
   group.add(falling, cover);
@@ -1629,12 +1686,14 @@ export function weatherLook() {
   return {
     group,
     // `look`: weather.mjs's; `outdoors`: the view is the park or the street.
-    set(look, outdoors) {
+    // Christmas mode: `hole` ({ w, d }: the home, round the origin, walls and all) and `heavy` (bigger flakes).
+    set(look, outdoors, { hole = null, heavy = false } = {}) {
       falls = look?.falls ?? null;
+      uniforms.hole.value.set(hole ? hole.w / 2 + 0.25 : 0, hole ? hole.d / 2 + 0.25 : 0);
       falling.visible = outdoors && !!falls;
       cover.visible = outdoors && falls === 'snow';
       if (falls === 'rain') Object.assign(uniforms.fall, { value: 11 }), (uniforms.sway.value = 0.05), (uniforms.size.value = 1.6), (uniforms.most.value = 16), (uniforms.streak.value = 1), uniforms.colour.value.set(0xc9d4e3), (uniforms.opacity.value = 0.5);
-      if (falls === 'snow') (uniforms.fall.value = 1.1), (uniforms.sway.value = 0.6), (uniforms.size.value = 0.55), (uniforms.most.value = 7), (uniforms.streak.value = 0), uniforms.colour.value.set(0xffffff), (uniforms.opacity.value = 0.9);
+      if (falls === 'snow') (uniforms.fall.value = 1.1), (uniforms.sway.value = 0.6), (uniforms.size.value = heavy ? 0.75 : 0.55), (uniforms.most.value = heavy ? 9 : 7), (uniforms.streak.value = 0), uniforms.colour.value.set(0xffffff), (uniforms.opacity.value = 0.9);
     },
     // Every frame: `at` is where the camera looks (the box goes with it).
     tick(dt, at) {

@@ -19,6 +19,7 @@ import * as THREE from 'three';
 import { NEEDS, NEED_IDS, MOODLETS, EMOTIONS, moodOf, urge, needIcon } from './needs.mjs';
 import { OFFERS, offersFor, offerById, offerIcon } from './actions.mjs';
 import { INTERACTIONS, bondOf, lockOf, chanceOf, applyOutcome } from './social.mjs';
+import { LOVED as XMAS_LOVED } from './christmas.mjs';
 import { CAREERS, MOOD_AT_WORK, TASK, careerOf, levelOfJob, nextLevel, timeForWork, workPlaceOf } from './work.mjs';
 import { decayOf, likingOf, chanceBonus, alwaysOf, ignoredBy, afterOf, learnOf } from './traits.mjs';
 import { keenOn, shared, GIFT, SHARED, dishOf, wearsColour } from './likes.mjs';
@@ -165,6 +166,8 @@ export class Life {
     const pay = Math.round(levelOfJob(job).pay * Math.min(1, shift.minutes / (c.ends - c.starts) + 0.05));
     this.household.money += pay;
     this.events.push({ key: 'ui.work.done', vars: { name: this.name, pay } });
+    // Christmas mode: the page's `onPay` adds the Christmas bonus (christmas.mjs BONUS), once a Christmas.
+    this.onPay?.(this, levelOfJob(job).pay);
     if (nextLevel(job) && job.performance >= 100) this.promote();
   }
 
@@ -715,6 +718,15 @@ export class Life {
         for (const l of [this, partner]) l.addMoodlet('kindred');
         this.events.push({ key: 'ui.likes.shared', vars: { a: this.name, b: partner.name, thing: `like.${both[0].kind}.${both[0].id}` } });
       } else if (partner.likes) this.events.push({ key: 'ui.likes.learned', vars: { a: this.name, b: partner.name, thing: `like.activity.${partner.likes.activity}` } });
+    }
+    // Christmas mode: a present that goes with one of their favourites (christmas.mjs PRESENTS `like`) is loved.
+    if (ix.likes === 'xmas') {
+      const like = ix.presentLike, vars = { a: this.name, b: partner.name, thing: `xmas.present.${ix.present}` };
+      if (like && partner.likes) {
+        bond.friendship = Math.min(100, bond.friendship + XMAS_LOVED);
+        partner.addMoodlet('favouriteGift');
+        this.events.push({ key: `xmas.loved.${like}`, vars: { ...vars, fav: `like.${like}.${partner.likes[like]}` } });
+      } else this.events.push({ key: 'xmas.thanks', vars });
     }
     if (ix.likes === 'gift' && knew && partner.likes) {
       bond.friendship = Math.min(100, bond.friendship + GIFT.extra);

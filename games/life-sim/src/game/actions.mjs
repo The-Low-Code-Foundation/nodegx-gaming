@@ -85,6 +85,8 @@ export const OFFERS = {
     // Round 16, phase 6.2: on a birthday, a cake bought (BIRTHDAY.buy coins) and a party (the page's own: round 15).
     { id: 'orderCake', act: 'self', clip: 'mc_phone', hand: 'phone', minutes: 8, gives: {}, cost: 25, free: false, then: { item: 'Chair_1', id: 'eatCake' }, birthday: true, icon: '🎂' },
     { id: 'birthdayParty', act: 'self', clip: 'mc_phone', hand: 'phone', minutes: 10, gives: { social: 20 }, free: false, birthday: true, icon: '🥳' },
+    // Christmas mode (christmas.mjs): a Christmas party at home, from the phone (the page's own party, dressed for it).
+    { id: 'xmasParty', act: 'self', clip: 'mc_phone', hand: 'phone', minutes: 10, gives: { social: 20 }, free: false, christmas: true, icon: '🎅' },
     { id: 'findJob', act: 'self', clip: 'mc_phone', hand: 'phone', minutes: 10, gives: {}, free: false, opens: 'jobs', icon: '💼' },
     // Round 18: a car (shop.mjs CARS), chosen on a card (page.mjs `openCars`).
     { id: 'buyCar', act: 'self', clip: 'mc_phone', hand: 'phone', minutes: 10, gives: {}, free: false, opens: 'cars', icon: '🚗' }
@@ -166,6 +168,11 @@ Object.assign(OFFERS, {
   drawers: [{ id: 'changeLook', act: 'interact', minutes: 4, gives: { fun: 15 }, free: false, opens: 'look', icon: '👗' }],
   // Round 14: the furniture shop's new things. A bath, stood in like the shower; a fire to warm up by.
   bath: [{ id: 'bath', act: 'interact', clip: 'mc_stretch', minutes: 30, gives: { hygiene: 250, fun: 40 }, until: 'hygiene', moodlet: 'fresh', moodletIf: (before) => before.hygiene < 70 }],
+  // Christmas mode (christmas.mjs, shop.mjs `xmasTree`): hang more baubles on it, or stand and look at the lights.
+  xmasTree: [
+    { id: 'decorateTree', act: 'interact', minutes: 25, gives: { fun: 55 }, moodlet: 'festive', icon: '🎄' },
+    { id: 'admireTree', act: 'interact', clip: 'Idle_Loop', minutes: 10, gives: { fun: 35 }, moodlet: 'festive', icon: '✨' }
+  ],
   fireplace: [{ id: 'warmUp', act: 'interact', clip: 'mc_stretch', minutes: 30, gives: { fun: 45, energy: 6 }, moodlet: 'cosy', icon: '🔥' }],
   // Round 12: the baby's cot (baby.mjs). `baby`: the baby's need points a game hour (as `gives` is for the Sim);
   // `babyUntil`: stop once that need of the baby's is full; `babyAfter: 'sleep'`: the baby is asleep when it ends.
