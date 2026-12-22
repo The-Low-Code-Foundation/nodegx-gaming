@@ -357,7 +357,7 @@ body:has(#place-bar:not([hidden])) #dock, body:has(#place-bar:not([hidden])) #me
 #card #game .clues p { margin: 0; padding: 8px 12px; border-radius: 12px; background: #efe9da; }
 #card #game .clues p span { margin-right: 8px; }
 #card #game .clues + .answers { grid-template-columns: 1fr 1fr; margin-top: 10px; }
-#card #game .map { display: block; width: 100%; max-width: 300px; margin: 0 auto 10px; }
+#card #game .map { display: block; width: min(100%, 300px, 40vh); max-width: 300px; margin: 0 auto 10px; }
 #card #game .mover { transition: transform 0.45s ease; }
 #card #game .mover .face { transition: transform 0.45s ease; }
 #card #game .pipes { display: flex; flex-wrap: wrap; position: relative; width: calc(var(--w) * 60px); margin: 8px auto; padding: 0 0; }

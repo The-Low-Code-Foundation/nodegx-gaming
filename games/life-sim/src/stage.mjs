@@ -94,9 +94,10 @@ function puffs({ n, size, colour, life, move, alpha }) {
 }
 // Smoke: up out of the shop's door and window tops, drifting along the street.
 export const smoke = () => puffs({
-  n: 90, size: 0.95, colour: 0x55585c, life: 5.5,
-  move: `p = vec3((dice.y - 0.5) * 5.2 + k * k * 2.6, 0.0 + pow(k, 0.8) * 6.5, 0.25 + k * (0.9 + dice.z * 1.1)); p.x += sin(k * 7.0 + dice.w * 6.3) * 0.25; s = 0.45 + k * 2.6;`,
-  alpha: '0.34 * smoothstep(0.0, 0.12, k) * (1.0 - smoothstep(0.45, 1.0, k))'
+  n: 190, size: 0.8, colour: 0x4a4c50, life: 6.5,
+  // Out from under the awning, then up past it and away along the street.
+  move: `float out_ = smoothstep(0.0, 0.22, k); p = vec3((dice.y - 0.5) * 5.6 + k * k * 3.0, max(0.0, k - 0.1) * 7.2 + dice.w * 0.4, 0.15 + out_ * 1.35 + dice.z * 0.5); p.x += sin(k * 7.0 + dice.w * 6.3) * 0.3; s = 0.55 + k * 2.3;`,
+  alpha: '0.5 * smoothstep(0.0, 0.1, k) * (1.0 - smoothstep(0.4, 1.0, k))'
 });
 // A burst pipe: a jet as high as a child, falling back in a ring.
 export const jet = () => puffs({
@@ -213,10 +214,11 @@ export function ladder(long) {
 // ---- where a cat can sit in a tree ----
 // Rays straight down through a tree's wood (never its leaves), round the trunk: the flattest place between 3.1 and 3.75 m.
 // `tree`: an item of a place. Returns { at, out } (the point, and which way is out from the trunk), or null.
-export function perch(tree, { low = 3.1, high = 3.75 } = {}) {
-  const wood = [...new Set((tree.instances ?? []).map(([m]) => m))].filter((m) => !/leaf|leaves|flower/i.test(`${m.material.name} ${m.name}`));
+// `eye` (from the trunk to the camera): of the good branches, the one with the fewest leaves in front of it.
+export function perch(tree, { low = 3.1, high = 3.75, eye = new THREE.Vector3(1.4, 3.9, 9.4) } = {}) {
+  const all = [...new Set((tree.instances ?? []).map(([m]) => m))], wood = all.filter((m) => !/leaf|leaves|flower/i.test(`${m.material.name} ${m.name}`)), leaves = all.filter((m) => !wood.includes(m));
   const ray = new THREE.Raycaster(), down = new THREE.Vector3(0, -1, 0), c = tree.obj.position, n = new THREE.Vector3(), slots = new Map(tree.instances.map(([m, i]) => [m, i]));
-  let best = null;
+  const found = [];
   for (let r = 0.05; r < 1.1; r += 0.05) for (let a = 0; a < 24; a++) {
     const x = c.x + Math.cos((a * Math.PI) / 12) * r, z = c.z + Math.sin((a * Math.PI) / 12) * r;
     ray.set(new THREE.Vector3(x, high, z), down);
@@ -227,7 +229,14 @@ export function perch(tree, { low = 3.1, high = 3.75 } = {}) {
     hit.object.getMatrixAt(hit.instanceId, mat);
     n.copy(hit.face.normal).transformDirection(mat);
     const score = n.y - Math.abs(hit.point.y - 3.4) * 0.6;
-    if (n.y > 0.6 && (!best || score > best.score)) best = { score, at: hit.point.clone(), out: new THREE.Vector3(x - c.x, 0, z - c.z).normalize(), up: n.y };
+    if (n.y > 0.6) found.push({ score, at: hit.point.clone(), out: new THREE.Vector3(x - c.x, 0, z - c.z).normalize(), up: n.y });
   }
-  return best;
+  const from = c.clone().add(eye).setY(eye.y);
+  for (const f of found.sort((a, b) => b.score - a.score).slice(0, 24)) {
+    const to = f.at.clone().setY(f.at.y + 0.18), way = from.clone().sub(to);
+    ray.set(to, way.clone().normalize()), (ray.far = way.length());
+    f.hidden = ray.intersectObjects([...leaves, ...wood], false).filter((h) => slots.get(h.object) === h.instanceId).length;
+    f.score -= f.hidden * 0.12;
+  }
+  return found.slice(0, 24).sort((a, b) => b.score - a.score)[0] ?? null;
 }

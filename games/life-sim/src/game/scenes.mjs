@@ -7,6 +7,7 @@
 //   game        which of minigames.mjs GAMES (none: only for fun, with `fun`: what the Sim does)
 //   at          where it can happen: place → [x, z] of the neighbour (the nearest free spot is used)
 //   dry         not in rain or snow
+//   gap         how far from the neighbour your Sim stands (1.1 m)
 //   from, to    hours of the day (default SCENE.from, SCENE.to)
 // To add one: an entry here, its words, and (only if something is to be seen) a `stage` in STAGES below.
 import * as THREE from 'three';
@@ -26,8 +27,8 @@ export const SCENES = [
   { id: 'bird', icon: '🐦', game: 'care', at: { shops: [-15.2, -2.6] }, dry: true },
   { id: 'cross', icon: '👴', game: 'cross', at: { shops: [CROSSING.x + 0.45, CROSSING.from] }, old: true },
   { id: 'fire', icon: '🚒', game: 'route', at: { shops: [6.2, -2.2] }, to: 17 },
-  { id: 'music', icon: '🎸', fun: [{ id: 'dance', icon: '💃', clip: 'mc_dance' }, { id: 'clap', icon: '👏', clip: 'mc_clap' }], at: { shops: [8.2, 8.2], street: [0, 3.2], park: [-2.5, 2.5] }, dry: true },
-  { id: 'photo', icon: '📷', fun: [{ id: 'photo', icon: '📷', clip: 'mc_photo', hand: 'camera' }], at: { shops: [2.6, 8.4], street: [6, 3.2], park: [3.5, 4.5] }, dry: true }
+  { id: 'music', icon: '🎸', fun: [{ id: 'dance', icon: '💃', clip: 'mc_dance' }, { id: 'clap', icon: '👏', clip: 'mc_clap' }], at: { shops: [3.2, 8], street: [0, 3.2], park: [-2.5, 2.5] }, dry: true, gap: 1.6 },
+  { id: 'photo', icon: '📷', fun: [{ id: 'photo', icon: '📷', clip: 'mc_photo', hand: 'camera' }], at: { shops: [2.6, 8.4], street: [6, 3.2], park: [3.5, 4.5] }, dry: true, gap: 1.7 }
 ];
 // When: from `at` on (each day its own, by the day's dice), if they are free; at most one a day. `lasts`: how long the
 // neighbour waits. `again`: how many others come first before the same one happens again.
@@ -95,8 +96,11 @@ export function makeScenes(g) {
       shot: [1.4, 3.9, 9.4, 2.15],
       async set(s) {
         const trees = s.place.items.filter((i) => /CommonTree/.test(i.name ?? '') && i.instances).sort((a, b) => a.obj.position.distanceTo(V(s.key === 'shops' ? -11 : 0, s.key === 'shops' ? 12.9 : 3)) - b.obj.position.distanceTo(V(s.key === 'shops' ? -11 : 0, s.key === 'shops' ? 12.9 : 3)));
-        for (const tree of trees.slice(0, 8)) if ((s.perch = perch(tree))) { s.tree = tree; break; }
-        if (!s.perch) return false;
+        // A tree they can stand next to, with a branch we can see.
+        const near = trees.map((tree) => ({ tree, stand: freeNear(s.place, tree.obj.position.x + 1.5, tree.obj.position.z + 1.1) })).filter((n) => n.stand.distanceTo(V(n.tree.obj.position.x, n.tree.obj.position.z)) < 2.7);
+        const seen = near.slice(0, 5).map((n) => ({ ...n, perch: perch(n.tree) })).filter((n) => n.perch).sort((a, b) => b.perch.score - a.perch.score)[0];
+        if (!seen) return false;
+        (s.perch = seen.perch), (s.tree = seen.tree);
         s.tree.keep = true; // drawn even when it stands between us and them (world.mjs)
         const c = s.tree.obj.position;
         s.spot = freeNear(s.place, c.x + 1.5, c.z + 1.1);
@@ -138,6 +142,8 @@ export function makeScenes(g) {
       clear: (s) => s.dog?.mesh?.removeFromParent()
     },
     tyre: {
+      // In your own street the car is at the kerb and the people on the pavement: seen from the houses' side.
+      shot: (s) => (s.key === 'street' ? [1.4, 2.7, -4.2, 0.8] : null),
       set(s) {
         let x = 24.4, z = ROAD_AT + 7.1;
         if (s.key === 'street') {
@@ -195,7 +201,7 @@ export function makeScenes(g) {
     },
     cross: { shot: [2.4, 5.2, 10.5, 0.6], set: (s) => ((s.spot = V(CROSSING.x + 0.45, CROSSING.from)), (s.look = V(CROSSING.x, ROAD_AT + 3)), (s.stand = V(CROSSING.x - 0.4, CROSSING.from)), (s.facing = 0)) },
     fire: {
-      shot: [2.5, 4.6, 12, 1.8],
+      shot: [0.5, 5.8, 14.5, 1.9],
       async set(s) {
         const shop = (s.shop = SHOPS.find((e) => e.id === 'bakery'));
         // Everyone is out before there is any smoke.
@@ -304,7 +310,8 @@ export function makeScenes(g) {
   }
   // While the card is open: what has happened in the middle of what the card leaves free (it stands on the left).
   function frameScene(s) {
-    const c = s.look ?? s.lead.sim.position, [dx, y, dz, up] = STAGES[s.def.id]?.shot ?? [0.6, 2.9, 5.6, 0.8], free = innerWidth > 760 ? -0.2 * dz : 0;
+    // (A shot can be a function: the same thing in another place is seen from another side.)
+    const shot = STAGES[s.def.id]?.shot, c = s.look ?? s.lead.sim.position, [dx, y, dz, up] = (typeof shot === 'function' ? shot(s) : shot) ?? [0.6, 2.9, 5.6, 0.8], free = innerWidth > 760 ? -0.2 * dz : 0;
     const both = s.lead.sim.position.clone().lerp(s.helper?.place === s.place ? s.helper.sim.position : s.lead.sim.position, 0.5), mid = s.look ? c.clone().lerp(both, 0.5) : both;
     lookAt(new THREE.Vector3(mid.x + dx + free, y, mid.z + dz), new THREE.Vector3(mid.x + free, up, mid.z));
   }
@@ -409,10 +416,11 @@ export function makeScenes(g) {
   }
   // Where the helper stands: beside the neighbour, not on what has happened.
   function standBy(s) {
-    const p = s.spot, away = s.look ? Math.atan2(p.x - s.look.x, p.z - s.look.z) : 0;
-    for (const off of [1.25, -1.25, 0.7, -0.7, 0, 2, -2, 3.1]) {
-      const v = V(p.x + Math.sin(away + off) * 1.05, p.z + Math.cos(away + off) * 1.05);
-      if (s.place.grid.free(v)) return v;
+    // Side by side as we see them, rather than one behind the other.
+    const p = s.spot;
+    for (const [dx, dz] of [[1.1, 0], [-1.1, 0], [0.95, -0.55], [-0.95, -0.55], [0.95, 0.55], [-0.95, 0.55], [0, -1.1]]) {
+      const k = (s.def.gap ?? 1.1) / 1.1, v = V(p.x + dx * k, p.z + dz * k);
+      if (s.place.grid.free(v) && !(s.look && v.distanceTo(V(s.look.x, s.look.z)) < 1.05) && everyoneAt(s.place).every((o) => o === s.helper.sim.position || o.distanceTo(v) > 0.55)) return v;
     }
     return freeNear(s.place, p.x + 1, p.z);
   }
@@ -519,8 +527,8 @@ export function makeScenes(g) {
     state.cake = -1;
     g.openCard(l, 'cake', `<h2>🍰 ${t('scene.cake.title')}</h2><p class="intro">${t('scene.cake.text', { name: l.name })}</p><div class="actions"><button id="card-close">${t('scene.cake.later')}</button><button class="go" id="cake-yes">${t('scene.cake.eat')}</button></div>`);
     const thanks = () => (closeCard(), g.save());
-    // For later: it goes home as two loaves' worth of something nice from the fridge.
-    $('card-close').onclick = () => ((household.bread += 2), toast(t('scene.cake.home')), thanks());
+    // Kept for them: asked again another day.
+    $('card-close').onclick = () => ((state.cake = dayNow()), toast(t('scene.cake.kept')), thanks());
     $('cake-yes').onclick = () => (thanks(), g.shopping.eatCake(l));
   }
 

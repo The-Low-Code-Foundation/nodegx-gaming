@@ -2393,8 +2393,7 @@ const TABLES = {
     'scene.cake.title': 'A cake from the baker',
     'scene.cake.text': 'The bakery is open again. The baker made {name} a cake, to say thank you for guiding the fire engine.',
     'scene.cake.eat': 'Eat a slice now',
-    'scene.cake.later': 'Take it home',
-    'scene.cake.home': 'The cake is in the fridge at home.',
+    'scene.cake.later': 'Keep it for me',
     'diary.scene.cat': '{name} helped {who} get a cat out of a tree.',
     'diary.scene.dog': '{name} found {who}’s lost dog.',
     'diary.scene.tyre': '{name} helped {who} change a wheel.',
@@ -2502,7 +2501,9 @@ const TABLES = {
     'game.bird.quiet.b': 'A crowd of people to look at it',
     'game.bird.quiet.hint': 'A wild bird is afraid of noise and of people.',
     'scene.visitorName': 'Camille',
-    'moodlet.streetFun': 'Fun in the street'
+    'moodlet.streetFun': 'Fun in the street',
+    'scene.cake.kept': 'The baker keeps the cake for another day.',
+    'moodlet.streetFun.text': 'It is good to have fun with the neighbours.'
   }
 };
 
