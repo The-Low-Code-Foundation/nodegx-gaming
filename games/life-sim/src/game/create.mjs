@@ -14,7 +14,7 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 // `onChange()` is called after each change (the caller dresses the body and hands back its fabrics with `fabrics()`).
 // A borrowed hairstyle or outfit is only offered when it measured clean on this person (looks.mjs `safe`): the
 // lender is loaded the first time it is asked for.
-export function lookControls(el, { folk, t, who, look, names, onChange, body = false, fav = null }) {
+export function lookControls(el, { folk, t, who, look, names, onChange, body = false, fav = null, parts = ['hair', 'outfit'], outfitName = null }) {
   let fabrics = [];
   let busy = false;
   const others = [...folk.cast.keys()].filter((j) => j !== who);
@@ -22,7 +22,7 @@ export function lookControls(el, { folk, t, who, look, names, onChange, body = f
   const chip = (kind, j) => {
     const name = j === who ? null : folk.cast[j].name;
     const on = (lender(kind) ?? null) === name;
-    return `<button data-${kind}="${j}" class="${on ? 'on' : ''}">${j === who ? t('ui.look.own') : t('ui.look.whose', { name: names[j] })}</button>`;
+    return `<button data-${kind}="${j}" class="${on ? 'on' : ''}">${j === who ? t('ui.look.own') : kind === 'outfit' && outfitName ? outfitName(j) : t('ui.look.whose', { name: names[j] })}</button>`;
   };
   const swatches = (attr, list, current, plain) =>
     `<div class="swatches"><button class="plain ${current ? '' : 'on'}" data-${attr}="">${plain}</button>${list.map((c) => `<button data-${attr}="${c}" style="background:${c}" class="${current === c ? 'on' : ''}${fav === c ? ' fav' : ''}" title="${fav === c ? t('ui.look.fav') : c}">${fav === c ? '♥' : ''}</button>`).join('')}</div>`;
@@ -30,10 +30,10 @@ export function lookControls(el, { folk, t, who, look, names, onChange, body = f
     el.innerHTML = `${body ? `<h3>${t('ui.look.body')}</h3>
         <div class="slider"><span>${t('ui.look.thinner')}</span><input type="range" id="look-weight" min="-80" max="80" value="${Math.round(look.weight * 100)}"><span>${t('ui.look.rounder')}</span></div>
         <div class="slider"><span>${t('ui.look.shorter')}</span><input type="range" id="look-height" min="94" max="106" value="${Math.round(look.height * 100)}"><span>${t('ui.look.taller')}</span></div>` : ''}
-      <h3>${t('ui.look.hairColour')}</h3>${swatches('hc', HAIR_COLOURS, look.hair.colour, t('ui.look.asNow'))}
-      <h3>${t('ui.look.hairStyle')}</h3><div class="chips">${[who, ...others].map((j) => chip('hair', j)).join('')}</div>
-      <h3>${t('ui.look.outfit')}</h3><div class="chips">${[who, ...others].map((j) => chip('outfit', j)).join('')}</div>
-      ${fabrics.map((f) => `<h3>${t(`ui.look.fabric.${f.channel}`)}</h3>${swatches(`fc${f.channel}`, CLOTH_COLOURS, look.outfit.colours[f.channel], t('ui.look.asMade'))}`).join('')}
+      ${!parts.includes('hair') ? '' : `<h3>${t('ui.look.hairColour')}</h3>${swatches('hc', HAIR_COLOURS, look.hair.colour, t('ui.look.asNow'))}
+      <h3>${t('ui.look.hairStyle')}</h3><div class="chips">${[who, ...others].map((j) => chip('hair', j)).join('')}</div>`}
+      ${!parts.includes('outfit') ? '' : `<h3>${t('ui.look.outfit')}</h3><div class="chips">${[who, ...others].map((j) => chip('outfit', j)).join('')}</div>`}
+      ${(parts.includes('outfit') ? fabrics : []).map((f) => `<h3>${t(`ui.look.fabric.${f.channel}`)}</h3>${swatches(`fc${f.channel}`, CLOTH_COLOURS, look.outfit.colours[f.channel], t('ui.look.asMade'))}`).join('')}
       <p class="note" id="look-note"></p>`;
     const note = (key) => (el.querySelector('#look-note').textContent = key ? t(key) : '');
     const change = async (fn) => {

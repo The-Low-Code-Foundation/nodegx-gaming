@@ -74,7 +74,8 @@ export const PET_OFFERS = {
     { id: 'petPresent', act: 'interact', clip: 'Kneel_Work', petClip: 'Play', minutes: 10, cost: PET_PRESENT.price, gives: { fun: 40 }, pet: { play: 400, love: 300 }, moodlet: 'festive', christmas: true, free: false, icon: '🎁' },
     { id: 'walkDog', act: 'travel', travel: 'park', petKind: 'dog', minutes: 1, gives: {}, free: false, icon: '🦮' }
   ],
-  self: [{ id: 'adoptPet', act: 'self', clip: 'mc_phone', hand: 'phone', minutes: 5, gives: {}, free: false, opens: 'pets', icon: '🐾' }]
+  // Round 21: adopting is at the animal rescue now (shopping.mjs); the phone's way is kept for the checks (`offered`).
+  self: [{ id: 'adoptPet', offered: false, act: 'self', clip: 'mc_phone', hand: 'phone', minutes: 5, gives: {}, free: false, opens: 'pets', icon: '🐾' }]
 };
 export function addPets(OFFERS) {
   for (const [key, list] of Object.entries(PET_OFFERS)) OFFERS[key] = [...(OFFERS[key] ?? []), ...list.filter((o) => !(OFFERS[key] ?? []).some((x) => x.id === o.id))];

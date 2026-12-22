@@ -39,6 +39,8 @@ export const MOODLETS = {
   danced: { emotion: 'happy', weight: 2, icon: '💃', minutes: 120 },
   goodChat: { emotion: 'happy', weight: 1, icon: '☎️', minutes: 180 },
   learned: { emotion: 'happy', weight: 1, icon: '💡', minutes: 120 },
+  // Round 21: out and about (the rescue's box, the small things outside, helping someone).
+  kind: { emotion: 'happy', weight: 2, icon: '💝', minutes: 240 },
   relief: { emotion: 'happy', weight: 1, icon: '😌', minutes: 45 },
   wokenUp: { emotion: 'cross', weight: 1, icon: '😤', minutes: 90 },
   // From being with someone (social.mjs).

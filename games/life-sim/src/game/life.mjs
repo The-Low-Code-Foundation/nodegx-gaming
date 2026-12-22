@@ -474,7 +474,9 @@ export class Life {
     if (d.other) return this.endTogether(d, 1);
     this.doing = null;
     const o = d.offer;
-    if (o.opens) this.card = o.opens;
+    // Round 21: with the thing it was done at (an animal to choose), and the page told (`onDone`).
+    if (o.opens) (this.card = o.opens), (this.cardItem = d.item ?? null);
+    this.onDone?.(this, o, d.item ?? null);
     if (o.moodlet && (!o.moodletIf || o.moodletIf(d.before))) this.addMoodlet(o.moodlet);
     // Round 16, phase 5.2: a painting finished, a crop grown, coins earned (skills.mjs EARNING).
     if (o.makes || o.grows || o.earn) this.earn(o, 1);

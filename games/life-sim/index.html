@@ -12,49 +12,42 @@
   </head>
   <body>
     <div id="view"></div>
-    <aside id="hud">
-      <section class="panel" id="time">
-        <div id="clock"></div>
-        <div class="row" id="speeds"></div>
-        <div id="money" title=""></div>
-        <button id="buy" hidden></button>
-      </section>
-      <section class="panel">
-        <h2 data-t="ui.mood"></h2>
-        <div id="mood"></div>
-        <div id="moodlets"></div>
-      </section>
-      <section class="panel" id="aims-panel" hidden>
-        <h2 data-t="ui.aims"></h2>
-        <div id="aims"></div>
-      </section>
-      <section class="panel">
-        <h2 data-t="ui.needs"></h2>
-        <div id="needs"></div>
-      </section>
-      <section class="panel">
-        <h2 data-t="ui.skills"></h2>
-        <div id="skills"></div>
-      </section>
-      <section class="panel">
-        <h2 data-t="ui.job"></h2>
-        <div id="job"></div>
-      </section>
-      <section class="panel">
-        <h2 data-t="ui.self"></h2>
-        <div class="row" id="self"></div>
-        <label class="row" id="fw-row"><input type="checkbox" id="freewill" checked /> <span data-t="ui.freeWill"></span></label>
-      </section>
-    </aside>
-    <div id="right">
-      <aside class="panel" id="people"></aside>
-      <aside class="panel" id="settings"></aside>
+    <!-- Round 21: the menus (src/game/menus.mjs). Only the strip, the face and the row of buttons are there until one is opened. -->
+    <div id="strip">
+      <div id="clock"></div>
+      <div id="money" title=""></div>
+      <div class="row" id="speeds"></div>
     </div>
+    <div id="me-corner">
+      <button id="face" data-title="ui.face"><canvas id="face-pic" width="144" height="144"></canvas><span id="face-mood"></span></button>
+      <div id="low"></div>
+    </div>
+    <nav id="dock"></nav>
+    <section id="sheet" class="panel" hidden>
+      <header><h2 id="sheet-title"></h2><button id="sheet-close" data-title="ui.close">✕</button></header>
+      <div data-sheet="me" hidden>
+        <div class="row" id="who"></div>
+        <div class="tabs" id="me-tabs"></div>
+        <div data-tab="how"><div id="mood"></div><div id="needs"></div><div id="moodlets"></div><div id="traits"></div></div>
+        <div data-tab="job" hidden><div id="job"></div></div>
+        <div data-tab="skills" hidden><div id="skills"></div></div>
+        <div data-tab="people" hidden><div id="babies"></div><div id="bonds"></div><div id="workmates"></div></div>
+        <div data-tab="phone" hidden><div id="self"></div></div>
+      </div>
+      <div data-sheet="out" hidden><p class="lead" data-t="ui.out.ask"></p><div class="tiles" id="places"></div></div>
+      <div data-sheet="home" hidden><div class="tiles" id="home-things"></div></div>
+      <div data-sheet="dreams" id="aims-panel" hidden><div id="aims"></div></div>
+      <div data-sheet="more" hidden>
+        <div class="tiles" id="more-things"></div>
+        <div id="settings"></div>
+        <label class="row" id="fw-row"><input type="checkbox" id="freewill" checked /> <span data-t="ui.freeWill"></span></label>
+      </div>
+    </section>
     <div id="create" hidden></div>
     <div id="place-bar" hidden></div>
     <div id="card-back" hidden></div>
     <div id="card" hidden></div>
-    <nav id="places"></nav>
+    <div id="help" hidden></div>
     <div id="todo"></div>
     <div id="menu" hidden></div>
     <div id="bubbles"></div>

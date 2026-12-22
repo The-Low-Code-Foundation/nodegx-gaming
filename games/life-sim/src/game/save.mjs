@@ -61,6 +61,8 @@ export function lifeState(l) {
     birthday: Number.isInteger(l.birthday) ? l.birthday : null,
     // Round 16, phase 2: their dream, the dreams come true, happy points, what they have done.
     goal: l.goal ? { id: l.goal.id, step: l.goal.step } : null, goalsDone: [...(l.goalsDone ?? [])], points: l.points ?? 0, tally: { ...(l.tally ?? {}) },
+    // Round 21: the clothes they have bought (optional: an older save has what they wear).
+    closet: (l.closet ?? []).map((o) => ({ from: o.from, colours: [...o.colours] })),
     wants: (l.wants ?? []).map((w) => ({ id: w.id, until: w.until })), perks: [...(l.perks ?? [])]
   };
 }
@@ -79,6 +81,7 @@ export function restoreLife(l, s, minutes) {
   l.goalsDone = Array.isArray(s.goalsDone) ? [...s.goalsDone] : [];
   l.points = Math.max(0, Number(s.points) || 0);
   l.tally = s.tally && typeof s.tally === 'object' ? { ...s.tally } : {};
+  l.closet = Array.isArray(s.closet) ? s.closet.filter((o) => o && Array.isArray(o.colours)).map((o) => ({ from: o.from ?? null, colours: [0, 1, 2].map((k) => o.colours[k] ?? null) })) : [];
   l.perks = Array.isArray(s.perks) ? [...s.perks] : [];
   l.wants = Array.isArray(s.wants) ? s.wants.filter((w) => w?.id).map((w) => ({ id: w.id, until: Number(w.until) || 0 })) : [];
   if (s.job) {

@@ -25,7 +25,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { makeSky, tick as tickDressing, daylight, partyDecor, weatherLook, greySky, snowman, seasonLook, eventDecor, splashLook, boardNotes, streetTraffic, leafHeap } from '../dressing.mjs';
+import { makeSky, tick as tickDressing, daylight, partyDecor, weatherLook, greySky, snowman, seasonLook, eventDecor, splashLook, sownFlowers, boardNotes, streetTraffic, leafHeap } from '../dressing.mjs';
 import { CAR_COLOURS } from '../cars.mjs';
 import { CANDIDATES, loadTemplate } from '../characters.mjs';
 import { buildPlace, STATIONS, MADE, measure, ghost, placementOf, houseFurniture, stallModel, wetPuddles, PUDDLE_TIME, TWINKLE, WIND } from '../world.mjs';
@@ -60,6 +60,8 @@ import { Pet, PETS, PET_KINDS, PET_NEEDS, MAX_PETS, ADOPT_FEE, WALK, addPets } f
 import { SKILLS, SKILL_IDS, addSkills, levelsOf, FIXING, EARNING, ODD_JOB, freshSide, earnWhy } from './skills.mjs';
 import { TOWNLIFE, dayOfTown, startTown, priceFor, REACH, pickReach, sociable, DRAWN, getOn } from './townlife.mjs';
 import { NOTE, NOTES, NOTE_KINDS, partyAt as notePartyAt, townNoteById, pickAnswer, pickTownNote } from './notes.mjs';
+import { makeMenus, makeFace, LOW } from './menus.mjs';
+import { makeShopping, addOffers, SHOP_OFFERS, SEEDS } from './shopping.mjs';
 import { christmasOn, christmasYear, pastEve, PRESENTS, LOVED, presentById, PET_PRESENT, bonusFor, MORNING, GARDEN, woolFor } from './christmas.mjs';
 import { CALENDAR, SEASONS, SEASON_IDS, seasonById, YEAR_DAYS, dateOf, yearDayOf, rollStart, startFor, rollBirthday, BIRTHDAY, PRESENT_KINDS, TOWN_EVENTS, TOWN_EVENT, PRIZES, contestPlace, townEventOn, eventOpen, WEEKEND, isWeekend } from './calendar.mjs';
 
@@ -69,6 +71,7 @@ const xmas = christmasOn(new Date(), params.get('christmas'));
 const xmasYear = christmasYear(new Date());
 const $ = (id) => document.getElementById(id);
 for (const el of document.querySelectorAll('[data-t]')) el.textContent = t(el.dataset.t);
+for (const el of document.querySelectorAll('[data-title]')) (el.title = t(el.dataset.title)), el.setAttribute('aria-label', el.title);
 $('hint').textContent = t('ui.hint');
 $('loading').textContent = t('ui.loading');
 
@@ -135,6 +138,8 @@ home.house = 'flat';
 const places = { home, office, park };
 // Round 16, phase 5.3: a career's own place (work.mjs `place`: the café), built the first time someone has that job
 // (taking it, a save with it, or the morning they go), as a town house is.
+// Round 21: shopping.mjs and what goes on outside, made once everything they use is (near the loop).
+let shopping = null;
 const CAREER_PLACES = { cafe: 'lifeCafe', vet: 'lifeVet', bakery: 'lifeBakery' };
 const careerLabels = (career) => Object.fromEntries(STATIONS.map((s) => [s.id, stationName(career, s.id)]));
 const workBuilding = new Map();
@@ -406,6 +411,9 @@ const household = { money: saved?.money ?? story?.money ?? START_MONEY, childcar
 // Round 16, phase 5.2: the side earnings (skills.mjs): paintings not yet sold, the vegetables, today's odd job.
 household.side = skillsOn ? { ...freshSide(), ...(saved?.side ?? {}) } : null;
 // Round 18 (v10): the household's car ({ kind, colour, drive, paid: the week petrol was last paid }), or none.
+// Round 21: seeds bought and not yet sown ({ kind: how many }), and what grows in the garden's beds ({ bed, kind, day }).
+household.seeds = Object.fromEntries(SEEDS.map((e) => [e.id, Math.max(0, Number(saved?.seeds?.[e.id]) || 0)]));
+household.beds = Array.isArray(saved?.beds) ? saved.beds.filter((b) => SEEDS.some((e) => e.id === b?.kind)).map((b) => ({ bed: Number(b.bed) || 0, kind: b.kind, day: Number(b.day) || 0 })) : [];
 household.car = saved?.car && ['hatch', 'estate', 'camper', 'convertible'].includes(saved.car.kind) ? { ...saved.car } : null;
 async function makeSim(who, at, i, { name = null, look = null, body = null, ...opts } = {}) {
   const sim = new Sim(body ?? (await folk.body(who, look)), at);
@@ -439,8 +447,9 @@ async function makeSim(who, at, i, { name = null, look = null, body = null, ...o
   life.offerOk = (offer) => inWeather(offer) && !offerWhy(life, offer) && (!offer.bread || household.bread > 0);
   // Round 16, phase 6: the season's and the weekend's leanings, and a weekend lie-in (calendar.mjs).
   if (calendarOn) (life.lean = (id, hour) => leanOf(life, id, hour)), (life.lieIn = () => lieInNow(life));
+  life.onDone = (l, o, item) => shopping?.done(l, o, item);
   life.needPlace = (id) => careerPlace(id);
-  life.raining = () => weatherNow() === 'rain' && (life.place === places.park || life.place === places.street); // round 20: they run in the rain
+  life.raining = () => weatherNow() === 'rain' && (life.place === places.park || life.place === places.street || (!!places.shops && life.place === places.shops && !shopping?.shopOf(life))); // round 20: they run in the rain
   life.titleOf = (p) => titleOf(p);
   everyone.push(life);
   return life;
@@ -713,10 +722,10 @@ function rebed(pet, item, jump = false) {
 }
 // Where it lies in its basket.
 // Its basket, and its welcome card. `kind` null: the shelter's card (the cat or the dog, for the fee).
-async function adoptPet(kind, fee = 0) {
+async function adoptPet(kind, fee = 0, coat = null) {
   if (pets.length >= MAX_PETS || !home) return null;
   household.money -= fee;
-  const pet = new Pet({ kind, adopted: minutes });
+  const pet = new Pet({ kind, adopted: minutes, coat });
   const bed = await placeExtra(await spotFor(PET_BED, { id: 'petBed', x: 1.4, z: 1.2, turn: 0 }));
   bed.pet = pet;
   pet.bed = bed;
@@ -1084,6 +1093,10 @@ const [life] = lives;
 const sim = life.sim;
 // The Sim you look after: the panels show them, your clicks are for them. The others get on with their lives.
 let sel = life;
+// Round 21: the menus (menus.mjs). At work, Me opens on the job (the work stations are there).
+const menus = makeMenus({ $, t, onOpen: () => queueMicrotask(() => { try { renderPanels(), renderPeople(), renderAims(); } catch {} }) });
+$('face').onclick = () => (sel.present && sel.place !== view ? setView(sel.place, sel.sim.position) : (menus.showTab(sel.shift ? 'job' : 'how'), menus.toggle('me')));
+$('dock').querySelector('[data-open=dreams]').hidden = !aimsOn;
 $('freewill').checked = life.freeWill;
 $('freewill').onchange = () => lives.forEach((l) => (l.freeWill = $('freewill').checked));
 
@@ -1190,6 +1203,7 @@ async function spotFor(s, want) {
 // the office only on work days): they come into view when you arrive, and go when you leave.
 const GO_HOME = { id: 'goHome', act: 'travel', travel: 'home', minutes: 1, gives: {}, icon: '🏠', free: false };
 const GO_AWAY = { id: 'goHome', act: 'travel', travel: 'away', minutes: 1, gives: {}, icon: '🏠', free: false };
+const GO_SHOPS = { id: 'goShops', act: 'travel', travel: 'shops', minutes: 1, gives: {}, icon: '🛍️', free: false };
 const GO_STREET = { id: 'goStreet', act: 'travel', travel: 'street', minutes: 1, gives: {}, icon: '🚪', free: false };
 const goTo = (id) => ({ id: 'goVisit', act: 'travel', travel: id, minutes: 1, gives: {}, icon: houseById(id)?.kind === 'sale' ? '🪧' : '🏡', free: false });
 const neighbours = [];
@@ -1280,7 +1294,7 @@ const traffic = streetTraffic({ w: street.bounds.w, d: street.bounds.d, fronts: 
 street.group.add(traffic.group);
 // Where it is: at home, `away` (with whoever drove it), or `arriving`.
 const car = { where: household.car ? 'home' : null, with: null };
-const far = (p) => !!p && p !== street && p !== home && !p.house;
+const far = (p) => !!p && p !== street && p !== places.shops && p !== home && !p.house;
 // The pavement by the car, outside the household's front door (the car parks on the road beside it).
 function carSpot() {
   const door = frontDoor(homeFront());
@@ -1299,9 +1313,9 @@ const drives = (to, l) => !!l && lives.includes(l) && !!household.car && househo
 const drivesHome = (from, l) => !!l && car.where === 'away' && car.with === l && far(from);
 street.doorTo = (to, l) => {
   if (l) l.byCar = drives(to, l);
-  return l?.byCar ? carDoor : to === 'home' ? frontDoor(homeFront()) : houseById(to) ? frontDoor(to) : busStop;
+  return l?.byCar ? carDoor : to === 'shops' ? shopping.street.to(l) : to === 'home' ? frontDoor(homeFront()) : houseById(to) ? frontDoor(to) : busStop;
 };
-street.doorFor = (from, l) => (drivesHome(from, l) ? carDoor : from === home ? frontDoor(homeFront()) : from?.house ? frontDoor(from.house) : busStop);
+street.doorFor = (from, l) => (drivesHome(from, l) ? carDoor : from === places.shops && from ? shopping.street.from(l) : from === home ? frontDoor(homeFront()) : from?.house ? frontDoor(from.house) : busStop);
 // Home in the car: hidden in it (`inCar`) until it has parked, then out and on (Life's `go`).
 function parking(l, from, place, go) {
   if (place !== street || !drivesHome(from, l)) return false;
@@ -1389,6 +1403,9 @@ function via(from, to, l = null) {
   if (from === street || !there) return null;
   if (inTown(from) && drives(to, l)) return 'street';
   if (inTown(there) && drivesHome(from, l)) return 'street';
+  // Round 21: the shops are past the end of the street.
+  const shops = places.shops;
+  if (shops && ((inTown(from) && there === shops) || (from === shops && inTown(there)))) return 'street';
   return (inTown(from) && (inTown(there) || there === park)) || (from === park && inTown(there)) ? 'street' : null;
 }
 // The name boards over the houses (who lives there, a party, for sale, yours) and the balloons at a party's gate.
@@ -1504,7 +1521,7 @@ function arrived(l, p, from = null) {
   // Round 18: off in the car.
   if (lives.includes(l)) droveOff(l, p, from);
   // Round 16: where they have been (wants, dreams).
-  if (lives.includes(l)) l.count(`go.${p === park ? 'park' : p === office ? 'office' : p === street ? 'street' : p === home ? 'home' : p.work ?? 'house'}`);
+  if (lives.includes(l)) l.count(`go.${p === park ? 'park' : p === office ? 'office' : p === street ? 'street' : p === places.shops ? 'shops' : p === home ? 'home' : p.work ?? 'house'}`);
   if (p === home && lives.includes(l)) broughtHome(l);
   if (!lives.includes(l) || !p.house || p === home) return;
   l.visitOver = false;
@@ -1896,12 +1913,14 @@ const setSpeed = (i) => {
 for (const b of $('speeds').children) b.onclick = () => setSpeed(Number(b.dataset.speed));
 setSpeed(speed);
 addEventListener('keydown', (e) => {
+  if (/^(INPUT|SELECT|TEXTAREA)$/.test(e.target?.tagName ?? '')) return;
   if (placing) {
     if (e.key === 'r' || e.key === 'R') turnPlacing();
     if (e.key === 'Escape') stopPlacing();
     return;
   }
   if (card) return; // a card is open: the game waits for it
+  if (e.key === 'Escape') return homeMode ? setHomeMode(null) : ($('menu').hidden = true), menus.close();
   if (e.key === ' ') setSpeed(speed ? 0 : 1);
   if (['1', '2', '3'].includes(e.key)) setSpeed(Number(e.key));
 });
@@ -1926,6 +1945,10 @@ function light() {
   sun.color.copy(sunWarm).lerp(sunNoon, Math.min(1, high * 1.6));
   for (const m of shiny) m.envMapIntensity = 0.25 + 0.6 * day;
   lamp.intensity = view.house ? 6 * (1 - day) : 0;
+  // Round 21: a shop's lights, over whoever is in it.
+  const lit = view.shops && view.shops.now ? sel.sim.position : null;
+  lamp.position.set(lit ? lit.x : -0.5, lit ? 2.7 : 2.3, lit ? lit.z + 0.6 : 0.3);
+  if (lit) lamp.intensity = 3 + 7 * (1 - day);
   // Round 16, phase 3: a power cut at home, after dark: no lamp, and dimmer.
   if (deck.powerOff > minutes && view === home) (lamp.intensity = 0), (sky.intensity *= 0.35 + 0.65 * day);
 }
@@ -1933,19 +1956,102 @@ function light() {
 // ---- where: the places, and who is in each. You see the one the Sim you look after is in ----
 const PLACE_ICONS = { home: '🏠', office: '🏢', park: '🌳', street: '🏘️', cafe: '☕', vet: '🐾' };
 let followed = null; // the place sel was in last frame: when it changes, the view goes with them
-// Round 14: a house in the town shows here while someone from the household is in it (or you are looking at it), and
-// 🗺️ Town opens the street: who lives where, the parties, the houses for sale, an extension.
+// Round 21: the shops (built the first time someone goes).
+let shopsMade = null;
+function shopsPlace() {
+  return (shopsMade ??= (async () => {
+    const p = await buildPlace('lifeShops');
+    shine(p);
+    scene.add(p.group);
+    p.group.visible = false;
+    places.shops = p;
+    shopping.ready(p);
+    return p;
+  })());
+}
+// Round 21: the "Go out" panel. Where the one you look after can go, and who of the household is there now.
+let placesShown = null;
 function renderPlaces() {
-  const shown = [home, office, park, street, ...allPlaces().filter((p) => (p.house || p.work) && p !== home && (view === p || lives.some((l) => l.present && l.place === p)))];
-  $('places').innerHTML = shown
-    .map((p) => {
-      const k = nameOf(p);
-      const here = [...lives, ...(nanny ? [nanny] : [])].filter((l) => l.present && l.place === p).map((l) => (l.carer ? `${CHILDCARE.nanny.icon} ${l.name}` : l.name)).join(', ');
-      const icon = PLACE_ICONS[k] ?? (partyAt(p.house) ? '🎉' : houseById(p.house)?.kind === 'sale' ? '🪧' : '🏡');
-      return `<button data-place="${k}" class="${view === p ? 'on' : ''}">${icon} ${titleOf(p)}${here ? `<small>${here}</small>` : ''}</button>`;
-    })
-    .join('') + `<button data-town title="${t('ui.town.map')}">🗺️</button>`;
-  for (const b of $('places').children) b.onclick = () => (b.dataset.town != null ? openTown() : setView(places[b.dataset.place]));
+  if (menus.open !== 'out') return;
+  const at = (p) => lives.filter((l) => l.present && l.place === p).map((l) => l.name).join(', ');
+  const busy = !!sel.shift || sel.doing?.by === 'job' || !sel.present;
+  const here = sel.place;
+  const tile = (id, icon, title, note = '', on = true) => `<button data-go="${id}" ${on && !busy ? '' : 'disabled'}><span class="icon">${icon}</span><b>${title}</b><small>${note}</small></button>`;
+  const html = [
+    tile('shops', '🛍️', t('place.shops'), at(places.shops), here !== places.shops),
+    tile('park', '🌳', t('place.park'), at(park), here !== park),
+    tile('street', '🏘️', t('ui.out.street'), at(street) || streetName(), here !== street),
+    tile('friend', '🚪', t('ui.out.friend'), partyToday() && (minutes % 1440) < PARTY.to ? `🎉 ${t('town.partyTonight', { from: hhmm(PARTY.from) })}` : ''),
+    here !== home ? tile('home', '🏠', t('ui.out.home'), at(home)) : '',
+    tile('sale', '🪧', t('ui.out.sale'))
+  ].join('') + (busy ? `<p class="lead">${t('ui.out.busy', { name: sel.name })}</p>` : '');
+  if (html === placesShown) return;
+  $('places').innerHTML = placesShown = html;
+  for (const b of $('places').querySelectorAll('[data-go]')) b.onclick = () => goOut(b.dataset.go);
+}
+async function goOut(id) {
+  menus.close();
+  if (id === 'friend' || id === 'sale') return openTown(id);
+  if (id === 'shops') await shopsPlace();
+  sel.command(id === 'home' ? GO_HOME : id === 'street' ? GO_STREET : id === 'park' ? offerById('Door_1', 'goPark') : GO_SHOPS);
+}
+// The "Home" panel: moving what is there, putting out what was bought, selling, a party, a bigger home.
+let homeShown = null;
+function renderHome() {
+  if (menus.open !== 'home') return;
+  const next = SIZES[homeState.size + 1];
+  const tile = (id, icon, title, note = '', on = true) => `<button data-do="${id}" ${on ? '' : 'disabled'}><span class="icon">${icon}</span><b>${title}</b><small>${note}</small></button>`;
+  const b = beauty();
+  const html = [
+    tile('move', '🛋️', t('ui.home.move')),
+    tile('place', '📦', t('ui.home.place'), storage.length ? t('ui.home.waiting', { n: storage.length }) : t('ui.home.none'), storage.length > 0),
+    tile('sell', '🏷️', t('ui.home.sell')),
+    tile('party', '🎉', homeParty ? t('town.partyOn') : xmas ? t('xmas.throwParty') : t('ui.home.party'), t('ui.cost', { cost: HOME_PARTY.cost }), !homeParty && household.money >= HOME_PARTY.cost && awake(minutes) && lives.some((l) => l.present && l.place === home)),
+    next ? tile('extend', '🔨', t('ui.home.bigger'), t('ui.cost', { cost: EXTENSION[homeState.size + 1] }), household.money >= EXTENSION[homeState.size + 1]) : '',
+    sel.place !== home ? tile('go', '🚶', t('ui.out.home'), '', !sel.shift && sel.doing?.by !== 'job' && sel.present) : ''
+  ].join('') + `<p class="lovely">🌸 ${t('ui.shop.howLovely')} <b>${'✿'.repeat(Math.min(b, 6))}${'·'.repeat(Math.max(0, 6 - b))}</b> ${b >= LOVELY ? t('ui.shop.lovelyYes') : t('ui.shop.lovelyNo', { n: LOVELY - b })}</p>`;
+  if (html === homeShown) return;
+  $('home-things').innerHTML = homeShown = html;
+  const act = { move: () => setHomeMode('move'), sell: () => setHomeMode('sell'), place: openBoxes, party: () => throwParty(), extend: openExtend, go: () => sel.command(GO_HOME) };
+  for (const el of $('home-things').querySelectorAll('[data-do]')) el.onclick = () => (menus.close(), act[el.dataset.do]());
+}
+// Moving or selling: you see the home, and a click on a thing picks it up (or asks if you want to sell it).
+let homeMode = null;
+function setHomeMode(mode) {
+  homeMode = mode;
+  document.body.classList.toggle('home-mode', !!mode);
+  $('place-bar').hidden = !mode;
+  if (!mode) return void backToSel();
+  if (view !== home) setView(home);
+  $('place-bar').innerHTML = `<span>${t(`ui.home.${mode}.how`)}</span><button id="mode-done">${t('ui.home.done')}</button>`;
+  $('mode-done').onclick = () => setHomeMode(null);
+}
+// Back to where the one you look after is, after looking at the home without them.
+function backToSel() {
+  if (sel.present && sel.place !== view) setView(sel.place, sel.sim.position);
+}
+function homeClick(item) {
+  const s = item?.bought;
+  if (!s || s.id === 'campBed' || !entryOf(item)) return;
+  if (homeMode === 'move') return startPlacing(s, item);
+  const keep = !s.price ? t('ui.home.notForSale') : item.user || item.owner ? t('ui.shop.inUse') : lastNeed(item) ? t(`ui.shop.need.${s.need}`) : '';
+  if (keep) return toast(keep);
+  openCard(sel, 'sell', `<h2>${s.icon} ${t('ui.home.sellAsk', { thing: t(`shop.${s.id}`) })}</h2><p class="intro">${t('ui.home.sellFor', { coins: sellPrice(s) })}</p>
+    <div class="actions"><button id="card-close">${t('ui.home.keep')}</button><button id="sell-box">📥 ${t('ui.shop.store')}</button><button class="go" id="sell-yes">${t('ui.shop.sell')} +${t('ui.cost', { cost: sellPrice(s) })}</button></div>`);
+  $('card-close').onclick = closeCard;
+  $('sell-box').onclick = () => (closeCard(), store(item));
+  $('sell-yes').onclick = () => (closeCard(), sell(item));
+}
+// What was bought (or put away) and waits to be put out.
+function openBoxes() {
+  if (card || placing) return;
+  const rows = [...new Set(storage)].map((id) => {
+    const s = kindOf(id), n = storage.filter((x) => x === id).length;
+    return `<div class="offer"><div class="big">${s.icon}</div><div><b>${t(`shop.${id}`)}${n > 1 ? ` ×${n}` : ''}</b><div>${t(`shop.${id}.does`)}</div></div><button class="go" data-unbox="${id}">${t('ui.shop.unbox')}</button></div>`;
+  }).join('');
+  openCard(sel, 'boxes', `<h2>📦 ${t('ui.home.place')}</h2><p class="intro">${rows ? t('ui.home.boxes') : t('ui.home.none')}</p><div class="rows">${rows}</div><div class="actions"><button id="card-close">${t('ui.shop.done')}</button></div>`);
+  for (const el of $('card').querySelectorAll('[data-unbox]')) el.onclick = () => startPlacing(kindOf(el.dataset.unbox), null, true);
+  $('card-close').onclick = closeCard;
 }
 // In the office and the park the camera keeps the one you look after in the middle (the flat is small enough to see whole).
 const follow = new THREE.Vector3(), middle = new THREE.Vector3();
@@ -1972,12 +2078,23 @@ const inView = (l) => l.present && l.place === view && !l.inCar;
 let down = null;
 renderer.domElement.addEventListener('pointerdown', (e) => {
   down = [e.clientX, e.clientY];
+  // Round 21: a click on the game closes the open panel (and does nothing else).
+  if (menus.open || !$('menu').hidden) down = null;
+  menus.close();
   $('menu').hidden = true;
 });
 renderer.domElement.addEventListener('pointerup', (e) => {
   if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) return;
   // Placing something bought: the click puts it down (or says why it can't go there).
   if (placing) return placeHere(e.clientX, e.clientY);
+  if (homeMode) {
+    ray.setFromCamera(new THREE.Vector2((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1), camera);
+    for (const h of ray.intersectObjects(home.clickable, false)) {
+      const item = h.object.userData.item ?? h.object.userData.items?.[h.instanceId] ?? null;
+      if (item?.bought && !item.gone) return homeClick(item);
+    }
+    return;
+  }
   // Not where they are: the click is only for looking. Round 15: on the street, a house's door (or the bus stop) still
   // answers: the one you look after walks there from wherever they are.
   const away = sel.place !== view || !sel.present;
@@ -1987,7 +2104,7 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   // (the TV, a plant) no longer stops a click on what stands behind it (a cot behind the TV: parked-lifesim-r14-tvcot).
   // It is the click's only if nothing usable is further along.
   let only = null;
-  const fronts = view.street?.hits ?? [];
+  const fronts = view.street?.hits ?? view.shops?.hits ?? [];
   const targets = away ? [...view.clickable, ...fronts] : [...everyone.filter((l) => inView(l) && !l.carer).map((l) => l.proxy), ...pets.filter((p) => p.mesh?.visible).map((p) => p.proxy), view.floor, ...view.clickable, ...fronts, ...(view.yard ? view.walls.filter((w) => w.scale.y > 1) : [])];
   for (const h of ray.intersectObjects(targets, false)) {
     const who = h.object.userData.life;
@@ -1998,6 +2115,11 @@ renderer.domElement.addEventListener('pointerup', (e) => {
     if (item?.gone) continue;
     // Round 16, phase 4.2: the notice board (or its name board): what has changed in the town. Read from anywhere.
     if (item?.use?.board || h.object.userData.board) return openNews();
+    // Round 21: a shop's front: in through its door (not the one they are in).
+    if (h.object.userData.shop) {
+      if (h.object.userData.shop === shopping.shopOf(sel)) continue;
+      return shopping.enter(sel, h.object.userData.shop);
+    }
     if (item?.use?.front) return openDoorMenu(item, e.clientX, e.clientY);
     // Round 18: a puddle on the street too (they go out to it).
     if (away && item?.use?.offers !== 'streetBus' && !item?.use?.puddle) continue;
@@ -2019,7 +2141,7 @@ renderer.domElement.addEventListener('pointerup', (e) => {
 function openMenu(item, x, y, point = null) {
   const atHome = view === home;
   // Round 14: a front door's "Go home" is for anyone's door but your own.
-  const offers = item ? offersFor(item).filter((o) => o.offered !== false && !(o.baby && item.baby?.away) && !(o.away && atHome) && inWeather(o) && (!o.birthday || birthdayHere()) && (!o.bread || household.bread > 0) && (!o.petKind || (item.pet?.kind === o.petKind && !item.pet.walker))) : [{ id: 'goHere', act: 'walk' }];
+  const offers = item ? offersFor(item).filter((o) => o.offered !== false && !(o.baby && item.baby?.away) && !(o.away && atHome) && inWeather(o) && (!o.birthday || birthdayHere()) && (!o.bread || household.bread > 0) && (!o.seed || (atHome && household.seeds[o.seed] > 0)) && (!o.petKind || (item.pet?.kind === o.petKind && !item.pet.walker))) : [{ id: 'goHere', act: 'walk' }];
   const gain = (o) =>
     Object.entries(o.advertises ?? o.gives ?? {})
       .filter(([, v]) => v > 0)
@@ -2044,10 +2166,12 @@ function openMenu(item, x, y, point = null) {
   const sale = out && view.house && houseById(view.house)?.kind === 'sale' && !owned(view.house) ? houseById(view.house) : null;
   const doorRows = out ? `<button data-town>🗺️ ${t('ui.town.go')}</button>${sale ? `<button data-buyhouse>🏡 ${t('ui.sale.buy')}<span class="gain">${t('ui.cost', { cost: sale.price })}</span></button>` : ''}` : '';
   // Round 16, phase 3: greyed when it can't be done now (a power cut), with why.
-  const why = (o) => offerWhy(sel, o);
-  $('menu').innerHTML = head + offers.map((o, i) => `<button data-i="${i}" ${why(o) ? 'disabled' : ''}>${o.baby ? `${o.icon} ` : ''}${t(`action.${o.id}`)}<span class="gain">${why(o) ? t(why(o)) : o.task ? '🪙' : o.earn ? earnGain(o) : gain(o)}</span></button>`).join('') + extra + doorRows;
+  const why = (o) => offerWhy(sel, o, item);
+  $('menu').innerHTML = head + (shopping?.head(item) ?? '') + offers.map((o, i) => `<button data-i="${i}" ${why(o) ? 'disabled' : ''}>${o.baby ? `${o.icon} ` : ''}${t(`action.${o.id}`)}<span class="gain">${why(o) ? t(why(o)) : o.task ? '🪙' : o.earn ? earnGain(o) : gain(o)}</span></button>`).join('') + extra + doorRows;
   for (const b of $('menu').querySelectorAll('button[data-i]'))
-    b.onclick = () => {
+    b.onclick = async () => {
+      // Round 21: the shops are built the first time someone goes.
+      if (offers[b.dataset.i].travel === 'shops') await shopsPlace();
       // Round 18: a puddle on the street while they are indoors: out of the door first.
       if (item?.use?.puddle && view === street && (sel.place !== street || !sel.present)) sel.command(GO_STREET);
       sel.command(offers[b.dataset.i], sideFor(sel, item), point);
@@ -2118,9 +2242,6 @@ const SELF = offersFor(null).filter((o) => o.offered !== false);
 $('self').innerHTML = SELF.map((o, i) => `<button data-i="${i}" data-id="${o.id}">${o.icon ?? (o.id === 'phone' ? '📞' : '📱')} ${t(`action.${o.id}`)}${o.cost ? ` <span class="cost">${t('ui.cost', { cost: o.cost })}</span>` : ''}</button>`).join('');
 for (const b of $('self').children) b.onclick = () => sel.command(SELF[b.dataset.i]);
 function renderSelf() {
-  // The buy menu: at home (what is bought goes in the flat), not while placing.
-  $('buy').hidden = view !== home || !!placing;
-  $('buy').disabled = !!card;
   for (const b of $('self').children) {
     const o = SELF[b.dataset.i];
     // A pizza is delivered to the flat; a job is looked for once.
@@ -2133,10 +2254,10 @@ function renderSelf() {
 // Who lives here: click someone to look after them. The bonds between them, and the friends they have at work.
 function select(l) {
   sel = l;
+  if (sel.present && sel.place !== view) setView(sel.place, sel.sim.position);
   $('menu').hidden = true;
   renderYear();
 }
-$('people').innerHTML = `<h2>${t('ui.people')}</h2><div class="row" id="who"></div><div id="babies"></div><div id="bonds"></div><div id="workmates"></div>`;
 const bondRows = (a, b) => {
   const bond = bondOf(a, b);
   const f = bond.friendship;
@@ -2157,7 +2278,11 @@ const traitLine = (l) =>
   (l?.likes ? (knowsLikes(l) ? likeLine(l) : `<div class="traitline">❤️ ${t('ui.likes.unknown')}</div>`) : '');
 let friendsShown = null;
 function renderPeople() {
-  $('who').innerHTML = lives.map((l, i) => `<button data-i="${i}" class="${l === sel ? 'on' : ''}" title="${t('ui.people.hint')}"><span class="face">${EMOTIONS[l.mood.emotion].icon}</span>${l.name}</button>`).join('');
+  if (menus.open !== 'me') return;
+  const traits = traitLine(sel);
+  if ($('traits').innerHTML !== traits) $('traits').innerHTML = traits;
+  $('who').innerHTML = lives.map((l, i) => `<button data-i="${i}" class="${l === sel ? 'on' : ''}" title="${t('ui.people.hint')}"><span class="face">${EMOTIONS[l.mood.emotion].icon}</span>${l.name}<small>${l.present ? titleOf(l.place) : ''}</small></button>`).join('');
+  $('who').hidden = lives.length < 2;
   for (const b of $('who').children) b.onclick = () => select(lives[b.dataset.i]);
   // The babies (round 12): how each is, and their three needs. Round 13: who is looking after them while everyone is
   // out (the nanny, the nursery), and the household's choice, changed here.
@@ -2174,7 +2299,7 @@ function renderPeople() {
       if (b.dataset.care === 'nanny') nannyLife();
       save();
     };
-  const bondsHtml = traitLine(sel) + lives.flatMap((a, i) => lives.slice(i + 1).map((b) => bondRows(a, b))).join('');
+  const bondsHtml = lives.flatMap((a, i) => lives.slice(i + 1).map((b) => bondRows(a, b))).join('');
   if ($('bonds').innerHTML !== bondsHtml) $('bonds').innerHTML = bondsHtml;
   // The colleagues and neighbours the one you look after has got to know (talked to at least once). Round 14 (the brief:
   // "everyone they work with is accessible as a 'friend' to go hang out with"): go round to theirs 🏡, or ask them
@@ -2351,8 +2476,7 @@ function dropWant(l, id) {
 // The Aims panel: the dream and how far along, the happy points (round 16, phase 2).
 let aimsShown = null;
 function renderAims() {
-  $('aims-panel').hidden = !aimsOn || !lives.includes(sel);
-  if ($('aims-panel').hidden) return;
+  if (menus.open !== 'dreams' || !aimsOn || !lives.includes(sel)) return;
   const g = goalById(sel.goal?.id);
   const dots = g ? g.steps.map((st, k) => `<span class="${k < sel.goal.step ? 'done' : k === sel.goal.step ? 'next' : ''}" title="${t(stepKey(sel, g, k))}">${st.icon}</span>`).join('') : '';
   const goalHtml = g
@@ -2360,13 +2484,12 @@ function renderAims() {
     : `<div class="goal"><button id="aims-pick">🌠 ${t('goal.pick')}</button></div>`;
   const wants = sel.wants.map((w) => wantById(w.id)).filter(Boolean)
     .map((w) => `<div class="want"><span class="icon">${w.icon}</span><span>${t(`want.${w.id}`)}</span><small>+${w.points}</small><button data-drop="${w.id}" title="${t('want.drop')}">✖</button></div>`).join('');
-  const html = `${goalHtml}<h3>${t('want.title')}</h3><div class="wants">${wants}</div><div class="points">🌟 ${t('ui.points', { n: sel.points })} <button id="aims-spend">🎁 ${t('reward.spend')}</button></div><button id="aims-diary">📖 ${t('diary.button')}</button>`;
+  const html = `${goalHtml}<h3>${t('want.title')}</h3><div class="wants">${wants}</div><div class="points">🌟 ${t('ui.points', { n: sel.points })} <button id="aims-spend">🎁 ${t('reward.spend')}</button></div>`;
   if (html === aimsShown) return;
   $('aims').innerHTML = aimsShown = html;
   $('aims-pick')?.addEventListener('click', () => openGoalPicker(sel));
   for (const b of $('aims').querySelectorAll('[data-drop]')) b.onclick = () => dropWant(sel, b.dataset.drop);
   $('aims-spend').onclick = () => openRewards(sel);
-  $('aims-diary').onclick = openDiary;
 }
 // ---- what happy points buy (round 16, phase 2: rewards.mjs) ----
 function openRewards(l) {
@@ -2731,7 +2854,7 @@ function openDiary() {
 // Now and then a small event for the Sim you look after: a card with two or three choices, the dice, and what came of it
 // put into what the game already has (moodlets, needs, bonds, coins, happy points, the tally, the life story, a guest, a
 // party, a trip). Never while a card is open, at a work station, asleep, or on the way somewhere.
-const placeKey = (p) => (p === home ? 'home' : p === park ? 'park' : p === office ? 'office' : p === street ? 'street' : p?.house ? 'house' : p?.work ?? null);
+const placeKey = (p) => (p === home ? 'home' : p === park ? 'park' : p === office ? 'office' : p === street ? 'street' : p && p === places.shops ? 'shops' : p?.house ? 'house' : p?.work ?? null);
 function weatherNow() {
   if (weatherForced) return weatherForced;
   // Christmas mode: a white Christmas, every day.
@@ -2752,9 +2875,9 @@ function weatherTick() {
   const id = weatherNow();
   if (weatherOn && weather && !weather.told && (minutes % 1440) >= 6 * 60) (weather.told = true), toast(t('weather.today', { icon: WEATHER[id].icon, weather: t(`weather.${id}`) }));
   // Christmas mode: the snow in the home's garden too (none inside the walls: `hole`), and a little heavier.
-  const outdoors = view === park || (!!street && view === street);
+  const outdoors = view === park || (!!street && view === street) || (!!view.shops && view === places.shops);
   // Round 20: and in any home's garden, whatever the weather (the windows are clear glass now).
-  weatherFx?.set(WEATHER[id].look, outdoors || !!view.yard, { hole: view.yard ? view.bounds : null, heavy: xmas });
+  weatherFx?.set(WEATHER[id].look, outdoors || !!view.yard, { hole: view.yard ? view.bounds : view.shops ? shopping.room : null, heavy: xmas });
   for (const m of ducks) m.visible = id !== 'rain';
   if (id !== 'snow') for (const s of snowmen.splice(0)) s.removeFromParent();
   puddlesTick(id === 'rain');
@@ -2767,7 +2890,7 @@ function winterTick() {
   let made = false;
   for (const l of everyone) {
     if (!inView(l) || l.redressing) continue;
-    const out = l.place === park || (!!street && l.place === street) || !l.place.grid.indoors(l.sim.position);
+    const out = l.place === park || (!!street && l.place === street) || (!!places.shops && l.place === places.shops && !shopping.shopOf(l)) || !l.place.grid.indoors(l.sim.position);
     const santa = !!homeParty && l.place === home;
     const kind = santa ? 'santa' : out ? 'out' : null;
     if (!l.winter) {
@@ -3202,7 +3325,9 @@ const eventPeople = (l) =>
   }));
 // Round 16, phase 3: why an offer isn't there now (a key for the menu's note), or null: in a power cut at home, the telly
 // and the oven.
-function offerWhy(l, offer) {
+function offerWhy(l, offer, item = null) {
+  const shut = shopping?.why(l, offer, item);
+  if (shut) return shut;
   if (deck.powerOff > minutes && l.place === home && POWER_CUT.off.includes(offer.id)) return 'event.powerOff';
   // Round 16, phase 3.4: the weather's (no ducks to feed in the rain).
   const w = weatherNow();
@@ -3340,9 +3465,13 @@ function renderPanels() {
   $('clock').textContent = (weatherOn ? `${clockText()} · ${WEATHER[weatherNow()].icon}` : clockText()) + (calendarOn ? ` · ${dateText()}` : '');
   renderAims();
   $('money').textContent = t('ui.coins', { n: household.money });
+  renderLow();
+  renderTodo();
+  renderPlaces();
+  renderHome();
+  if (menus.open !== 'me') return;
   renderJob();
   renderSelf();
-  renderPlaces();
   for (const n of NEEDS) {
     const v = sel.needs[n.id];
     Object.assign($(`need-${n.id}`).style, { width: `${v}%`, backgroundColor: barColour(v) });
@@ -3366,7 +3495,11 @@ function renderPanels() {
       return `<div class="skill" data-skill="${id}"><span>${SKILL_ICONS[id]}</span><span>${t(`skill.${id}`)}</span><b>${lvl}</b><div class="bar"><i style="width:${into * 100}%"></i></div></div>`;
     })
     .join('') + (household.side && (household.side.paintings.length || household.side.veg || household.side.earned) ? `<div class="traitline">${t('earn.panel', { n: household.side.paintings.length, veg: Math.round(household.side.veg), coins: household.side.earned })}</div>` : '');
+}
+// The to-do list: only while there is something on it.
+function renderTodo() {
   const plan = sel.plan;
+  $('todo').hidden = !plan.length;
   $('todo').innerHTML = plan.length
     ? plan
         .map((e, i) => {
@@ -3374,8 +3507,27 @@ function renderPanels() {
           return `<div class="task ${e.now ? 'now' : ''}" data-i="${e.now ? -1 : i - (plan[0].now ? 1 : 0)}" title="${t('ui.queue.cancel')}">${e.icon}<small>${t(`action.${e.offer.id}`)}</small>${e.other ? `<span class="with">${e.other.name}</span>` : ''}${e.by === 'self' || e.by === 'partner' ? '<span class="by">💭</span>' : ''}${e.by === 'job' ? '<span class="by">🔒</span>' : ''}${progress}</div>`;
         })
         .join('')
-    : `<div class="empty">${t('ui.queue.empty')}</div>`;
+    : '';
   for (const el of $('todo').querySelectorAll('.task')) el.onclick = () => sel.cancel(Number(el.dataset.i));
+}
+
+// The face's ring is the mood; beside it, only the needs that are low.
+const MOOD_RING = { veryHappy: '#2f9e4f', happy: '#4caf50', fine: '#a9c26a', uncomfortable: '#e6a23c', tired: '#7f8fb8', sad: '#5f86c8', cross: '#d9534f' };
+let lowShown = null, ringShown = null;
+function renderLow() {
+  const emo = sel.mood.emotion, ring = MOOD_RING[emo] ?? '#8fb85a';
+  if (ringShown !== emo + sel.name) {
+    ringShown = emo + sel.name;
+    $('face').style.setProperty('--ring', ring);
+    $('face').title = `${sel.name}: ${t(`emotion.${emo}`)}`;
+    $('face').setAttribute('aria-label', $('face').title);
+    $('face-mood').textContent = EMOTIONS[emo].icon;
+  }
+  const html = NEEDS.filter((n) => sel.needs[n.id] < LOW).sort((a, b) => sel.needs[a.id] - sel.needs[b.id]).slice(0, 3)
+    .map((n) => `<button class="low ${sel.needs[n.id] < 15 ? 'very' : ''}" title="${t(`moodlet.need.low`, { need: t(`need.${n.id}`) })}"><span class="icon">${n.icon}</span>${t(`need.${n.id}`)}</button>`).join('');
+  if (html === lowShown) return;
+  $('low').innerHTML = lowShown = html;
+  for (const b of $('low').children) b.onclick = () => (menus.showTab('how'), menus.show('me'));
 }
 
 // The Job panel: the job, its pay and hours, the promotion bar; at work, the stations (Among Us's task list: each with
@@ -3423,6 +3575,10 @@ let card = null; // { life, kind, speed }
 function openCard(life, kind, html) {
   card = { life, kind, speed: card?.speed ?? speed };
   setSpeed(0);
+  menus.close();
+  $('menu').hidden = true;
+  $('card').classList.remove('side');
+  $('card-back').classList.remove('clear');
   $('card').innerHTML = html;
   $('card').hidden = false;
   $('card-back').hidden = false;
@@ -3430,6 +3586,8 @@ function openCard(life, kind, html) {
 function closeCard() {
   if (!card) return;
   $('card').hidden = $('card-back').hidden = true;
+  $('card').classList.remove('side');
+  $('card-back').classList.remove('clear');
   setSpeed(card.speed);
   card = null;
 }
@@ -3526,6 +3684,7 @@ function renderCards() {
   if (card || placing) return;
   if (sel.card?.kind === 'station') return openStation(sel);
   if (sel.card === 'look') return openLook(sel);
+  if (typeof sel.card === 'string' && shopping.open(sel)) return;
   if (newBabies.length) return babyCard(newBabies.shift());
   if (newPets.length) return petCard(newPets.shift());
   for (const l of [sel, ...lives.filter((o) => o !== sel)]) if (l.card === 'pets') return openPets(l);
@@ -3551,8 +3710,10 @@ if (start?.kind === 'new' && YEARS.includes(start.year)) {
     localStorage.setItem('lifesim.year', year);
   } catch {}
 }
-$('settings').innerHTML = `<h2>${t('ui.settings')}</h2><label class="setting"><span>${t('ui.year')}</span><select id="year">${YEARS.map((y) => `<option value="${y}">${t(`year.${y}`)}</option>`).join('')}</select></label>
-  ${saving ? `<div class="saved" id="saved"></div><button id="new-game">✨ ${t('ui.start.new')}</button>` : ''}`;
+$('more-things').innerHTML = `<button data-more="diary"><span class="icon">📖</span><b>${t('diary.button')}</b></button>${saving ? `<button id="new-game"><span class="icon">✨</span><b>${t('ui.start.new')}</b></button>` : ''}`;
+$('more-things').querySelector('[data-more]').onclick = () => (menus.close(), openDiary());
+$('settings').innerHTML = `<h3>${t('ui.settings')}</h3><label class="setting"><span>${t('ui.year')}</span><select id="year">${YEARS.map((y) => `<option value="${y}">${t(`year.${y}`)}</option>`).join('')}</select></label>
+  ${saving ? `<div class="saved" id="saved"></div>` : ''}`;
 function renderYear() {
   $('year').value = yearOf(sel);
 }
@@ -3583,6 +3744,8 @@ function snapshot() {
     // What was added (round 10's name; read by its check and by nothing else since v2).
     extras: extras().map(({ id, x, z, turn }) => ({ id, x, z, turn })),
     storage: [...storage],
+    // Round 21 (still v10, optional): seeds and flower beds.
+    seeds: { ...household.seeds }, beds: household.beds.map((b) => ({ ...b })),
     boxedBase: [...boxedBase],
     home: { ...homeState },
     // Round 16, phase 4 (v6): who lives where, which houses are for sale (and for how much), the newcomers' dreams,
@@ -3631,6 +3794,7 @@ addEventListener('pagehide', save);
 document.addEventListener('visibilitychange', () => document.hidden && save());
 if ($('new-game'))
   $('new-game').onclick = () => {
+    menus.close();
     const names = lives.map((l) => l.name).join(', ');
     openCard(sel, 'newGame', `<h2>${t('ui.start.sure')}</h2><p class="intro">${t('ui.start.sureText', { names })}</p>
       <div class="actions"><button id="card-close">${t('ui.start.back')}</button><button class="go" id="new-yes">${t('ui.start.yes')}</button></div>`);
@@ -3642,51 +3806,13 @@ if ($('new-game'))
     };
   };
 
-// ---- buying (round 10, shop.mjs) ----
-// The buy menu is a card (the game waits); buying something picks it up: a see-through copy follows the pointer over
-// the floor, green where it fits and red where it doesn't, ↻ turns it, a click puts it down and pays. Something bought
-// can be moved or sold back for half (its menu).
-let shopTab = 'sleep';
+// ---- how lovely the home is (round 10); buying is at the shops since round 21 (the shopping street, below) ----
 const beauty = () => furniture.reduce((sum, e) => sum + (e.item.beauty ?? 0), 0);
-function openShop() {
-  if (card || placing) return;
-  const b = beauty();
-  // Round 14: the boxes (what was put away) are a tab of their own while there is something in them.
-  if (shopTab === 'boxes' && !storage.length) shopTab = 'sleep';
-  const kinds = [...SHOP_KINDS, ...(storage.length ? ['boxes'] : [])];
-  const tabs = kinds.map((k) => `<button data-kind="${k}" class="${k === shopTab ? 'on' : ''}">${k === 'boxes' ? `📦 ${t('shop.kind.boxes', { n: storage.length })}` : t(`shop.kind.${k}`)}</button>`).join('');
-  const rows = shopTab === 'boxes'
-    ? [...new Set(storage)].map((id) => {
-        const s = kindOf(id), n = storage.filter((x) => x === id).length;
-        return `<div class="offer"><div class="big">${s.icon}</div><div><b>${t(`shop.${id}`)}${n > 1 ? ` ×${n}` : ''}</b><div>${t(`shop.${id}.does`)}</div></div>
-          <button class="go" data-unbox="${id}">${t('ui.shop.unbox')}</button></div>`;
-      }).join('')
-    : SHOP.filter((s) => s.kind === shopTab && (!s.skills || skillsOn) && (!s.christmas || xmas))
-    .map((s) => {
-      const short = household.money < s.price;
-      return `<div class="offer"><div class="big">${s.icon}</div><div><b>${t(`shop.${s.id}`)}</b><div>${t(`shop.${s.id}.does`)}${s.beauty ? ` · 🌸 ${t('ui.shop.lovely')}` : ''}</div></div>
-        <button class="go" data-buy="${s.id}" ${short ? `disabled title="${t('ui.money.short', { name: sel.name, cost: s.price })}"` : ''}>${t('ui.cost', { cost: s.price })}</button></div>`;
-    })
-    .join('') + (shopTab === 'lovely' && xmas && !xmasState.garden
-      ? `<div class="offer"><div class="big">🎄</div><div><b>${t('xmas.garden')}</b><div>${t('xmas.garden.does')}</div></div>
-        <button class="go" data-garden ${household.money < GARDEN.price ? 'disabled' : ''}>${t('ui.cost', { cost: GARDEN.price })}</button></div>`
-      : '');
-  openCard(sel, 'shop', `<h2>🛒 ${t('ui.shop.title')}</h2><p class="intro">${t('ui.shop.intro', { coins: household.money })}</p>
-    <p class="lovely">🌸 ${t('ui.shop.howLovely')} <b>${'✿'.repeat(Math.min(b, 6))}${'·'.repeat(Math.max(0, 6 - b))}</b> ${b >= LOVELY ? t('ui.shop.lovelyYes') : t('ui.shop.lovelyNo', { n: LOVELY - b })}</p>
-    <div class="tabs">${tabs}</div><div class="rows">${rows}</div><div class="actions"><button id="card-close">${t('ui.shop.done')}</button></div>`);
-  for (const el of $('card').querySelectorAll('[data-kind]')) el.onclick = () => ((shopTab = el.dataset.kind), closeCard(), openShop());
-  for (const el of $('card').querySelectorAll('[data-buy]')) el.onclick = () => startPlacing(shopItem(el.dataset.buy));
-  $('card').querySelector('[data-garden]')?.addEventListener('click', () => (buyGardenTree(), closeCard()));
-  for (const el of $('card').querySelectorAll('[data-unbox]')) el.onclick = () => startPlacing(kindOf(el.dataset.unbox), null, true);
-  $('card-close').onclick = closeCard;
-}
-$('buy').textContent = `🛒 ${t('ui.shop.button')}`;
-$('buy').onclick = openShop;
 
 // ---- the town card (round 14): Sunny Lane, house by house. The game waits while it is open. ----
 // Your home (and an extension), who lives in each house (and whether they're in, a party tonight, invited or not), the
 // houses for sale (go and look round; buy), the park, a party at yours. "Go" sends the one you look after.
-function openTown() {
+function openTown(only = null) {
   if (card || placing || moving) return;
   const who = sel, money = household.money;
   const busy = !!who.shift || who.doing?.by === 'job' || !who.present;
@@ -3694,12 +3820,12 @@ function openTown() {
   const row = (icon, title, note, buttons) => `<div class="offer"><div class="big">${icon}</div><div><b>${title}</b><div>${note}</div></div><div class="btns">${buttons}</div></div>`;
   const next = SIZES[homeState.size + 1], ext = EXTENSION[homeState.size + 1];
   const yourNo = homeState.id === 'flat' ? 1 : houseById(homeState.id).no;
-  const rows = [
+  const rows = only ? [] : [
     row('🏠', t('town.yours', { no: yourNo, street: streetName() }), `${homeState.id === 'flat' ? t('town.flat') : houseName(houseById(homeState.id))} · ${size(homeState.size)}`,
       next ? `<button class="go" data-extend ${money < ext ? 'disabled' : ''}>🔨 ${t('town.extend', next)} <small>${t('ui.cost', { cost: ext })}</small></button>` : `<small>${t('town.biggest')}</small>`)
   ];
   for (const h of [...HOUSES].sort((a, b) => a.no - b.no)) {
-    if (owned(h.id)) continue;
+    if (owned(h.id) || (only === 'friend' && h.kind === 'sale') || (only === 'sale' && h.kind !== 'sale')) continue;
     const v = visitState(h.id), addr = `${h.no} ${streetName()}`;
     if (h.kind === 'sale') {
       const cost = buyCost(h.id);
@@ -3715,10 +3841,10 @@ function openTown() {
     rows.push(row(partyAt(h.id) ? '🎉' : '🏡', `${houseTitle(h.id)} <small>${addr}</small>`, `${people || t('town.nobody')}${party} · ${t(`town.why.${v.why}`)}`,
       `<button class="go" data-go="${h.id}" ${v.ok && !busy ? '' : 'disabled'}>${partyAt(h.id) ? '🎉' : '🚶'} ${t('town.go')}</button>`));
   }
-  rows.push(row('🌳', t('place.park'), t('town.park'), `<button data-park ${busy ? 'disabled' : ''}>🚶 ${t('town.go')}</button>`));
+  if (!only) rows.push(row('🌳', t('place.park'), t('town.park'), `<button data-park ${busy ? 'disabled' : ''}>🚶 ${t('town.go')}</button>`));
   const partyButton = homeParty ? `<small>🎉 ${t('town.partyOn')}</small>` : `<button data-party ${money < HOME_PARTY.cost || !awake(minutes) ? 'disabled' : ''}>${xmas ? `🎅 ${t('xmas.throwParty')}` : `🎉 ${t('town.throwParty')}`} <small>${t('ui.cost', { cost: HOME_PARTY.cost })}</small></button>`;
-  openCard(who, 'town', `<h2>🗺️ ${streetName()}</h2><p class="intro">${t(busy ? 'town.introBusy' : 'town.intro', { name: who.name, coins: money })}</p>
-    <div class="rows town">${rows.join('')}</div><div class="actions">${partyButton}<button id="card-close">${t('ui.shop.done')}</button></div>`);
+  openCard(who, 'town', `<h2>${only === 'friend' ? `🚪 ${t('ui.out.friend')}` : only === 'sale' ? `🪧 ${t('ui.out.sale')}` : `🗺️ ${streetName()}`}</h2><p class="intro">${t(busy ? 'town.introBusy' : 'town.intro', { name: who.name, coins: money })}</p>
+    <div class="rows town">${rows.join('')}</div><div class="actions">${only ? '' : partyButton}<button id="card-close">${t('ui.shop.done')}</button></div>`);
   $('card-close').onclick = closeCard;
   for (const b of $('card').querySelectorAll('[data-go]')) b.onclick = () => goVisit(b.dataset.go);
   for (const b of $('card').querySelectorAll('[data-buyhouse]')) b.onclick = () => (closeCard(), openBuy(b.dataset.buyhouse));
@@ -3779,6 +3905,9 @@ function stopPlacing() {
   $('place-bar').hidden = true;
   setSpeed(placing.speed);
   placing = null;
+  // Round 21: still moving things about? The next click picks up the next one. Otherwise back to who you look after.
+  if (homeMode) setHomeMode(homeMode);
+  else backToSel();
 }
 function turnPlacing() {
   if (!placing) return;
@@ -3888,8 +4017,11 @@ function lovely() {
 // ---- a new look (round 10): the chest of drawers' card ----
 // Clothes and hair (the body was chosen when the Sim was made), tried on live, kept for LOOK_COST, or put back. The card
 // sits at the side and the camera comes close, so the Sim is seen while you choose.
-function openLook(l) {
+function openLook(l, shop = false) {
+  // Round 21: `shop`, the clothes shop's mirror: any outfit, for the price of one (it is theirs to keep). At home, the
+  // drawers: the outfits they own and their hair, free.
   l.card = null;
+  const owns = ownedOutfits(l);
   const before = structuredClone(l.look ?? blankLook());
   const look = structuredClone(before);
   const keepCam = { target: controls.target.clone(), camera: camera.position.clone(), min: controls.minDistance };
@@ -3898,18 +4030,22 @@ function openLook(l) {
   controls.target.set(p.x, 1.05, p.z);
   camera.position.set(p.x + away.x * 2.4 + 0.4, 1.7, p.z + away.z * 2.4);
   controls.update();
-  openCard(l, 'look', `<h2>👗 ${t('ui.look.title', { name: l.name })}</h2><div id="look-rows" class="look"></div>
+  openCard(l, 'look', `<h2>👗 ${t(shop ? 'shops.tryOn' : 'ui.look.title', { name: l.name })}</h2>${shop ? '' : `<h3>${t('ui.look.closet')}</h3><div class="chips" id="closet"></div>`}<div id="look-rows" class="look"></div>
     <div class="actions"><button id="look-cancel">${t('ui.look.cancel')}</button><button class="go" id="look-keep"></button></div>`);
   $('card').classList.add('side');
   $('card-back').classList.add('clear');
   const changed = () => JSON.stringify(look) !== JSON.stringify(before);
+  const mine = () => owns.some((o) => sameOutfit(o, look.outfit));
   const updateKeep = () => {
-    const short = household.money < LOOK_COST;
+    const cost = shop && !mine() ? LOOK_COST : 0, short = household.money < cost;
     $('look-keep').disabled = !changed() || short;
-    $('look-keep').textContent = short ? t('ui.money.short', { name: l.name, cost: LOOK_COST }) : t('ui.look.keep', { cost: LOOK_COST });
+    $('look-keep').textContent = short ? t('ui.money.short', { name: l.name, cost }) : cost ? t('shops.buyClothes', { cost }) : t('ui.look.wear');
+    if (shop) return;
+    $('closet').innerHTML = owns.map((o, i) => `<button data-own="${i}" class="${sameOutfit(o, look.outfit) ? 'on' : ''}">${outfitWords(l, o, i)}</button>`).join('');
+    for (const b of $('closet').querySelectorAll('[data-own]')) b.onclick = async () => ((look.outfit = structuredClone(owns[b.dataset.own])), await folk.redress(l.sim.body, look), updateKeep());
   };
   const ctl = lookControls($('look-rows'), {
-    folk, t, who: l.who, look, names: NAMES, fav: COLOUR_HEX[l.likes?.colour] ?? null,
+    folk, t, who: l.who, look, names: NAMES, fav: COLOUR_HEX[l.likes?.colour] ?? null, parts: [shop ? 'outfit' : 'hair'], outfitName: (j) => t('shops.outfit', { n: j + 1 }),
     onChange: async () => {
       ctl.fabrics((await folk.redress(l.sim.body, look)).fabrics);
       updateKeep();
@@ -3918,8 +4054,6 @@ function openLook(l) {
   folk.redress(l.sim.body, look).then((r) => ctl.fabrics(r.fabrics));
   updateKeep();
   const close = () => {
-    $('card').classList.remove('side');
-    $('card-back').classList.remove('clear');
     controls.minDistance = keepCam.min;
     controls.target.copy(keepCam.target);
     camera.position.copy(keepCam.camera);
@@ -3930,7 +4064,7 @@ function openLook(l) {
     close();
   };
   $('look-keep').onclick = () => {
-    household.money -= LOOK_COST;
+    if (shop && !mine()) (household.money -= LOOK_COST), (l.closet = [...owns, structuredClone(look.outfit)]), l.count('buyClothes');
     l.look = look;
     l.addMoodlet('newLook');
     close();
@@ -3940,6 +4074,14 @@ function openLook(l) {
 
 // Over each head: a thought bubble, and hearts floating up after a hug or a flirt that went well. Over the head of the
 // one you look after, a green diamond (who your clicks are for).
+// Round 21: the outfits a Sim owns (`closet`): what they came in, what they wear, and what they bought.
+const sameOutfit = (a, b) => (a.from ?? null) === (b.from ?? null) && [0, 1, 2].every((k) => (a.colours?.[k] ?? null) === (b.colours?.[k] ?? null));
+function ownedOutfits(l) {
+  const out = [];
+  for (const o of [blankLook().outfit, ...(l.closet ?? []), (l.look ?? blankLook()).outfit]) if (!out.some((e) => sameOutfit(e, o))) out.push(structuredClone(o));
+  return out;
+}
+const outfitWords = (l, o, i) => `${o.colours.filter(Boolean).map((c) => `<i class="dot" style="background:${c}"></i>`).join('')}${i ? t('ui.look.owned', { n: i + 1 }) : t('ui.look.own')}`;
 const headPos = new THREE.Vector3();
 const screenOf = (l, up) => {
   l.sim.head.getWorldPosition(headPos);
@@ -4042,10 +4184,21 @@ function renderToasts() {
     }
 }
 
+// ---- the shops (round 21: shopping.mjs, shops.mjs) ----
+shopping = makeShopping({
+  $, t, places, street, household, storage, pets, lives, everyone, npcs, skillsOn, xmas, camera, controls, offersFor,
+  openCard, closeCard, toast, milestone, save, openLook, adoptPet, drawPet, petPlay, sownFlowers, appear, vanish, workDayNow, yearOf,
+  basketPoint: (pet) => basketPoint(pet, IN_BASKET), isGuest: (o) => guests.some((g) => g.life === o), closed: () => false,
+  speedOf: () => SPEEDS[speed],
+  get home() { return home; }, get view() { return view; }, get sel() { return sel; }, get card() { return card; }, get minutes() { return minutes; }
+});
+addOffers(OFFERS, SHOP_OFFERS);
+
 // ---- the loop ----
 const props = new Props(scene);
 const timer = new THREE.Timer();
 let uiAt = 0;
+const face = makeFace({ renderer, scene, canvas: $('face-pic') });
 function frame(now) {
   requestAnimationFrame(frame);
   timer.update(now);
@@ -4070,6 +4223,7 @@ function frame(now) {
   props.update(everyone, view, dt);
   drawBabies(dt);
   followSel();
+  shopping.frame(dt);
   view.update(camera, controls.target);
   controls.update();
   light();
@@ -4078,6 +4232,7 @@ function frame(now) {
   tickDressing(dt, { minutes, hour: (minutes % 1440) / 60 });
   weatherFx?.tick(dt, controls.target);
   splashTick(dt);
+  if (!document.body.classList.contains('creating')) face.draw(sel.sim, now);
   renderer.render(scene, camera);
   renderBubbles(now);
   if (now - uiAt > 250) {
@@ -4092,6 +4247,7 @@ function frame(now) {
     eventsTick();
     notesTick();
     carTick();
+    shopping.tick();
     weatherTick();
     winterTick();
     christmasMorningTick();
@@ -4104,6 +4260,8 @@ function frame(now) {
   }
 }
 $('loading').textContent = '';
+// The hint: for the first minute, then out of the way.
+setTimeout(() => ($('hint').hidden = true), 20000);
 requestAnimationFrame(frame);
 let colleaguesIn = false;
 const colleaguesLoaded = loadColleagues().then(() => (colleaguesIn = true));
@@ -4154,7 +4312,7 @@ window.__life = {
   // Round 16, phase 6.
   calendarOn, calendar, dateNow, seasonNow, weekendNow, calendarTick, SEASONS, TOWN_EVENTS, birthdayOf, birthdayToday, birthdayHere, npcBirthday, get fair() { return fair; }, townEventsTick, weekendTick, leanOf, lieInNow, offToday,
   weatherNow, weatherTick, get weather() { return weather && { ...weather }; }, set weatherId(id) { weather = { day: Math.floor(minutes / 1440), id, told: true }; }, snowmen, weatherFx, ducks, splashFx, wetPuddles: (k) => { for (const p of [park, street]) if (p) wetPuddles(p.items, k); },
-  folk, get extras() { return extras(); }, furniture, storage, save, snapshot, openShop, startPlacing, stopPlacing, turnPlacing, placeHere, hover, sell, beauty, openLook, get home() { return home; }, saving,
+  menus, openBoxes, setHomeMode, goOut, shopping, shopsPlace, folk, get extras() { return extras(); }, furniture, storage, save, snapshot, startPlacing, stopPlacing, turnPlacing, placeHere, hover, sell, beauty, openLook, get home() { return home; }, saving,
   get placing() { return placing; }, get start() { return start?.kind ?? null; },
   setSpeed, advance, get minutes() { return minutes; }, set minutes(v) { minutes = v; },
   babies, haveBaby, get newBabies() { return newBabies.length; }, dressUp, spouseOf: (l) => spouseOf(l, everyone),

@@ -699,6 +699,32 @@ function skirting(group, walls) {
 }
 // A flower bed: a strip of soil, leaves, and flowers of a few colours (one draw call each: the Quaternius "Flowers" read
 // as blue stalks next to realistic people).
+// Round 21: seeds sown in a garden's flower bed (shopping.mjs SEEDS): two rows of shoots that stand taller and flower as
+// `age` goes from 0 to 1. `bed` is one of the yard's `beds`.
+const SOWN = {
+  sunflower: { tall: 0.95, gap: 0.42, head: () => [[new THREE.CylinderGeometry(0.13, 0.13, 0.025, 16).rotateX(1.25), 0xf2c230], [new THREE.CylinderGeometry(0.065, 0.065, 0.04, 14).rotateX(1.25), 0x5a3a1e]] },
+  tulip: { tall: 0.42, gap: 0.2, head: () => [[new THREE.SphereGeometry(0.045, 10, 8).scale(1, 1.4, 1), 0xe0355a]] },
+  lavender: { tall: 0.48, gap: 0.17, head: () => [[new THREE.CapsuleGeometry(0.022, 0.14, 3, 8), 0x8a6ad0]] },
+  poppy: { tall: 0.4, gap: 0.2, head: () => [[new THREE.SphereGeometry(0.06, 12, 6, 0, Math.PI * 2, 0, 1.5).rotateX(Math.PI), 0xe03a24], [new THREE.SphereGeometry(0.018, 8, 6), 0x22201e]] }
+};
+export function sownFlowers(kind, bed, age) {
+  const s = SOWN[kind] ?? SOWN.tulip, r = rand(97 + kind.length), out = new THREE.Group();
+  const n = Math.floor((bed.w - 0.3) / s.gap), rows = kind === 'sunflower' ? 1 : 2, tall = s.tall * (0.22 + 0.78 * age);
+  const o = new THREE.Object3D(), stems = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.008, 0.011, 1, 6).translate(0, 0.5, 0), mat(0x4f8a3a), n * rows);
+  const leaves = new THREE.InstancedMesh(new THREE.SphereGeometry(0.06, 8, 5).scale(1, 0.18, 0.45).translate(0.055, 0, 0), mat(0x5a9a44), n * rows * 2);
+  const heads = age < 0.6 ? [] : s.head().map(([geo, colour]) => new THREE.InstancedMesh(geo, mat(colour, { roughness: 0.6 }), n * rows));
+  for (let i = 0; i < n * rows; i++) {
+    const x = -bed.w / 2 + 0.3 + (i % n) * s.gap + (r() - 0.5) * 0.05, z = rows === 1 ? (r() - 0.5) * 0.12 : (i < n ? -0.11 : 0.11) + (r() - 0.5) * 0.04, h = tall * (0.88 + r() * 0.24);
+    o.position.set(x, 0.06, z), o.rotation.set(0, 0, 0), o.scale.set(1, h, 1), o.updateMatrix(), stems.setMatrixAt(i, o.matrix);
+    for (const k of [0, 1]) o.position.set(x, 0.06 + h * (0.35 + k * 0.25), z), o.rotation.set(0, r() * 6, 0.4), o.scale.setScalar(0.5 + age * 0.7), o.updateMatrix(), leaves.setMatrixAt(i * 2 + k, o.matrix);
+    o.position.set(x, 0.06 + h, z), o.rotation.set(0, (r() - 0.5) * 0.8, 0), o.scale.setScalar(age < 1 ? 0.65 : 1), o.updateMatrix();
+    for (const m of heads) m.setMatrixAt(i, o.matrix);
+  }
+  for (const m of [stems, leaves, ...heads]) (m.castShadow = true), (m.frustumCulled = false), out.add(m);
+  out.position.set(bed.x, 0, bed.z);
+  out.rotation.y = bed.turn ? Math.PI / 2 : 0;
+  return out;
+}
 function flowerBed(group, x, z, w, d, turn = 0, seed = 1) {
   const r = rand(seed);
   const bed = new THREE.Group();
@@ -1747,14 +1773,16 @@ export function weatherLook() {
     time: { value: 0 }, centre: { value: new THREE.Vector3() }, box: { value: new THREE.Vector3(34, 12, 34) },
     fall: { value: 9 }, sway: { value: 0 }, size: { value: 1 }, most: { value: 18 }, streak: { value: 1 }, colour: { value: new THREE.Color(0xcfd8e6) }, opacity: { value: 0.55 },
     // Christmas mode: none inside the home's walls (half its width and depth round the origin; 0: no hole).
-    hole: { value: new THREE.Vector2(0, 0) }
+    hole: { value: new THREE.Vector2(0, 0) },
+    // Round 21: and where that hole is (the row of shops is not round the origin).
+    holeAt: { value: new THREE.Vector2(0, 0) }
   };
   const material = new THREE.ShaderMaterial({
     uniforms,
     transparent: true,
     depthWrite: false,
     fog: false,
-    vertexShader: `uniform float time, fall, sway, size, most; uniform vec3 centre, box; uniform vec2 hole;
+    vertexShader: `uniform float time, fall, sway, size, most; uniform vec3 centre, box; uniform vec2 hole, holeAt;
       void main() {
         vec3 s = position * box;
         vec3 t = s + vec3(sin(time * 0.8 + position.y * 30.0) * sway, -time * fall, cos(time * 0.6 + position.x * 30.0) * sway);
@@ -1764,7 +1792,7 @@ export function weatherLook() {
         gl_Position = projectionMatrix * mv;
         // Not too big up close (a drop on the lens), and none right in front of the camera.
         gl_PointSize = -mv.z < 2.5 ? 0.0 : min(size * 260.0 / -mv.z, most);
-        if (abs(w.x) < hole.x && abs(w.z) < hole.y) gl_PointSize = 0.0;
+        if (abs(w.x - holeAt.x) < hole.x && abs(w.z - holeAt.y) < hole.y) gl_PointSize = 0.0;
       }`,
     fragmentShader: `uniform float streak, opacity; uniform vec3 colour;
       void main() {
@@ -1787,8 +1815,9 @@ export function weatherLook() {
   // Christmas mode: not on the home's floor (the same hole as the flakes'), worked out from where each pixel is.
   cover.material.onBeforeCompile = (sh) => {
     sh.uniforms.hole = uniforms.hole;
+    sh.uniforms.holeAt = uniforms.holeAt;
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vGround;').replace('#include <fog_vertex>', '#include <fog_vertex>\nvGround = (modelMatrix * vec4(position, 1.0)).xz;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vGround; uniform vec2 hole;').replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (abs(vGround.x) < hole.x && abs(vGround.y) < hole.y) discard;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vGround; uniform vec2 hole, holeAt;').replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (abs(vGround.x - holeAt.x) < hole.x && abs(vGround.y - holeAt.y) < hole.y) discard;');
   };
   const group = new THREE.Group();
   group.name = 'weather';
@@ -1801,6 +1830,7 @@ export function weatherLook() {
     set(look, outdoors, { hole = null, heavy = false } = {}) {
       falls = look?.falls ?? null;
       uniforms.hole.value.set(hole ? hole.w / 2 + 0.08 : 0, hole ? hole.d / 2 + 0.08 : 0);
+      uniforms.holeAt.value.set(hole?.x ?? 0, hole?.z ?? 0);
       falling.visible = outdoors && !!falls;
       cover.visible = outdoors && falls === 'snow';
       if (falls === 'rain') Object.assign(uniforms.fall, { value: 11 }), (uniforms.sway.value = 0.05), (uniforms.size.value = 1.6), (uniforms.most.value = 16), (uniforms.streak.value = 1), uniforms.colour.value.set(0xc9d4e3), (uniforms.opacity.value = 0.5);

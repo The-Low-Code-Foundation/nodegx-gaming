@@ -105,13 +105,75 @@ const MODELS = {
   }
 };
 export const CAR_KINDS = Object.keys(MODELS);
+// Round 21: two bigger ones, not for sale and never in the traffic: the ice cream van (little.mjs; its hatch on the +X
+// side) and the fire engine (scenes.mjs). Sizes from real ones.
+const big = {
+  icecream: () => {
+    const W = 2.0, CREAM = 0xfbf3e2, PINK = 0xf09ab8, MINT = 0x9fd8c4, WAFER = 0xd9a25a;
+    return [
+      part(side([[2.55, 0.36], [2.62, 0.8], [2.45, 1.12], [1.95, 1.22], [1.5, 2.02], [1.2, 2.02], [1.2, 0.36]], W - 0.08), PINK),
+      part(side([[2.4, 1.16], [2.0, 1.24], [1.6, 1.94], [1.3, 1.94], [1.3, 1.16]], W - 0.05), GLASS),
+      part(side([[1.3, 0.36], [1.3, 2.36], [-2.5, 2.4], [-2.55, 0.36]], W), CREAM),
+      part(side([[1.31, 0.62], [1.31, 0.96], [-2.56, 0.96], [-2.56, 0.62]], W + 0.03), PINK),
+      part(box(W + 0.06, 0.09, 3.9, 0, 2.42, -0.6), MINT),
+      // The hatch: a dark opening with the counter below it, the awning above, and a menu beside it.
+      part(box(0.04, 0.78, 1.7, W / 2 + 0.005, 1.68, -0.55), DARK), part(box(0.34, 0.05, 1.86, W / 2 + 0.17, 1.26, -0.55), 0xe8e2d6),
+      ...[-0.68, -0.34, 0, 0.34, 0.68].map((z, k) => part(new THREE.BoxGeometry(0.72, 0.03, 0.34).rotateZ(-0.35).translate(W / 2 + 0.33, 2.1, -0.55 + z), k % 2 ? CREAM : PINK)),
+      part(box(0.03, 0.8, 0.5, W / 2 + 0.015, 1.62, -1.85), 0xffffff), ...[0.24, 0.06, -0.12, -0.3].map((y, k) => part(box(0.02, 0.09, 0.09, W / 2 + 0.04, 1.66 + y, -1.98), [PINK, WAFER, MINT, 0x6b3f22][k])), ...[0.24, 0.06, -0.12, -0.3].map((y) => part(box(0.02, 0.03, 0.22, W / 2 + 0.04, 1.66 + y, -1.77), DARK)),
+      // Tubs inside the hatch.
+      ...[-1.05, -0.72, -0.39, -0.06].map((z, k) => part(box(0.05, 0.12, 0.26, W / 2 + 0.03, 1.35, z), [PINK, 0x6b3f22, 0xf6e6a8, MINT][k])),
+      // The big cone on the roof.
+      part(new THREE.ConeGeometry(0.2, 0.62, 14).rotateX(Math.PI).translate(0, 2.72, 0.55), WAFER), part(new THREE.SphereGeometry(0.23, 14, 10).translate(0, 3.05, 0.55), 0xfbf3e2), part(new THREE.SphereGeometry(0.17, 14, 10).translate(0, 3.28, 0.55), PINK), part(new THREE.SphereGeometry(0.05, 8, 6).translate(0, 3.46, 0.55), 0xc8202a),
+      part(box(W - 0.3, 0.3, 0.04, 0, 0.72, 2.6), DARK),
+      ...ends(2.6, -2.58, W - 0.08, 0.86, { bumper: 0.42 }), ...wheels([1.75, -1.65], W - 0.14, 0.36)
+    ];
+  },
+  fire: () => {
+    const W = 2.4, RED = 0xc8261e, WHITE = 0xf4f3ee, YEL = 0xf2d23a, CHROME = 0xc9ced3, BLUE = 0x2f6fe0, SHUT = 0xb4bac0;
+    const out = [
+      // The chassis, the crew cab with its raked windscreen, the body behind it.
+      part(box(W - 0.3, 0.34, 7.6, 0, 0.62, 0), DARK),
+      part(side([[3.95, 0.55], [3.98, 1.35], [3.8, 2.55], [3.55, 2.78], [1.25, 2.78], [1.25, 0.55]], W), RED),
+      part(side([[3.965, 1.5], [3.85, 2.42], [3.8, 2.42], [3.9, 1.5]], W - 0.22), GLASS),
+      part(side([[1.15, 0.55], [1.15, 2.95], [-3.85, 2.95], [-3.85, 0.55]], W), RED),
+      part(box(W - 0.24, 0.06, 5.0, 0, 2.98, -1.35), CHROME),
+      // White band, and the yellow and white blocks along the side.
+      part(box(W + 0.02, 0.2, 7.8, 0, 1.12, 0.04), WHITE)
+    ];
+    for (let k = 0; k < 16; k++) out.push(part(box(W + 0.03, 0.2, 0.24, 0, 0.9, -3.65 + k * 0.49), k % 2 ? YEL : WHITE));
+    for (const s of [-1, 1]) {
+      const x = (s * W) / 2;
+      // Two doors with windows, handles and steps.
+      for (const z of [3.05, 1.85]) out.push(part(box(0.03, 0.72, 0.86, x, 2.02, z), GLASS), part(box(0.035, 1.75, 0.025, x, 1.7, z - 0.52), 0x9c1c16), part(box(0.05, 0.05, 0.16, x * 1.01, 1.5, z - 0.32), CHROME));
+      out.push(part(box(0.12, 0.05, 1.9, x * 0.98, 0.56, 2.45), CHROME));
+      // The lockers' roller shutters: slats and a bar each.
+      for (const z of [0.4, -1.05, -2.5]) {
+        out.push(part(box(0.03, 1.36, 1.24, x, 2.02, z), SHUT));
+        for (let k = 0; k < 9; k++) out.push(part(box(0.04, 0.012, 1.2, x * 1.002, 1.42 + k * 0.15, z), 0x8f969c));
+        out.push(part(box(0.05, 0.04, 0.5, x * 1.004, 1.42, z), DARK));
+      }
+      // Mirrors.
+      out.push(part(box(0.12, 0.36, 0.05, x + s * 0.2, 2.1, 3.78), DARK), part(box(0.2, 0.03, 0.03, x + s * 0.09, 2.26, 3.78), DARK));
+      // The ladder's rails on the roof.
+      out.push(part(box(0.06, 0.09, 5.6, s * 0.24, 3.2, -0.9), CHROME));
+    }
+    for (let k = 0; k < 15; k++) out.push(part(box(0.44, 0.04, 0.04, 0, 3.2, -3.55 + k * 0.38), CHROME));
+    // Blue lights over the cab and at the back, the grille, the headlamps, the hose reel at the back.
+    out.push(part(box(1.7, 0.16, 0.3, 0, 2.87, 3.2), BLUE, { glow: 1 }), part(box(0.5, 0.17, 0.31, 0, 2.87, 3.2), WHITE), part(box(0.22, 0.16, 0.22, -0.95, 3.04, -3.65), BLUE, { glow: 1 }), part(box(0.22, 0.16, 0.22, 0.95, 3.04, -3.65), BLUE, { glow: 1 }));
+    out.push(part(box(1.3, 0.46, 0.04, 0, 1.16, 4.0), DARK), ...[0, 1, 2].map((k) => part(box(1.24, 0.03, 0.05, 0, 1.02 + k * 0.14, 4.01), CHROME)), part(box(W + 0.04, 0.34, 0.2, 0, 0.66, 4.0), WHITE));
+    for (const s of [-1, 1]) out.push(part(box(0.34, 0.2, 0.05, s * 0.92, 1.12, 4.0), HEAD, { glow: 1 }), part(box(0.2, 0.28, 0.05, s * 1.0, 1.2, -3.87), TAIL, { glow: 1 }));
+    out.push(part(box(1.5, 1.5, 0.04, 0, 1.95, -3.86), SHUT));
+    out.push(...wheels([2.55, -2.35], W - 0.22, 0.5));
+    return out;
+  }
+};
 // Colours, by name: for the shop's choice and the town's cars.
 export const CAR_COLOURS = { red: 0xc8463c, blue: 0x3f78c8, mint: 0x8fd0b0, yellow: 0xe8c448, white: 0xeeeeea, black: 0x2c2d30, silver: 0xa8adb2, green: 0x4f8a5a };
 
 const geometries = new Map();
 export function carGeometry(kind) {
   if (!geometries.has(kind)) {
-    const g = mergeGeometries(MODELS[kind]());
+    const g = mergeGeometries((MODELS[kind] ?? big[kind])());
     g.computeBoundingBox();
     g.computeBoundingSphere();
     geometries.set(kind, g);
@@ -141,9 +203,9 @@ vGlow = glow * lit;`);
   return m;
 }
 // A fleet: one InstancedMesh a kind, room for `most` of each. `put(kind, i, matrix, colour, lit)` sets one; `hide`.
-export function carFleet(most = 16) {
+export function carFleet(most = 16, kinds = CAR_KINDS) {
   const group = new THREE.Group(), material = carMaterial(), meshes = {};
-  for (const kind of CAR_KINDS) {
+  for (const kind of kinds) {
     const mesh = new THREE.InstancedMesh(carGeometry(kind), material, most);
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     mesh.setColorAt(0, new THREE.Color());
@@ -156,7 +218,7 @@ export function carFleet(most = 16) {
     meshes[kind] = mesh;
     group.add(mesh);
   }
-  const used = Object.fromEntries(CAR_KINDS.map((k) => [k, 0]));
+  const used = Object.fromEntries(kinds.map((k) => [k, 0]));
   return {
     group, material, meshes,
     // A new slot of this kind: its index.

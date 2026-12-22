@@ -7,6 +7,8 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { dressHome, dressHouse, dressOffice, dressCafe, dressVet, dressBakery, dressPark, dressStreet, pondLife, lampGlow, streetLabel, seasonalScenery } from './dressing.mjs';
 import { kindOf } from './game/shop.mjs';
+import { lifeShops as shopsPlace } from './shops.mjs';
+import { littleThings, fountainWater, SPOTS } from './little.mjs';
 
 const loader = new GLTFLoader();
 const cache = new Map();
@@ -910,7 +912,10 @@ async function park(group, life = false) {
   }
 
   const P = [];
-  const clear = (x, z, pad) => Math.abs(x) > 1.2 + pad && Math.abs(z) > 1.2 + pad && Math.hypot(x, z) > 4.5 + pad && Math.hypot(x + 10, z + 7) > 3.6 + pad && Math.abs(x) < w / 2 - 0.6 && Math.abs(z) < d / 2 - 0.6;
+  // Round 21: the small things to do (little.mjs), before the trees so that none grows on them.
+  const little = life ? KIT.little('park', {}) : [], [fx, fz] = SPOTS.park.fountain, [vx, vz] = SPOTS.park.van;
+  const roomy = (x, z, pad) => !life || (Math.hypot(x - fx, z - fz) > 2.4 + pad && (Math.abs(x - vx) > 3.4 + pad || Math.abs(z - vz) > 2 + pad) && little.every((p) => Math.hypot(p[1] - x, p[2] - z) > 1.2 + pad));
+  const clear = (x, z, pad) => roomy(x, z, pad) && Math.abs(x) > 1.2 + pad && Math.abs(z) > 1.2 + pad && Math.hypot(x, z) > 4.5 + pad && Math.hypot(x + 10, z + 7) > 3.6 + pad && Math.abs(x) < w / 2 - 0.6 && Math.abs(z) < d / 2 - 0.6;
   const scatter = (models, n, hMin, hMax, pad, use) => {
     for (let placed = 0, tries = 0; placed < n && tries < n * 40; tries++) {
       const x = (r() - 0.5) * w, z = (r() - 0.5) * d;
@@ -934,6 +939,8 @@ async function park(group, life = false) {
   P.push([F('Carpet_Round'), 0, 0, 0, { width: 3 }, { act: 'dance', label: 'Dance', walkable: true, offers: 'parkDance' }]);
   // Round 18: puddles on the paths, seen and clicked only when it rains (`wetPuddles`).
   if (life) for (const [x, z, turn, w] of [[-7.5, 0.2, 0.4, 1.7], [0.3, -6.5, 1.9, 1.4], [12.5, 0.4, 2.8, 1.5], [-0.3, 9.8, 1.1, 1.3]]) P.push([PUDDLE, x, z, turn, { width: w }, PUDDLE_USE, 0.012]);
+  P.push(...little);
+  if (life && typeof document !== 'undefined') group.add(fountainWater(fx, fz, WIND));
   // The life game's way in and out (round 9): a bus stop on the east path, clear of the town's buildings.
   if (life) P.push([BUS_STOP, 9.5, -1.7, -Q, 2.45, { act: 'door', label: 'Bus stop', offers: 'busStop' }]);
   // Scattered last, clear of everything placed above.
@@ -1300,6 +1307,8 @@ async function lifeHouse(group, spec) {
 // low hedges between the front gardens (so the way from one door to the next is out along the pavement), lamps across
 // the road, and the bus stop to the park. Which door goes where is the page's (`doorTo`, `doorFor`): it knows whose
 // home is whose. `spec`: { w, d, fronts } (town.mjs STREET_SIZE and streetLayout()).
+// A signpost at the end of the street: the shops are that way (round 21).
+const SHOPS_SIGN = madeModel(merged([cyl(0.045, 2.5, 0, 1.25, 0, metal), box(1.15, 0.3, 0.05, 0.5, 2.25, 0, mat5(0x24508a, 0.5)), box(1.0, 0.04, 0.056, 0.5, 2.16, 0, mat5(0xf4f1ea, 0.6)), box(0.16, 0.16, 0.056, 0.9, 2.28, 0, mat5(0xf2c94c, 0.5)), cyl(0.07, 0.1, 0, 2.55, 0, metal)]), 2.6);
 async function lifeStreet(group, { w, d, fronts, name }) {
   const z0 = -d / 2, P = [];
   for (const [k, f] of fronts.entries()) {
@@ -1319,6 +1328,9 @@ async function lifeStreet(group, { w, d, fronts, name }) {
   P.push([NOTICE_BOARD, mid + 3.2, z0 + 11.2, Math.PI, 2.06, { act: 'look', label: 'Notice board', offers: 'streetBoard', board: true }]);
   // Round 18: puddles on the front pavement by the garden hedges, seen and clicked only when it rains (`wetPuddles`).
   for (const [k, f] of fronts.entries()) if (k % 2 === 0) P.push([PUDDLE, f.x + f.width / 2 - 0.4, z0 + 3.0 + (k % 4 ? 0.3 : -0.2), k * 1.3, { width: 1.3 + (k % 3) * 0.2 }, PUDDLE_USE, -0.006]);
+  // Round 21: a hopscotch, the book cupboard, the bins; and at each end of the street the way to the shops.
+  P.push(...KIT.little('street', { mid, z0 }));
+  for (const end of [-1, 1]) P.push([SHOPS_SIGN, end * (w / 2 - 1.6), z0 + 2.5, end > 0 ? 0 : Math.PI, 2.6, { act: 'door', label: 'To the shops', offers: 'toShops', end, gap: end > 0 ? 0.5 : -1.0 }]);
   const items = await furnish(group, P);
   const dressed = await dressStreet(group, furnish, S, { w, d, fronts, name });
   const boardLabel = typeof document === 'undefined' ? null : streetLabel();
@@ -1360,7 +1372,14 @@ export function houseFurniture(w, d, n = 1, seed = 1) {
   return out.map(([id, x, z, turn]) => ({ id, x, z, turn }));
 }
 
-export const PLACES = { home, park, office, lifeHome, lifeOffice, lifeCafe, lifeVet, lifeBakery, lifePark, lifeHouse, lifeStreet };
+// Round 21: the shopping street (shops.mjs) and the small things to do outside (little.mjs), given what they build with.
+export const KIT = { furnish, madeModel, MADE, BENCH, S, F, little: (place, at) => littleThings(place, at, KIT) };
+const lifeShops = async (group, options) => {
+  const p = await shopsPlace(group, options, KIT);
+  if (typeof document !== 'undefined') group.add(fountainWater(...SPOTS.shops.fountain, WIND));
+  return p;
+};
+export const PLACES = { home, park, office, lifeHome, lifeOffice, lifeCafe, lifeVet, lifeBakery, lifePark, lifeHouse, lifeStreet, lifeShops };
 
 // Builds a place into its own group (call once; switching places adds/removes the group).
 export async function buildPlace(name, options) {
@@ -1400,6 +1419,8 @@ export async function buildPlace(name, options) {
     door: gate || frontDoor,
     // Round 15: the street's fronts, name boards and party balloons (dressing.mjs dressStreet).
     street: p.street ?? null,
+    // Round 21: the shops' fronts, rooms and doors to click on (shops.mjs `inside`).
+    shops: p.shops ?? null,
     shadow: p.shadow ?? 6,
     // The parts that move (round 10): { item, kind: 'fridge' | 'tv' | 'shower', update(dt, on) }. The page says when each
     // is on (the door open, the picture playing, the water running).
