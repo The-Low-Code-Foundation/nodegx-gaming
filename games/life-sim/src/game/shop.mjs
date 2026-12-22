@@ -81,10 +81,17 @@ const Q = Math.PI / 2;
 export const FLAT_FURNITURE = [
   ['bed', -2.55, -1.9, 0], ['nightstand', -1.55, -2.65, 0], ['bookshelf', -0.4, -2.75, 0], ['plant', 0.55, -2.7, 0],
   ['oven', 2.25, -2.65, 0], ['kitchenSink', 1.45, -2.65, 0], ['table', 1.9, -0.2, 0], ['chair', 1.9, 0.55, 2 * Q],
-  ['couch', -1.6, 1.9, 2 * Q], ['rug', 0.35, 1.55, 0, 2.2], ['lamp', -2.9, 2.5, 0], ['basin', 3.15, 0.5, 3 * Q],
+  ['couch', -1.6, 2.35, 2 * Q], ['rug', 0.35, 1.55, 0, 2.2], ['lamp', -2.9, 2.5, 0], ['basin', 3.15, 0.5, 3 * Q],
   ['fridge', 3.1, -2.62, 0], ['toilet', 3.05, 1.35, 3 * Q], ['shower', 2.95, 2.45, 3 * Q], ['tv', -1.35, -0.25, 0],
-  ['bed', -2.55, 0.35, 2 * Q]
+  ['bed', -2.55, 0, 2 * Q]
 ].map(([id, x, z, turn, width]) => ({ id, x, z, turn, ...(width ? { width } : {}) }));
+// Round 20: the front door is walked through now, so the flat's second bed and its couch stand a little further from it
+// (0.35 and 0.45 m). In a save from before, the ones still where the flat had them move the same way.
+export const clearDoorway = (list) => list.map((e) => {
+  if (e.id === 'bed' && e.x === -2.55 && e.z === 0.35) return { ...e, z: 0 };
+  if (e.id === 'couch' && e.x === -1.6 && e.z === 1.9 && !list.some((o) => o !== e && o.x > -2.7 && o.x < -0.5 && o.z > 2.2)) return { ...e, z: 2.35 };
+  return e;
+});
 // The camp bed (round 9) is placed the same way when someone moves in, and saved with what was bought, but never sold.
 export const CAMP_BED = { id: 'campBed', made: 'CAMP_BED', fit: 0.53, use: { act: 'sleep', label: 'Sleep', offers: 'Bed_Single' } };
 // A cot comes with a baby (round 12, baby.mjs): placed by itself, saved with what was bought, moved like it, never sold.

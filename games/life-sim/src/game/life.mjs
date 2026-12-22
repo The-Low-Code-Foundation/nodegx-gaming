@@ -33,6 +33,9 @@ export const skillLevel = (points) => SKILL_LEVELS.findLastIndex((p) => points >
 // Below this, the need cannot wait (the Sim stops what they are doing). Only the ones a body can't put off.
 const CRITICAL = { bladder: 4, energy: 3, hunger: 3 };
 
+// Round 20: from the gate up the path and in at the front door (`arrive`).
+const GO_INSIDE = { id: 'goInside', act: 'walk', minutes: 1, gives: {}, icon: '🚪', free: false };
+
 export class Life {
   constructor(sim, place, { name = 'Sim', needs = null, random = Math.random, household = { money: 0 } } = {}) {
     this.sim = sim;
@@ -186,12 +189,14 @@ export class Life {
   // In at a place's way in (its door, the park's bus stop), standing about. `away`: a colleague going home, out of sight.
   // Round 15: a place with many ways in (the street: a door for each house, the bus stop) says which one someone coming
   // from `from` comes out of (`doorFor`).
-  arrive(place, from = null) {
+  // Round 20: a home's way in is its gate, so they come up the path and in at the front door (`goInside`, before what
+  // else they have to do); `inside`: just in at the front door (moving house).
+  arrive(place, from = null, inside = false) {
     this.sim.release();
     this.place = place;
     this.sim.home = place;
     this.sim.path = [];
-    const door = (from && place.doorFor?.(from, this)) || place.door;
+    const door = (inside && place.frontDoor) || (from && place.doorFor?.(from, this)) || place.door;
     // Two coming in together (a date, the end of the day) stand side by side, not inside each other.
     const here = this.everyone.filter((o) => o !== this && o.present && o.place === place).map((o) => o.sim.position);
     const spot = door.spot.clone();
@@ -205,6 +210,7 @@ export class Life {
     this.sim.position.copy(spot);
     this.sim.group.rotation.y = door.facing + Math.PI;
     this.sim.finish();
+    if (place.yard && !inside) this.queue.unshift({ offer: GO_INSIDE, point: place.frontDoor.spot.clone(), by: 'self' });
   }
   travel(to) {
     const d = this.doing;
@@ -602,7 +608,9 @@ export class Life {
     dir.normalize();
     for (const turn of [0, 0.5, -0.5, 1, -1, 1.6, -1.6, 2.3, -2.3, Math.PI]) {
       const p = from.clone().addScaledVector(dir.clone().applyAxisAngle(UP, turn), dist);
-      if (this.place.grid.free(p)) return p;
+      // Round 20: not through a wall (one of them indoors, the other out in the garden).
+      const grid = this.place.grid;
+      if (grid.free(p) && grid.indoors(p) === grid.indoors(from)) return p;
     }
     return from.clone().addScaledVector(dir, dist);
   }

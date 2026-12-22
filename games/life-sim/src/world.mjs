@@ -791,12 +791,38 @@ async function home(group, change = {}) {
 // Round 11: dressed (dressing.mjs): boards and tiles, windows, pictures, a clock, kitchen cupboards, a garden and a street.
 // Round 14: `{ empty: true }` — only the front door: what stands in it is the household's furniture, which the page
 // places (shop.mjs FLAT_FURNITURE, in the same places as here), so any of it can be moved, sold or put away.
-const DOOR = (x, z) => [F('Door_1'), x, z, Q, 2.05, { act: 'door', label: 'Front door' }];
+// Round 20: it stands in the wall's own opening (dressing.mjs `doorway`) and swings (`moving: 'door'`); its
+// spot is clear of where it swings (`gap`).
+const DOOR = (x, z) => [F('Door_1'), x, z, Q, 2.05, { act: 'door', label: 'Front door', moving: 'door', gap: 1.05 }];
+// Round 20: the garden's own things to use: a bench on the patio, its back to the house, and the flower beds.
+const gardenBench = (w, d) => [BENCH, w / 2 - 1.9, d / 2 + 0.55, 0, 0.88, { act: 'sit', label: 'Garden bench', offers: 'bench' }];
+// A flower bed as a thing of the place (drawn by dressing.mjs): an unseen box to click on, and a spot to stand, on the
+// house's side of it.
+function bedItem(group, { x, z, w, d, turn }) {
+  const size = turn ? [d, w] : [w, d], obj = new THREE.Object3D();
+  obj.position.set(x, 0, z);
+  obj.rotation.y = turn ? -Q : 2 * Q;
+  obj.updateMatrix();
+  const hit = new THREE.Mesh(new THREE.BoxGeometry(size[0], 0.35, size[1]), new THREE.MeshBasicMaterial({ visible: false }));
+  hit.position.set(x, 0.17, z);
+  hit.updateMatrixWorld();
+  group.add(hit);
+  const item = { name: 'FlowerBed', obj, use: { act: 'interact', label: 'Flowers', offers: 'flowers' }, half: new THREE.Vector3(w / 2, 0.17, d / 2), footprint: new THREE.Box3().setFromObject(hit), hit };
+  hit.userData.item = item;
+  spots([item]);
+  return item;
+}
+async function garden(group, p, dressed) {
+  p.fade = dressed.fade;
+  p.yard = dressed.yard;
+  if (!p.yard) return p;
+  p.items.push(...(await furnish(group, [gardenBench(p.w, p.d)])), ...p.yard.beds.map((b) => bedItem(group, b)));
+  return p;
+}
 async function lifeHome(group, options = {}) {
   if (options.empty) {
-    const p = await home(group, { dressed: true, none: true, add: [DOOR(-3.4, 1.45)] });
-    p.fade = await dressHome(group, p.walls, furnish, S);
-    return p;
+    const p = await home(group, { dressed: true, none: true, add: [DOOR(-3.5, 1.45)] });
+    return garden(group, p, await dressHome(group, p.walls, furnish, S));
   }
   const p = await home(group, {
     dressed: true,
@@ -810,11 +836,10 @@ async function lifeHome(group, options = {}) {
       [F('Bed_Single'), -2.55, 0.35, 2 * Q, 0.62, { act: 'sleep', label: 'Sleep' }],
       // The front door (round 8): in the left wall between the second bed and the lamp. A Sim with a job walks to
       // it and is out of the flat until the work day ends.
-      [F('Door_1'), -3.4, 1.45, Q, 2.05, { act: 'door', label: 'Front door' }]
+      DOOR(-3.5, 1.45)
     ]
   });
-  p.fade = await dressHome(group, p.walls, furnish, S);
-  return p;
+  return garden(group, p, await dressHome(group, p.walls, furnish, S));
 }
 
 // ---- a park (36 × 28 m walkable) with buildings around it ----
@@ -1201,13 +1226,13 @@ async function lifePark(group) {
 async function lifeHouse(group, spec) {
   const { w, d } = spec;
   const walls = makeWalls(group, w, d);
-  const items = await furnish(group, [DOOR(-w / 2 + 0.1, d / 2 - 1.55), ...(spec.furniture ?? []).map(placementOf)]);
-  const fade = await dressHouse(group, walls, furnish, S, spec);
+  const items = await furnish(group, [DOOR(-w / 2, d / 2 - 1.55), ...(spec.furniture ?? []).map(placementOf)]);
+  const dressed = await dressHouse(group, walls, furnish, S, spec);
   const k = Math.max(w / 7, d / 6);
-  return {
-    w, d, walls, items, fade, cell: 0.25, shadow: Math.max(w, d) / 2 + 1.5, starts: [],
+  return garden(group, {
+    w, d, walls, items, cell: 0.25, shadow: Math.max(w, d) / 2 + 1.5, starts: [],
     view: { target: [0, 0.7, 0], camera: [7.5 * k, 7.5 * Math.min(k, 1.35), 9 * k], max: 18 * k, fog: [24 * k, 60 * k] }
-  };
+  }, dressed);
 }
 // ---- Sunny Lane (round 15): the street, a place to walk down ----
 // The brief's round-14 list: "The street to walk down instead of the town card (a fifth place: the houses' fronts, the
@@ -1282,13 +1307,16 @@ export async function buildPlace(name, options) {
   const group = new THREE.Group();
   group.name = name;
   const p = await PLACES[name](group, options);
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(p.w, p.d).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ visible: false }));
+  // Round 20: a home's floor to click on runs on over its garden, to the pavement.
+  const yard = p.yard ?? null;
+  const floorGeo = yard ? new THREE.PlaneGeometry(yard.x1 - yard.x0, yard.z1 - yard.z0).rotateX(-Math.PI / 2).translate((yard.x0 + yard.x1) / 2, 0, (yard.z0 + yard.z1) / 2) : new THREE.PlaneGeometry(p.w, p.d).rotateX(-Math.PI / 2);
+  const floor = new THREE.Mesh(floorGeo, new THREE.MeshBasicMaterial({ visible: false }));
   floor.name = 'floor';
   floor.position.y = 0.01;
   floor.updateMatrix();
   floor.matrixAutoUpdate = false;
   group.add(floor);
-  const grid = makeGrid(p.items, p.w, p.d, p.cell);
+  const grid = makeGrid(p.items, p.w, p.d, p.cell, yard);
   // Trees that may stand between the camera and the Sims (round 11): the park's, and the garden's round the flat.
   const fade = [...(p.fade ?? []), ...p.items.filter((i) => /Tree|Willow/.test(i.name) && i.instances)];
   const look = new THREE.Vector3();
@@ -1297,10 +1325,19 @@ export async function buildPlace(name, options) {
     for (const it of items) if (it.use?.moving && typeof document !== 'undefined') moving.push(movingPart(group, it));
   };
   addMoving(p.items);
+  // Round 20: with a garden, the way in and out of the place is its gate, on the pavement: people come and go through
+  // the front door and down the path. `frontDoor` is the door in the wall (the same thing where there is no garden).
+  const frontDoor = p.items.find((i) => i.use?.act === 'door') ?? null;
+  const gate = yard && { name: 'Gate', use: { act: 'door', label: 'Gate' }, spot: new THREE.Vector3(yard.hedge - 0.9, 0, yard.doorZ), facing: -Q };
+  // What a click can land on: the things with something to do, and (round 20) the flower beds and the swinging door.
+  const clicks = () => [
+    ...group.children.filter((c) => c.isInstancedMesh && c.userData.items?.some((i) => (i.use?.act || i.use?.decor) && !i.gone)),
+    ...p.items.flatMap((i) => i.hit ?? []), ...moving.flatMap((m) => m.hits ?? [])
+  ];
   return {
-    name, group, floor, grid, walls: p.walls, items: p.items.filter((i) => i.obj), view: p.view, bounds: { w: p.w, d: p.d }, starts: p.starts,
-    clickable: group.children.filter((c) => c.isInstancedMesh && c.userData.items?.some((i) => i.use?.act || i.use?.decor)),
-    door: p.items.find((i) => i.use?.act === 'door') ?? null,
+    name, group, floor, grid, yard, frontDoor, walls: p.walls, items: p.items.filter((i) => i.obj), view: p.view, bounds: { w: p.w, d: p.d }, starts: p.starts,
+    clickable: clicks(),
+    door: gate || frontDoor,
     // Round 15: the street's fronts, name boards and party balloons (dressing.mjs dressStreet).
     street: p.street ?? null,
     shadow: p.shadow ?? 6,
@@ -1315,7 +1352,7 @@ export async function buildPlace(name, options) {
       this.items.push(...items);
       for (const it of items) grid.block(it);
       addMoving(items);
-      this.clickable = group.children.filter((c) => c.isInstancedMesh && c.userData.items?.some((i) => (i.use?.act || i.use?.decor) && !i.gone));
+      this.clickable = clicks();
       return items;
     },
     // Takes one thing away (sold, or a camp bed folded away): no longer drawn, used or walked round.
@@ -1334,7 +1371,7 @@ export async function buildPlace(name, options) {
         moving.splice(moving.indexOf(m), 1);
       }
       grid.rebuild(p.items);
-      this.clickable = group.children.filter((c) => c.isInstancedMesh && c.userData.items?.some((i) => (i.use?.act || i.use?.decor) && !i.gone));
+      this.clickable = clicks();
     },
     // Would `item` (from `measure`) fit here? Inside the walls, on free floor (a little room round it), its own spot free,
     // and every spot a Sim uses (and the way in) still reachable from the door with it there. `except`: things to
@@ -1345,7 +1382,7 @@ export async function buildPlace(name, options) {
       const others = p.items.filter((i) => !except.includes(i) && !i.gone);
       const users = others.filter((i) => i.spot && i.use?.act && !i.use.walkable && i.use.act !== 'door');
       if (item.spot && item.use?.act) users.push(item);
-      const r = grid.fits(item, users.map((i) => i.spot), this.door?.spot ?? null, except);
+      const r = grid.fits(item, users.map((i) => i.spot), this.frontDoor?.spot ?? null, except);
       // Which thing it would cut off (for the page, and for a test to name).
       if (r.which != null) r.what = users[r.which];
       return r;
@@ -1358,11 +1395,13 @@ export async function buildPlace(name, options) {
       look.y = 0;
       look.normalize();
       for (const wall of p.walls) {
-        const target = wall.userData.normal.dot(look) < -0.25 ? 0.18 : wall.userData.full;
-        wall.scale.y += (target - wall.scale.y) * 0.25;
+        const down = wall.userData.normal.dot(look) < -0.25 || (yard && target && hides(wall, camera.position, target, p));
+        wall.scale.y += ((down ? 0.18 : wall.userData.full) - wall.scale.y) * 0.25;
         // What hangs on it (round 11: windows, pictures, cupboards) goes with it.
         const up = wall.scale.y > wall.userData.full * 0.8;
         for (const o of wall.userData.decor ?? []) o.visible = up;
+        const shapes = wall.userData.shapes;
+        if (shapes) wall.geometry = up ? shapes.up : shapes.down;
         wall.userData.onScale?.(wall.scale.y);
       }
     },
@@ -1383,6 +1422,13 @@ export async function buildPlace(name, options) {
 // The Sims' way with trees in the way (round 11): a tree whose trunk is near the line from the camera to what it looks
 // at, and tall enough to reach that line, is taken out of the picture until the camera moves on. Its instances are
 // zeroed and put back from the matrices they had.
+// Round 20: is this wall between the camera and what it looks at (someone out in the garden, behind the house)?
+function hides(wall, eye, target, { w, d }) {
+  const n = wall.userData.normal, k = n.x ? 'x' : 'z', along = n.x ? 'z' : 'x', at = wall.position[k];
+  if ((eye[k] - at) * (target[k] - at) >= 0) return false;
+  const f = (at - eye[k]) / (target[k] - eye[k]);
+  return eye.y + (target.y - eye.y) * f < wall.userData.full + 0.5 && Math.abs(eye[along] + (target[along] - eye[along]) * f) < (n.x ? d : w) / 2 + 0.8;
+}
 const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
 const seg = new THREE.Vector3(), rel = new THREE.Vector3(), ndc = new THREE.Vector3();
 function fadeTrees(trees, camera, target) {
@@ -1442,6 +1488,29 @@ function movingPart(group, it) {
       hinge.rotation.y = -1.9 * (open * open * (3 - 2 * open));
     } });
   }
+  if (it.use.moving === 'door') {
+    // Round 20: the front door's leaf on its hinge, opening inwards when someone walks through (props.mjs). Its still
+    // drawing (furnish's) is put away; the same parts hang from the hinge.
+    const hinge = new THREE.Group(), side = 0.42, hits = [];
+    hinge.position.set(it.obj.position.x - 0.02, 0, it.obj.position.z + side);
+    for (const [mesh, i] of it.instances) {
+      const leaf = new THREE.Mesh(mesh.geometry, mesh.material), at = new THREE.Matrix4();
+      mesh.getMatrixAt(i, at);
+      mesh.setMatrixAt(i, new THREE.Matrix4().makeScale(0, 0, 0));
+      leaf.applyMatrix4(at);
+      leaf.position.sub(hinge.position);
+      leaf.castShadow = leaf.receiveShadow = true;
+      leaf.userData.item = it;
+      hinge.add(leaf);
+      hits.push(leaf);
+    }
+    group.add(hinge);
+    let open = 0;
+    return { item: it, kind: 'door', hinge, hits, get open() { return open; }, update(dt, on) {
+      open = Math.max(0, Math.min(1, open + (on ? 2.6 : -1.6) * dt));
+      hinge.rotation.y = -1.5 * (open * open * (3 - 2 * open));
+    } };
+  }
   if (it.use.moving === 'tv') {
     const tv = tvScreen();
     tv.mesh.position.z = 0.001;
@@ -1479,26 +1548,43 @@ function movingPart(group, it) {
 }
 
 // A walk grid over the floor: footprints (padded) are blocked, except things you walk on. A* with a binary heap.
-function makeGrid(items, W, D, CELL) {
-  const cols = Math.round(W / CELL), rows = Math.round(D / CELL);
+// Round 20: `yard` (a home's garden, dressing.mjs `gardenOf`): the same grid runs on outside the walls. The rooms keep the
+// cells they had; the walls are blocked, but for one row of cells through the middle of the front door.
+function makeGrid(items, W, D, CELL, yard = null) {
+  const inCols = Math.round(W / CELL), inRows = Math.round(D / CELL);
+  const left = yard ? Math.ceil((-W / 2 - yard.x0) / CELL) : 0, top = yard ? Math.ceil((-D / 2 - yard.z0) / CELL) : 0;
+  const cols = inCols + left + (yard ? Math.ceil((yard.x1 - W / 2) / CELL) : 0), rows = inRows + top + (yard ? Math.ceil((yard.z1 - D / 2) / CELL) : 0);
+  const X0 = -W / 2 - left * CELL, Z0 = -D / 2 - top * CELL;
+  const indoors = (c, r) => c >= left && c < left + inCols && r >= top && r < top + inRows;
+  const doorRow = yard ? top + Math.floor((yard.doorZ + D / 2) / CELL) : -1;
   const blocked = new Uint8Array(cols * rows);
   const pad = 0.22;
   const cellsOf = (b, pad) => [
-    Math.max(0, Math.floor((b.min.x - pad + W / 2) / CELL)), Math.min(cols - 1, Math.floor((b.max.x + pad + W / 2) / CELL)),
-    Math.max(0, Math.floor((b.min.z - pad + D / 2) / CELL)), Math.min(rows - 1, Math.floor((b.max.z + pad + D / 2) / CELL))
+    Math.max(0, Math.floor((b.min.x - pad - X0) / CELL)), Math.min(cols - 1, Math.floor((b.max.x + pad - X0) / CELL)),
+    Math.max(0, Math.floor((b.min.z - pad - Z0) / CELL)), Math.min(rows - 1, Math.floor((b.max.z + pad - Z0) / CELL))
   ];
   const block = (it, into = blocked) => {
-    if (it.use?.walkable) return;
+    if (it.use?.walkable || (yard && it.use?.act === 'door')) return;
     const [c0, c1, r0, r1] = cellsOf(it.footprint, pad);
     for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) into[r * cols + c] = 1;
   };
   const border = (into) => {
     for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) if (r === 0 || c === 0 || r === rows - 1 || c === cols - 1) into[r * cols + c] = 1;
+    if (!yard) return;
+    // What stands in the garden; the walls (the ring of cells inside them, and the one outside).
+    for (const b of yard.blocks) block({ footprint: b }, into);
+    for (let r = top - 1; r <= top + inRows; r++) for (let c = left - 1; c <= left + inCols; c++) if (r <= top || c <= left || r >= top + inRows - 1 || c >= left + inCols - 1) into[r * cols + c] = 1;
+    // The way through the door: clear from the doorstep to just inside, but for a thing that really stands there.
+    for (let c = left - 2; c <= left + 3; c++) {
+      const x = X0 + (c + 0.5) * CELL, z = Z0 + (doorRow + 0.5) * CELL;
+      const there = items.some((i) => i.footprint && !i.gone && i.use?.act !== 'door' && !i.use?.walkable && i.footprint.min.x < x + 0.1 && i.footprint.max.x > x - 0.1 && i.footprint.min.z < z + 0.1 && i.footprint.max.z > z - 0.1);
+      if (!there) into[doorRow * cols + c] = 0;
+    }
   };
   for (const it of items) block(it);
   border(blocked);
-  const cell = (p) => [Math.min(cols - 1, Math.max(0, Math.floor((p.x + W / 2) / CELL))), Math.min(rows - 1, Math.max(0, Math.floor((p.z + D / 2) / CELL)))];
-  const centre = (c, r) => new THREE.Vector3(-W / 2 + (c + 0.5) * CELL, 0, -D / 2 + (r + 0.5) * CELL);
+  const cell = (p) => [Math.min(cols - 1, Math.max(0, Math.floor((p.x - X0) / CELL))), Math.min(rows - 1, Math.max(0, Math.floor((p.z - Z0) / CELL)))];
+  const centre = (c, r) => new THREE.Vector3(X0 + (c + 0.5) * CELL, 0, Z0 + (r + 0.5) * CELL);
   const g = new Float32Array(cols * rows), came = new Int32Array(cols * rows), closed = new Uint8Array(cols * rows);
   function lineFree(a, b) {
     const n = Math.ceil(a.distanceTo(b) / (CELL / 2));
@@ -1537,12 +1623,14 @@ function makeGrid(items, W, D, CELL) {
   };
   // The biggest open area of the floor (the room, not a pocket): what Sims walk round. The front door's own spot is in
   // such a pocket (they walk out through the padding), so the room is measured, not the way from the door.
-  const largest = (grid) => {
+  // Round 20: indoors only (the garden is bigger than any room).
+  const largest = (all) => {
+    const grid = yard ? all.map((b, i) => (b || !indoors(i % cols, Math.floor(i / cols)) ? 1 : 0)) : all;
     const done = new Uint8Array(cols * rows);
     let best = null, size = 0;
     for (let i = 0; i < cols * rows; i++) {
       if (grid[i] || done[i]) continue;
-      const seen = reach(grid, new THREE.Vector3(-W / 2 + ((i % cols) + 0.5) * CELL, 0, -D / 2 + (Math.floor(i / cols) + 0.5) * CELL));
+      const seen = reach(grid, centre(i % cols, Math.floor(i / cols)));
       let n = 0;
       for (let k = 0; k < seen.length; k++) if (seen[k]) (done[k] = 1), n++;
       if (n > size) (size = n), (best = seen);
@@ -1569,6 +1657,8 @@ function makeGrid(items, W, D, CELL) {
         for (const it of items) if (!except.includes(it) && !it.gone) block(it, now);
         border(now);
       }
+      // Round 20: nor in the way of the front door.
+      if (yard && !item.use?.walkable && b.min.x < -W / 2 + 0.95 && b.max.z > yard.doorZ - 0.38 && b.min.z < yard.doorZ + 0.48) return { ok: false, why: 'door' };
       // Not on top of anything (their own boxes, not the walking room round them: that is the reach test below). A
       // rug under a table is fine; a rug can't go under one.
       const overlap = (o) => b.min.x < o.max.x - 0.02 && b.max.x > o.min.x + 0.02 && b.min.z < o.max.z - 0.02 && b.max.z > o.min.z + 0.02;
@@ -1593,8 +1683,11 @@ function makeGrid(items, W, D, CELL) {
       // leave no spot worse off than today; it is not held to a floor without the thing it replaces.
       const before = largest(blocked), seen = largest(after);
       for (const [k, s] of spots.entries()) if (s === item.spot ? !reached(seen, s, 2) : !reached(seen, s) && reached(before, s)) return { ok: false, why: 'blocks', which: k };
+      if (yard && !reached(seen, door, 2) && reached(before, door, 2)) return { ok: false, why: 'door' };
       return { ok: true };
     },
+    // Which side of the walls: true indoors (always, in a place with no garden).
+    indoors: (p) => !yard || (Math.abs(p.x) < W / 2 && Math.abs(p.z) < D / 2),
     free(p) {
       const [c, r] = cell(p);
       return !blocked[r * cols + c];

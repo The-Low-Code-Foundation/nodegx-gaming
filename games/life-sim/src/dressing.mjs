@@ -339,6 +339,7 @@ const M = DOM
       rail: mat(0x8a8d92, { metalness: 0.6, roughness: 0.35 }),
       chrome: mat(0xd8dde2, { metalness: 0.9, roughness: 0.15 }),
       mirror: mat(0xcfd8de, { metalness: 1, roughness: 0.04 }),
+      clearGlass: mat(0xdcecf2, { roughness: 0.04, transparent: true, opacity: 0.1, depthWrite: false, side: THREE.DoubleSide }),
       cupboard: mat(0xf2efe8, { roughness: 0.45 }),
       worktop: mat(0x5a5048, { roughness: 0.3 }),
       handle: mat(0x6a6d72, { metalness: 0.7, roughness: 0.3 }),
@@ -428,13 +429,20 @@ function viewPainter(kind) {
   };
 }
 // A window: frame, glass with the view behind it (dimmed at night, the night sky's blue), a sill, and curtains.
-function windowPiece(w, h, { view = 'garden', curtains = 0xb85c4a, outside = false } = {}) {
+// Round 20: `clear` (the homes): no painted view. The wall is cut open behind it (`cutWalls`), with one pane of clear
+// glass in the middle of the wall, so the garden shows through from inside and the room from the garden.
+function windowPiece(w, h, { view = 'garden', curtains = 0xb85c4a, outside = false, clear = false } = {}) {
   const g = new THREE.Group();
-  const viewTex = canvasTexture(`view-${view}`, 256, 192, viewPainter(view), { repeat: false });
-  const glass = glassFor(view, viewTex);
-  const pane = planeMesh(w - 0.08, h - 0.08, glass, 0, 0, 0.005);
-  pane.receiveShadow = false;
-  g.add(pane);
+  if (!clear) {
+    const viewTex = canvasTexture(`view-${view}`, 256, 192, viewPainter(view), { repeat: false });
+    const pane = planeMesh(w - 0.08, h - 0.08, glassFor(view, viewTex), 0, 0, 0.005);
+    pane.receiveShadow = false;
+    g.add(pane);
+  } else if (!outside) {
+    const pane = planeMesh(w - 0.08, h - 0.08, M.clearGlass, 0, 0, -0.071);
+    pane.receiveShadow = false;
+    g.add(pane);
+  }
   const t = 0.06;
   g.add(boxMesh(w, t, 0.06, 0, h / 2 - t / 2, 0.03, M.frame), boxMesh(w, t, 0.06, 0, -h / 2 + t / 2, 0.03, M.frame), boxMesh(t, h, 0.06, -w / 2 + t / 2, 0, 0.03, M.frame), boxMesh(t, h, 0.06, w / 2 - t / 2, 0, 0.03, M.frame));
   g.add(boxMesh(0.035, h - 0.1, 0.04, 0, 0, 0.02, M.frame), boxMesh(w - 0.1, 0.035, 0.04, 0, h * 0.12, 0.02, M.frame));
@@ -677,11 +685,16 @@ function skirting(group, walls) {
   for (const wall of walls) {
     const n = wall.userData.normal, inward = n.clone().negate();
     const len = (n.z ? wall.geometry.parameters.width : wall.geometry.parameters.depth) - 0.28;
-    const b = new THREE.Mesh(new THREE.BoxGeometry(n.z ? len : 0.02, 0.09, n.z ? 0.02 : len), M.skirting);
-    b.position.copy(wall.position).addScaledVector(inward, 0.08);
-    b.position.y = 0.045;
-    b.receiveShadow = true;
-    group.add(b);
+    // Round 20: none across the doorway.
+    const door = wall.userData.holes?.find((h) => h.door);
+    for (const [a, z] of door ? [[-len / 2, door.from - 0.04], [door.to + 0.04, len / 2]] : [[-len / 2, len / 2]]) {
+      const b = new THREE.Mesh(new THREE.BoxGeometry(n.z ? z - a : 0.02, 0.09, n.z ? 0.02 : z - a), M.skirting);
+      b.position.copy(wall.position).addScaledVector(inward, 0.08);
+      b.position[n.z ? 'x' : 'z'] = (a + z) / 2;
+      b.position.y = 0.045;
+      b.receiveShadow = true;
+      group.add(b);
+    }
   }
 }
 // A flower bed: a strip of soil, leaves, and flowers of a few colours (one draw call each: the Quaternius "Flowers" read
@@ -741,7 +754,96 @@ function dressWalls(walls, feature) {
     wall.userData.onScale(wall.scale.y);
   }
 }
+// Round 20: a window you can see through, and a doorway you can walk through. `opening` hangs a window's two sides on a
+// wall and notes the hole behind it; `doorway` notes the front door's (down to the floor). `cutWalls` then builds each
+// wall again round its holes, with the same six materials. A wall that has dropped out of the camera's way (world.mjs)
+// keeps only its doorway: `userData.shapes` has both, and the wall swaps between them as it rises and falls.
+function opening(group, wall, along, y, w, h, curtains) {
+  hang(group, wall, along, y, windowPiece(w, h, { curtains, clear: true }));
+  hangOutside(group, wall, along, y, windowPiece(w, h, { outside: true, clear: true }));
+  (wall.userData.holes ??= []).push({ from: along - w / 2 + 0.03, to: along + w / 2 - 0.03, low: y - h / 2 + 0.03, high: y + h / 2 - 0.03 });
+}
+export const DOORWAY = { width: 0.94, height: 2.1 };
+function doorway(group, wall, along) {
+  const { width, height } = DOORWAY;
+  (wall.userData.holes ??= []).push({ from: along - width / 2, to: along + width / 2, low: 0, high: height, door: true });
+  // The frame round it, both sides of the wall. It stands when the wall drops: the way out stays plain to see.
+  const f = new THREE.Group(), t = 0.07, deep = 0.2;
+  f.add(boxMesh(deep, height + t, t, 0, (height + t) / 2, -width / 2 - t / 2 + 0.03, M.frame), boxMesh(deep, height + t, t, 0, (height + t) / 2, width / 2 + t / 2 - 0.03, M.frame), boxMesh(deep, t, width, 0, height + t / 2 - 0.03, 0, M.frame));
+  // The doorstep.
+  f.add(boxMesh(0.42, 0.03, width, -0.1, -0.008, 0, M.sill));
+  f.position.set(wall.position.x, 0, along);
+  group.add(f);
+}
+function wallShape(wall, holes, full) {
+  const P = wall.geometry.parameters, n = wall.userData.normal, L = n.z ? P.width : P.depth, T = n.z ? P.depth : P.width;
+  // The walls' ends show at the house's corners: brick as well (the side walls' a hair short, or two faces would lie on
+  // each other there and flicker).
+  const end = L / 2 - (n.x ? 0.003 : 0), outer = n.x > 0 ? 0 : n.x < 0 ? 1 : n.z > 0 ? 4 : 5, ends = n.z ? [0, 1] : [4, 5];
+  const edges = [...new Set([-end, end, ...holes.flatMap((h) => [h.from, h.to])])].sort((a, b) => a - b);
+  const byMat = [[], [], [], [], [], []];
+  for (let i = 0; i < edges.length - 1; i++) {
+    const a = edges[i], b = edges[i + 1], mid = (a + b) / 2;
+    let low = 0;
+    const solid = [];
+    for (const h of holes.filter((h) => h.from < mid && h.to > mid).sort((p, q) => p.low - q.low)) {
+      if (h.low > low) solid.push([low, h.low / full]);
+      low = Math.max(low, Math.min(1, h.high / full));
+    }
+    if (low < 1) solid.push([low, 1]);
+    for (const [y0, y1] of solid.map(([p, q]) => [p, q])) {
+      const box = new THREE.BoxGeometry(n.z ? b - a : T, y1 - y0, n.z ? T : b - a).translate(n.z ? mid : 0, (y0 + y1) / 2, n.z ? 0 : mid);
+      const at = box.attributes.position, uv = box.attributes.uv;
+      for (let k = 0; k < at.count; k++) uv.setXY(k, (n.z ? at.getX(k) : at.getZ(k)) / L + 0.5, at.getY(k));
+      for (const g of box.groups) {
+        const corner = g.materialIndex === ends[1] ? a === -end : g.materialIndex === ends[0] ? b === end : false;
+        if (corner) for (let k = g.materialIndex * 4; k < g.materialIndex * 4 + 4; k++) uv.setX(k, (n.z ? at.getZ(k) : at.getX(k)) / L);
+        g.painted = corner ? outer : g.materialIndex === 2 && y1 < 1 ? 3 : g.materialIndex;
+      }
+      const flat = box.toNonIndexed();
+      for (const g of box.groups) {
+        // The top of a piece under a window is the hole's own bottom: painted as the wall, not as the wall's cap.
+        const part = new THREE.BufferGeometry();
+        for (const name of ['position', 'normal', 'uv']) {
+          const at2 = flat.attributes[name];
+          part.setAttribute(name, new THREE.BufferAttribute(at2.array.slice(g.start * at2.itemSize, (g.start + g.count) * at2.itemSize), at2.itemSize));
+        }
+        byMat[g.painted].push(part);
+      }
+    }
+  }
+  const used = byMat.map((list, k) => [list, k]).filter(([list]) => list.length);
+  const geo = mergeGeometries(used.map(([list]) => mergeGeometries(list, false)), true);
+  geo.groups.forEach((g, i) => (g.materialIndex = used[i][1]));
+  geo.parameters = { ...P };
+  return geo;
+}
+function cutWalls(walls) {
+  for (const wall of walls) {
+    const holes = wall.userData.holes ?? [];
+    const full = wall.userData.full, door = holes.filter((h) => h.door).map((h) => ({ ...h, high: full }));
+    const up = wallShape(wall, holes, full), down = wallShape(wall, door, full);
+    wall.userData.shapes = { up, down };
+    wall.geometry = up;
+  }
+}
 const TREE = /Tree|Willow/;
+// What the garden's own things stand on (world.mjs makes the walk grid from these): a trunk for a tree, most of a bush.
+// Hedges and houses are left out: the garden ends at the hedge (`gardenOf`).
+const standsOn = (items) => items.filter((i) => /Tree|Bush|Rock/.test(i.name)).map((i) => {
+  const c = i.obj.position, r = TREE.test(i.name) ? 0.28 : Math.max(0.2, Math.min(i.half.x, i.half.z) * 0.8);
+  return boxAt(c.x, c.z, r * 2, r * 2);
+});
+const boxAt = (x, z, w, d) => new THREE.Box3(new THREE.Vector3(x - w / 2, 0, z - d / 2), new THREE.Vector3(x + w / 2, 1, z + d / 2));
+// Round 20: the garden to walk about in: from the pavement (x0) to the hedges, `hedge` (the front hedge's line, with the
+// gap at `doorZ`), `blocks` (what stands in it) and `beds` (the flower beds, to smell and plant).
+const gardenOf = ({ hedge, right, back, front, doorZ, blocks, beds, items }) => ({
+  x0: hedge - 3.0, x1: right - 0.65, z0: back + 0.65, z1: front - 0.65, hedge, doorZ, beds,
+  blocks: [
+    ...standsOn(items), ...blocks, ...beds.map((b) => (b.turn ? boxAt(b.x, b.z, b.d + 0.12, b.w + 0.12) : boxAt(b.x, b.z, b.w + 0.12, b.d + 0.12))),
+    boxAt(hedge, (back + doorZ - 0.95) / 2, 1.0, doorZ - 0.95 - back), boxAt(hedge, (front + doorZ + 0.95) / 2, 1.0, front - doorZ - 0.95)
+  ]
+});
 // The garden and the street, drawn by world.mjs's `furnish` (one instanced mesh per model part) but casting no shadow:
 // they stand outside the sun's shadow box, and the shadow pass would draw every one of them a second time for nothing
 // (round 11's first take: the flat 315 draw calls and 189k triangles, from 184 and 32k).
@@ -749,7 +851,7 @@ async function scenery(group, furnish, P) {
   const before = new Set(group.children);
   const items = await furnish(group, P);
   for (const o of group.children) if (!before.has(o) && o.isInstancedMesh) o.castShadow = false;
-  return items.filter((i) => TREE.test(i.name));
+  return items;
 }
 // Everything hung on a wall, baked into one mesh per material (round 11: a window is a dozen small pieces, and the
 // office has fourteen; one draw call each would cost the tablet). The pieces' places are written into the geometry.
@@ -796,25 +898,24 @@ const side = (walls, x, z) => walls.find((w) => w.userData.normal.x === x && w.u
 // (world.mjs lifeHome): beds and the bookshelf at the back, the kitchen at the back right, the bathroom on the right, the
 // front door on the left at z 1.45, the couch's back to the front wall.
 export async function dressHome(group, walls, furnish, S) {
-  if (!DOM) return [];
+  if (!DOM) return { fade: [], yard: null };
   const [back, left, right, front] = [side(walls, 0, -1), side(walls, -1, 0), side(walls, 1, 0), side(walls, 0, 1)];
   dressWalls(walls, 0xdfe7d6);
   // Floors: boards, the kitchen's tiles, the bathroom's.
   group.add(ground('wood', 7, 6, 0, 0, 0));
   group.add(ground('kitchen', 2.55, 1.15, 2.225, -2.425, 0.002));
   group.add(ground('bathroom', 1.1, 3.0, 2.95, 1.5, 0.002));
+  doorway(group, left, 1.45);
   skirting(group, walls);
   // The back wall: a picture over the bed, a window, a clock over the plant, the kitchen's tiles and cupboards.
   hang(group, back, -2.8, 1.5, picture(0.55, 0.42, 'hills'));
-  hang(group, back, -1.6, 1.5, windowPiece(0.95, 1.05, { curtains: 0x5a7fb0 }));
-  hangOutside(group, back, -1.6, 1.5, windowPiece(0.95, 1.05, { outside: true }));
+  opening(group, back, -1.6, 1.5, 0.95, 1.05, 0x5a7fb0);
   hang(group, back, 0.55, 2.05, clock(0.17));
   const splash = wallTiles(1.7, 0.6);
   hang(group, back, 1.85, 1.22, splash);
   hang(group, back, 1.85, 1.86, wallCupboards(1.6));
   // The left wall: a window over the first bed, a picture by the lamp.
-  hang(group, left, -1.55, 1.5, windowPiece(1.0, 1.05, { curtains: 0x5a7fb0 }));
-  hangOutside(group, left, -1.55, 1.5, windowPiece(1.0, 1.05, { outside: true }));
+  opening(group, left, -1.55, 1.5, 1.0, 1.05, 0x5a7fb0);
   hang(group, left, 2.45, 1.55, picture(0.45, 0.6, 'sunflower'));
   // The right wall: a picture by the fridge, the bathroom's tiles, a mirror over the basin, a towel.
   hang(group, right, -1.05, 1.5, picture(0.5, 0.38, 'sea'));
@@ -822,15 +923,15 @@ export async function dressHome(group, walls, furnish, S) {
   hang(group, right, 0.5, 1.55, mirror(0.5, 0.62));
   hang(group, right, 0.0, 1.15, towelRail(0xe46aa0));
   // The front wall: a window behind the couch, a child's drawing of a rocket.
-  hang(group, front, -1.6, 1.55, windowPiece(1.2, 1.0, { curtains: 0xc86a4a }));
-  hangOutside(group, front, -1.6, 1.55, windowPiece(1.2, 1.0, { outside: true }));
+  opening(group, front, -1.6, 1.55, 1.2, 1.0, 0xc86a4a);
   hang(group, front, 1.0, 1.5, picture(0.4, 0.5, 'rocket', M.frame));
   bake(group, walls);
+  cutWalls(walls);
 
   // Outside: a lawn, a path from the front door to the pavement, a road with houses across it, hedges and trees.
-  group.add(ground('grass', 140, 140, 0, 0, -0.03));
-  group.add(ground('paving', 4.6, 1.2, -5.8, 1.45, -0.02));
-  group.add(ground('paving', 2.4, 40, -9.3, 0, -0.018));
+  group.add(ground('grass', 140, 140, 0, 0, -0.014));
+  group.add(ground('paving', 4.6, 1.2, -5.8, 1.45, -0.005));
+  group.add(ground('paving', 2.4, 40, -9.3, 0, -0.008));
   group.add(ground('asphalt', 6, 140, -13.5, 0, -0.022));
   const lines = new THREE.Mesh(new THREE.PlaneGeometry(0.14, 140).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xf2f0e6, roughness: 0.8 }));
   lines.material.map = canvasTexture('dashes', 8, 64, (c) => ((c.fillStyle = '#fff'), c.fillRect(0, 0, 8, 32)));
@@ -840,7 +941,7 @@ export async function dressHome(group, walls, furnish, S) {
   lines.position.set(-13.5, -0.015, 0);
   group.add(lines);
   // A doormat and a step at the front door; a patio by the front wall.
-  group.add(ground('paving', 6.8, 1.6, 0, 3.95, -0.02));
+  group.add(ground('paving', 6.8, 1.6, 0, 3.95, -0.005));
   const mat_ = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.012, 0.8), mat(0x6a4a2a, { roughness: 1 }));
   mat_.position.set(-3.2, 0.006, 1.45);
   mat_.receiveShadow = true;
@@ -863,13 +964,15 @@ export async function dressHome(group, walls, furnish, S) {
   flowerBed(group, 0, 5.15, 6.0, 0.5, 0, 3);
   flowerBed(group, 4.15, -0.2, 4.6, 0.5, Math.PI / 2, 4);
   for (const [x, z] of [[4.8, 3.3], [-4.8, -3.6], [7.4, 1.2]]) P.push([S('Rock_Moss_2'), x, z, r() * 6, 0.35]);
+  const beds = [{ x: 0, z: 5.15, w: 6.0, d: 0.5 }, { x: 4.15, z: -0.2, w: 4.6, d: 0.5, turn: true }];
   P.push([S('Streetlight_Single'), -10.3, -4, 0, 3.8], [S('Streetlight_Single'), -10.3, 8, 0, 3.8]);
   lampGlow(group, [[-10.3, 3.45, -4], [-10.3, 3.45, 8]]);
   // Houses across the road.
   // Two houses across the road (two models: each is 3.5–5k triangles in 9 parts).
   for (const [z, n] of [[-6, '2Story_Mat'], [4, '2Story_Wide_Mat']]) P.push([S(n), -21, z, Math.PI / 2, 7.5]);
   // The trees, for the camera to see past.
-  return scenery(group, furnish, P);
+  const items = await scenery(group, furnish, P);
+  return { fade: items.filter((i) => TREE.test(i.name)), yard: gardenOf({ hedge: -7.4, right: 8.6, back: -7.2, front: 7.4, doorZ: 1.45, beds, blocks: [boxAt(-8.0, 2.35, 0.4, 0.5)], items }) };
 }
 
 // ---- a house in the town (round 14), any size ----
@@ -879,7 +982,7 @@ export async function dressHome(group, walls, furnish, S) {
 // where it was, in the same corners. The windows keep to the stretches of wall those leave clear. `spec.look`:
 // { feature (the back wall inside), floor ('wood' | 'carpet'), curtains }; `spec.forSale`: a sign by the path.
 export async function dressHouse(group, walls, furnish, S, spec) {
-  if (!DOM) return [];
+  if (!DOM) return { fade: [], yard: null };
   const { w, d } = spec, look = spec.look ?? {};
   const [back, left, right, front] = [side(walls, 0, -1), side(walls, -1, 0), side(walls, 1, 0), side(walls, 0, 1)];
   const doorZ = d / 2 - 1.55;
@@ -887,12 +990,10 @@ export async function dressHouse(group, walls, furnish, S, spec) {
   group.add(ground(look.floor ?? 'wood', w, d, 0, 0, 0));
   group.add(ground('kitchen', 2.9, 1.3, w / 2 - 1.45, -d / 2 + 0.65, 0.002));
   group.add(ground('bathroom', 1.2, 3.1, w / 2 - 0.6, d / 2 - 1.55, 0.002));
+  doorway(group, left, doorZ);
   skirting(group, walls);
   const curtains = look.curtains ?? 0x5a7fb0;
-  const win = (wall, along, ww = 1.0, hh = 1.05, y = 1.5) => {
-    hang(group, wall, along, y, windowPiece(ww, hh, { curtains }));
-    hangOutside(group, wall, along, y, windowPiece(ww, hh, { outside: true }));
-  };
+  const win = (wall, along, ww = 1.0, hh = 1.05, y = 1.5) => opening(group, wall, along, y, ww, hh, curtains);
   // The back wall: windows along the bedroom end, a picture, then the kitchen's tiles and cupboards in the right corner.
   const backEnd = w / 2 - 3.2;
   let x = -w / 2 + 1.6;
@@ -912,14 +1013,15 @@ export async function dressHouse(group, walls, furnish, S, spec) {
   for (let x2 = -w / 2 + 1.6; x2 < w / 2 - 3.0; x2 += 2.8) win(front, x2, 1.2, 1.0, 1.55);
   hang(group, front, w / 2 - 2.0, 1.5, picture(0.45, 0.35, 'sea'));
   bake(group, walls);
+  cutWalls(walls);
 
   // Outside: a lawn, a path from the front door to the pavement, the road, a hedge round the garden, trees.
   const gx0 = -w / 2 - 3.9, gx1 = w / 2 + 4.6, gz = d / 2 + 4.2;
-  group.add(ground('grass', 140, 140, 0, 0, -0.03));
-  group.add(ground('paving', 4.6, 1.2, -w / 2 - 2.3, doorZ, -0.02));
-  group.add(ground('paving', 2.4, 60, -w / 2 - 5.8, 0, -0.018));
+  group.add(ground('grass', 140, 140, 0, 0, -0.014));
+  group.add(ground('paving', 4.6, 1.2, -w / 2 - 2.3, doorZ, -0.005));
+  group.add(ground('paving', 2.4, 60, -w / 2 - 5.8, 0, -0.008));
   group.add(ground('asphalt', 6, 140, -w / 2 - 10, 0, -0.022));
-  group.add(ground('paving', w - 0.2, 1.6, 0, d / 2 + 0.95, -0.02));
+  group.add(ground('paving', w - 0.2, 1.6, 0, d / 2 + 0.95, -0.005));
   const doormat = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.012, 0.8), mat(0x6a4a2a, { roughness: 1 }));
   doormat.position.set(-w / 2 + 0.3, 0.006, doorZ);
   doormat.receiveShadow = true;
@@ -944,7 +1046,9 @@ export async function dressHouse(group, walls, furnish, S, spec) {
     sign.rotation.y = -Math.PI / 2;
     group.add(sign);
   }
-  return scenery(group, furnish, P);
+  const items = await scenery(group, furnish, P);
+  const beds = [{ x: 0, z: d / 2 + 2.2, w: Math.min(w - 1, 8), d: 0.5 }, { x: w / 2 + 1.0, z: 0, w: Math.min(d - 1, 6), d: 0.5, turn: true }];
+  return { fade: items.filter((i) => TREE.test(i.name)), yard: gardenOf({ hedge: gx0, right: gx1, back: -gz, front: gz, doorZ, beds, blocks: spec.forSale ? [boxAt(-w / 2 - 2.0, doorZ + 1.3, 0.3, 1.0)] : [], items }) };
 }
 // A "For sale" board on a post, by the path (round 14).
 function saleSign(street = 'Sunny Lane') {
@@ -1187,7 +1291,7 @@ export async function dressOffice(group, walls, furnish, S) {
   lampGlow(group, [-6, 0, 6].map((z) => [-11.6, 3.65, z]));
   // Towers behind: one model, four of them (instancing makes the copies nearly free; each model is 9 parts).
   for (const [x, z, turn, h] of [[-10, -18, 0, 12], [2, -18, 0, 14], [12, -18, 0, 11], [-24, -2, Math.PI / 2, 13]]) P.push([S('4Story_Mat'), x, z, turn, h]);
-  return scenery(group, furnish, P);
+  return (await scenery(group, furnish, P)).filter((i) => TREE.test(i.name));
 }
 
 // ---- the café (round 16, phase 5.3: the café chef's work, world.mjs lifeCafe) ----
@@ -1616,7 +1720,7 @@ export async function dressStreet(group, furnish, S, { w, d, fronts, name = 'Sun
   // Trees behind the houses, their tops over the roofs.
   for (let x = -w / 2; x <= w / 2; x += 7 + r() * 5) P.push([S(['CommonTree_2', 'PineTree_1', 'CommonTree_4'][Math.floor(r() * 3)]), x, z0 - 9 - r() * 3, r() * 6, 8 + r() * 2]);
   // `hits`: a click on a house's front or its name board is a click on its door (the page's).
-  return { fade: await scenery(group, furnish, P), labels, balloons, signs, hits };
+  return { fade: (await scenery(group, furnish, P)).filter((i) => TREE.test(i.name)), labels, balloons, signs, hits };
 }
 
 // ---- the weather (round 16, phase 3.4; game/weather.mjs says which, and its `look`) ----

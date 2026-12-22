@@ -42,7 +42,7 @@ import { Props } from './props.mjs';
 import { people } from './looks.mjs';
 import { createSim, lookControls } from './create.mjs';
 import { readSave, writeSave, clearSave, lifeState, restoreLife } from './save.mjs';
-import { SHOP, SHOP_KINDS, shopItem, CAMP_BED, COT, PET_BED, sellPrice, LOVELY, LOOK_COST, kindOf, FLAT_FURNITURE, CARS, CAR, carById } from './shop.mjs';
+import { SHOP, SHOP_KINDS, shopItem, CAMP_BED, COT, PET_BED, sellPrice, LOVELY, LOOK_COST, kindOf, FLAT_FURNITURE, clearDoorway, CARS, CAR, carById } from './shop.mjs';
 import { SIZES, EXTENSION, HOUSES, houseById, FLAT_LOOK, COLLEAGUE_HOUSES, NEIGHBOURS, awake, PARTY, INVITED, partyHouse, partyNow, GUEST, HOME_PARTY, STREET_SIZE, streetLayout, TOWN, makeTown, rollTown, townDice } from './town.mjs';
 import { blankLook } from './looks.mjs';
 import { makeProp, wear } from './props.mjs';
@@ -561,7 +561,7 @@ if (!saved && story?.home === 'inherit') {
     const spot = await fitSpot(kindOf(e.id), { ...e, x: out(e.x, 3.5, w / 2), z: out(e.z, 3, d / 2) }, 6);
     if (spot) await placeFurniture([{ ...e, ...spot, base: true }]);
   }
-} else await placeFurniture(saved?.furniture ?? [...FLAT_FURNITURE.map((e) => ({ ...e, base: true })), ...(saved?.extras ?? [])]);
+} else await placeFurniture((homeState.id === 'flat' && !homeState.size && saved?.furniture ? clearDoorway(saved.furniture) : saved?.furniture) ?? [...FLAT_FURNITURE.map((e) => ({ ...e, base: true })), ...(saved?.extras ?? [])]);
 
 // ---- a wedding (round 12, social.mjs `marry`) ----
 // Wedding clothes for as long as it lasts: a bride's outfit all white with a long skirt, a veil and flowers; a groom's
@@ -1484,7 +1484,7 @@ function appear(l, p, inside = true, party = false) {
   l.present = true;
   for (const id of Object.keys(l.needs)) l.needs[id] = Math.max(l.needs[id], 60 + Math.random() * 30);
   if (party) Object.assign(l.needs, { energy: Math.max(l.needs.energy, 85), hunger: Math.max(l.needs.hunger, 75), fun: 25 + Math.random() * 15, social: 25 + Math.random() * 15 });
-  l.arrive(p);
+  l.arrive(p, null, inside);
   if (inside) l.sim.position.copy(p.freeSpot(npcs().indexOf(l) + 1));
 }
 function vanish(l) {
@@ -1815,7 +1815,7 @@ async function rehome(st) {
     if (baby) addBaby(baby, item), home.group.add(baby.mesh);
     if (pet) rebed(pet, item, true);
   }
-  for (const l of [...there, ...visitors]) l.arrive(p);
+  for (const l of [...there, ...visitors]) l.arrive(p, null, true);
   if (view === old || view === looking || there.includes(sel) || visitors.includes(sel)) (view = null), setView(p);
   $('loading').textContent = '';
   moving = false;
@@ -1947,15 +1947,20 @@ function renderPlaces() {
   for (const b of $('places').children) b.onclick = () => (b.dataset.town != null ? openTown() : setView(places[b.dataset.place]));
 }
 // In the office and the park the camera keeps the one you look after in the middle (the flat is small enough to see whole).
-const follow = new THREE.Vector3();
+const follow = new THREE.Vector3(), middle = new THREE.Vector3();
+let strayed = null;
 function followSel() {
   if (sel.place !== followed) {
     followed = sel.place;
     if (sel.present) setView(sel.place, sel.sim.position);
   }
-  if (view.bounds.w <= 8 || sel.place !== view || !sel.present || card) return;
-  follow.copy(sel.sim.position).setY(controls.target.y).sub(controls.target).multiplyScalar(0.04);
-  if (follow.lengthSq() < 1e-6) return;
+  if (sel.place !== view || !sel.present || card) return;
+  // Round 20: in the flat, only while they are out in its garden; back to the whole room when they come in again.
+  const small = view.bounds.w <= 8, out = !view.grid.indoors(sel.sim.position);
+  if (out) strayed = view;
+  if (small && !out && strayed !== view) return;
+  follow.copy(small && !out ? middle.set(...view.view.target) : sel.sim.position).setY(controls.target.y).sub(controls.target).multiplyScalar(0.04);
+  if (follow.lengthSq() < 1e-6) return void (small && !out && (strayed = null));
   controls.target.add(follow);
   camera.position.add(follow);
 }
@@ -1982,11 +1987,13 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   // It is the click's only if nothing usable is further along.
   let only = null;
   const fronts = view.street?.hits ?? [];
-  const targets = away ? [...view.clickable, ...fronts] : [...everyone.filter((l) => inView(l) && !l.carer).map((l) => l.proxy), ...pets.filter((p) => p.mesh?.visible).map((p) => p.proxy), view.floor, ...view.clickable, ...fronts];
+  const targets = away ? [...view.clickable, ...fronts] : [...everyone.filter((l) => inView(l) && !l.carer).map((l) => l.proxy), ...pets.filter((p) => p.mesh?.visible).map((p) => p.proxy), view.floor, ...view.clickable, ...fronts, ...(view.yard ? view.walls.filter((w) => w.scale.y > 1) : [])];
   for (const h of ray.intersectObjects(targets, false)) {
     const who = h.object.userData.life;
     if (who) return who === sel ? undefined : openSocialMenu(who, e.clientX, e.clientY);
-    const item = h.object.isInstancedMesh ? h.object.userData.items[h.instanceId] : h.object.userData.front ? frontDoor(h.object.userData.front) : h.object.userData.petBed ?? null;
+    // Round 20: a wall that stands stops the click (the garden goes on behind it); a window lets it through.
+    if (view.walls.includes(h.object)) return only ? openMenu(only, e.clientX, e.clientY) : undefined;
+    const item = h.object.userData.item ? h.object.userData.item : h.object.isInstancedMesh ? h.object.userData.items[h.instanceId] : h.object.userData.front ? frontDoor(h.object.userData.front) : h.object.userData.petBed ?? null;
     if (item?.gone) continue;
     // Round 16, phase 4.2: the notice board (or its name board): what has changed in the town. Read from anywhere.
     if (item?.use?.board || h.object.userData.board) return openNews();
@@ -2000,6 +2007,8 @@ renderer.domElement.addEventListener('pointerup', (e) => {
     }
     if (h.object === view.floor) {
       if (only) return openMenu(only, e.clientX, e.clientY);
+      // Round 20: out past the hedge, on the pavement: the ways out, as at the front door.
+      if (view.yard && h.point.x < view.yard.hedge - 0.6) return openMenu(view.frontDoor, e.clientX, e.clientY);
       if (view.grid.free(h.point)) openMenu(null, e.clientX, e.clientY, h.point.setY(0));
       return;
     }
@@ -2743,7 +2752,8 @@ function weatherTick() {
   if (weatherOn && weather && !weather.told && (minutes % 1440) >= 6 * 60) (weather.told = true), toast(t('weather.today', { icon: WEATHER[id].icon, weather: t(`weather.${id}`) }));
   // Christmas mode: the snow in the home's garden too (none inside the walls: `hole`), and a little heavier.
   const outdoors = view === park || (!!street && view === street);
-  weatherFx?.set(WEATHER[id].look, outdoors || (xmas && view === home), { hole: xmas && view === home ? home.bounds : null, heavy: xmas });
+  // Round 20: and in any home's garden, whatever the weather (the windows are clear glass now).
+  weatherFx?.set(WEATHER[id].look, outdoors || !!view.yard, { hole: view.yard ? view.bounds : null, heavy: xmas });
   for (const m of ducks) m.visible = id !== 'rain';
   if (id !== 'snow') for (const s of snowmen.splice(0)) s.removeFromParent();
   puddlesTick(id === 'rain');
@@ -2756,7 +2766,7 @@ function winterTick() {
   let made = false;
   for (const l of everyone) {
     if (!inView(l) || l.redressing) continue;
-    const out = l.place === park || (!!street && l.place === street);
+    const out = l.place === park || (!!street && l.place === street) || !l.place.grid.indoors(l.sim.position);
     const santa = !!homeParty && l.place === home;
     const kind = santa ? 'santa' : out ? 'out' : null;
     if (!l.winter) {
@@ -2933,6 +2943,10 @@ function gardenTreeTick() {
   gardenTree ??= madeObject(MADE.XMAS_TREE, 2.6);
   gardenTree.position.set(home.bounds.w / 2 + 2.7, 0, home.bounds.d / 2 + 0.6);
   home.group.add(gardenTree);
+  // Round 20: people walk in the garden now: round it.
+  const { x, z } = gardenTree.position;
+  home.yard?.blocks.push(new THREE.Box3(new THREE.Vector3(x - 0.75, 0, z - 0.75), new THREE.Vector3(x + 0.75, 2, z + 0.75)));
+  home.grid.rebuild(home.items);
 }
 function buyGardenTree() {
   if (xmasState.garden || household.money < GARDEN.price) return;

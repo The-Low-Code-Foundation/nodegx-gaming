@@ -89,6 +89,7 @@ const TABLES = {
     'action.text': 'Text a friend',
     'action.stretch': 'Stretch',
     'action.goHere': 'Go here',
+    'action.goInside': 'Go inside',
     'action.chat': 'Chat',
     'action.joke': 'Tell a joke',
     'action.compliment': 'Pay a compliment',
@@ -2054,6 +2055,7 @@ const TABLES = {
     'ui.place.ok': 'Green: it fits there. Click to put it down.',
     'ui.place.taken': 'Something is in the way.',
     'ui.place.wall': 'Too close to the wall.',
+    'ui.place.door': 'It would be in the way of the front door.',
     'ui.place.blocks': 'It would block the way to something.',
 
     'action.stargaze': 'Look at the stars',

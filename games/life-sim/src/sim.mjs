@@ -300,12 +300,11 @@ export class Sim {
     }
   }
 
-  // The Sim's bones by slot (`ls_head`…), and each one's turn as first seen, to put back what a clip doesn't move.
+  // The Sim's bones by slot (`ls_head`…).
   slots() {
     if (!this.bones) {
       this.bones = {};
       this.body.outer.traverse((o) => o.isBone && o.name.startsWith('ls_') && (this.bones[o.name.slice(3)] = o));
-      this.restOf = {};
     }
     return this.bones;
   }
@@ -316,19 +315,22 @@ export class Sim {
     this.unpose();
     if (!pose) return;
     const bones = this.slots();
-    for (const [name] of pose) if (bones[name] && !this.restOf[name]) this.restOf[name] = bones[name].quaternion.clone();
-    this.pose = { list: pose, states: [].concat(state), weight: 1 };
+    // `clean`: each bone as the clip left it, before the pose is laid over it, put back before the clip moves on. Not the
+    // bones' rest: three.js's mixer writes a bone only when its value in the clip changes, so a leg held still by the
+    // sitting clip would stay wherever it was put (round 20: everyone sat with their legs straight down through the seat).
+    this.pose = { list: pose, states: [].concat(state), weight: 1, clean: new Map(pose.filter(([name]) => bones[name]).map(([name]) => [bones[name], bones[name].quaternion.clone()])) };
     this.mixer.update(0);
     this.applyPose();
   }
 
   unpose() {
     if (!this.pose) return;
-    for (const [name] of this.pose.list) if (this.restOf[name]) this.bones[name].quaternion.copy(this.restOf[name]);
+    for (const [b, q] of this.pose.clean) b.quaternion.copy(q);
     this.pose = null;
   }
 
   applyPose() {
+    for (const [b, q] of this.pose.clean) q.copy(b.quaternion);
     this.group.updateMatrixWorld(true);
     this.group.getWorldQuaternion(_g);
     for (const [name, axis, deg] of this.pose.list) {
@@ -372,6 +374,7 @@ export class Sim {
 
   applyGrip(dt) {
     const g = this.gripping, bones = this.bones;
+    for (const [b, q] of g.rest) q.copy(b.quaternion);
     g.t += dt;
     // In over `fade` seconds after `delay` (sitting down first), from where the clip has the arms.
     const w = THREE.MathUtils.clamp((g.t - (g.delay ?? 0)) / (g.fade ?? 0.5), 0, 1);
@@ -500,10 +503,11 @@ export class Sim {
   update(dt, sims) {
     // A held pose: its bones back as the clip found them, the clip, then the pose over it; let go once the Sim is
     // doing something else.
-    if (this.pose && !this.pose.states.includes(this.state)) this.unpose();
-    if (this.pose) for (const [name] of this.pose.list) this.bones[name]?.quaternion.copy(this.restOf[name]);
-    if (this.gripping && !this.gripping.states.includes(this.state)) this.ungrip();
+    // The grip first: it was laid over the pose.
     if (this.gripping) for (const [b, q] of this.gripping.rest) b.quaternion.copy(q);
+    if (this.pose) for (const [b, q] of this.pose.clean) b.quaternion.copy(q);
+    if (this.gripping && !this.gripping.states.includes(this.state)) this.gripping = null;
+    if (this.pose && !this.pose.states.includes(this.state)) this.pose = null;
     this.mixer.update(dt);
     if (this.pose) this.applyPose();
     if (this.gripping) this.applyGrip(dt);

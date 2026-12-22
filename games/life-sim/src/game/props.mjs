@@ -299,7 +299,7 @@ export class Props {
     // Round 19: what moves on a thing in use (the scissors snipping), and an ice cream kept upright at the mouth.
     this.clock = (this.clock ?? 0) + dt;
     for (const { object } of [...this.placed.values(), ...this.held.values()]) object.userData.tick?.(this.clock);
-    for (const m of view.moving) m.update(dt, everyone.some((l) => l.present && l.place === view && on(l.showing, m)));
+    for (const m of view.moving) m.update(dt, everyone.some((l) => l.present && l.place === view && (m.kind === 'door' ? through(l.sim, m) : on(l.showing, m))));
   }
 
   hold(l, name) {
@@ -429,6 +429,20 @@ function on(s, m) {
   if (m.kind === 'tv') return s.offer === 'tv';
   if (m.kind === 'shower') return s.item === m.item && s.offer === 'shower';
   if (m.kind === 'ducks') return s.item === m.item;
+  return false;
+}
+
+// Round 20: is someone walking through this front door, or about to? They are near it, on the move, and their way (the
+// next stretch of their path) crosses the doorway.
+function through(sim, m) {
+  const { x, z } = m.item.obj.position, p = sim.position;
+  if (Math.abs(p.x - x) < 0.95 && Math.abs(p.z - z) < 0.6 && p.x > x - 0.35) return true; // in the doorway, or where it swings
+  if (sim.state !== 'walk' || Math.hypot(p.x - x, p.z - z) > 1.7) return false;
+  let a = p;
+  for (const b of sim.path.slice(0, 3)) {
+    if ((a.x - x) * (b.x - x) <= 0 && Math.abs(a.z - z) < 1.2) return true;
+    a = b;
+  }
   return false;
 }
 
