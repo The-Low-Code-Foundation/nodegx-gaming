@@ -176,7 +176,7 @@ export function makeOutside(g) {
   const dogs = new Map(); // the neighbour's number → their dog
   let walk = null, making = false;
   const heel = new THREE.Vector3(), dir = new THREE.Vector3();
-  const free = (o) => !g.lives.includes(o) && !o.carer && !o.shift && !o.present && !g.workDayNow(o) && !g.isGuest(o);
+  const free = (o) => !g.lives.includes(o) && !g.busy(o) && !o.carer && !o.shift && !o.present && !g.workDayNow(o) && !g.isGuest(o);
   async function dogOf(o) {
     if (dogs.has(o.who)) return dogs.get(o.who);
     const coats = Object.keys(PETS.dog.coats), item = { name: 'NeighbourDog', use: { act: 'interact', label: 'Dog', offers: 'neighbourDog' }, obj: new THREE.Object3D(), spot: new THREE.Vector3(), facing: 0, user: null };

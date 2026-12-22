@@ -146,6 +146,7 @@ export class Life {
   // Round 20: how they walk there: slowly when tired or sad, running when they can't wait for the toilet or are out in the
   // rain (`raining`, the page's), briskly to work, and at a stroll when they are happy in the park (`strolls`, world.mjs). A few steps are always walked (sim.mjs `walk`).
   pace(offer) {
+    if (offer.walk) return offer.walk;
     if ((offer.gives?.bladder ?? 0) > 0 && this.needs.bladder < 18) return 'mc_jog';
     if (this.needs.energy < 20 || this.mood.emotion === 'sad') return 'mc_walkSlow';
     if (offer.act !== 'splash' && this.raining?.()) return 'mc_jog';

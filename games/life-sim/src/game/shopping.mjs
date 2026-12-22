@@ -274,11 +274,11 @@ export function makeShopping(g) {
     const p = shops();
     if (!p) return;
     const here = g.lives.some((l) => l.present && l.place === p);
-    const free = (o) => !g.lives.includes(o) && !o.carer && !o.shift && !g.workDayNow(o) && !g.isGuest(o) && (!o.present || o.place === p);
+    const free = (o) => !g.lives.includes(o) && !o.carer && !o.shift && !g.workDayNow(o) && !g.isGuest(o) && !g.busy(o) && (!o.present || o.place === p);
     const m = g.minutes % 1440, open = m >= 8 * 60 && m < 20.5 * 60;
     if (here && open && (!shoppers.length || shopperDay !== dayNow())) shopperDay = dayNow();
     const want = here && open ? g.npcs().filter(free).sort((a, b) => ((a.who * 5 + shopperDay) % 11) - ((b.who * 5 + shopperDay) % 11)).slice(0, SHOPPERS) : [];
-    for (const o of g.npcs()) if (!want.includes(o) && o.present && o.place === p && !o.doing?.other) g.vanish(o);
+    for (const o of g.npcs()) if (!want.includes(o) && o.present && o.place === p && !o.doing?.other && !g.busy(o)) g.vanish(o);
     for (const [k, o] of want.entries()) {
       if (o.present && o.place === p) continue;
       g.appear(o, p, false);
@@ -313,6 +313,11 @@ export function makeShopping(g) {
 
   return {
     SHOPS, street, ready, frame, tick: shoppersTick, sow, drawBeds, buy, bakery, catalogue, animals, side,
+    // A slice of cake at one of the bakery's tables, a present (scenes.mjs).
+    eatCake(l) {
+      const seat = shops().items.find((i) => !i.user && i.use?.offers === 'shopChair' && Math.abs(i.obj.position.x - SHOPS.find((s) => s.id === 'bakery').x) < 4), offer = SHOP_OFFERS.shopChair.find((o) => o.id === 'eatSlice');
+      if (seat) l.command(offer, seat);
+    },
     shopOf: at, room, size: SHOPS_SIZE,
     // A card someone is owed here (Life `card`); true when it was ours.
     open(l) {

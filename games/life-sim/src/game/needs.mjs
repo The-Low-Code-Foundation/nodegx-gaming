@@ -44,6 +44,7 @@ export const MOODLETS = {
   wished: { emotion: 'happy', weight: 1, icon: '⛲', minutes: 240 },
   wishTrue: { emotion: 'happy', weight: 3, icon: '🌠', minutes: 600 },
   hopped: { emotion: 'happy', weight: 1, icon: '🔢', minutes: 180 },
+  streetFun: { emotion: 'happy', weight: 1, icon: '🎶', minutes: 180 },
   goodBook: { emotion: 'happy', weight: 1, icon: '📖', minutes: 240 },
   relief: { emotion: 'happy', weight: 1, icon: '😌', minutes: 45 },
   wokenUp: { emotion: 'cross', weight: 1, icon: '😤', minutes: 90 },

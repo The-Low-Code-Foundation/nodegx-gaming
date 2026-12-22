@@ -62,6 +62,7 @@ import { TOWNLIFE, dayOfTown, startTown, priceFor, REACH, pickReach, sociable, D
 import { NOTE, NOTES, NOTE_KINDS, partyAt as notePartyAt, townNoteById, pickAnswer, pickTownNote } from './notes.mjs';
 import { makeMenus, makeFace, LOW } from './menus.mjs';
 import { makeOutside, LITTLE_OFFERS } from './outside.mjs';
+import { makeScenes, freshStreet } from './scenes.mjs';
 import { makeShopping, addOffers, SHOP_OFFERS, SEEDS } from './shopping.mjs';
 import { christmasOn, christmasYear, pastEve, PRESENTS, LOVED, presentById, PET_PRESENT, bonusFor, MORNING, GARDEN, woolFor } from './christmas.mjs';
 import { CALENDAR, SEASONS, SEASON_IDS, seasonById, YEAR_DAYS, dateOf, yearDayOf, rollStart, startFor, rollBirthday, BIRTHDAY, PRESENT_KINDS, TOWN_EVENTS, TOWN_EVENT, PRIZES, contestPlace, townEventOn, eventOpen, WEEKEND, isWeekend } from './calendar.mjs';
@@ -140,7 +141,7 @@ const places = { home, office, park };
 // Round 16, phase 5.3: a career's own place (work.mjs `place`: the café), built the first time someone has that job
 // (taking it, a save with it, or the morning they go), as a town house is.
 // Round 21: shopping.mjs and what goes on outside, made once everything they use is (near the loop).
-let shopping = null, outside = null;
+let shopping = null, outside = null, scenes = null;
 const CAREER_PLACES = { cafe: 'lifeCafe', vet: 'lifeVet', bakery: 'lifeBakery' };
 const careerLabels = (career) => Object.fromEntries(STATIONS.map((s) => [s.id, stationName(career, s.id)]));
 const workBuilding = new Map();
@@ -416,6 +417,8 @@ household.side = skillsOn ? { ...freshSide(), ...(saved?.side ?? {}) } : null;
 household.seeds = Object.fromEntries(SEEDS.map((e) => [e.id, Math.max(0, Number(saved?.seeds?.[e.id]) || 0)]));
 household.wish = saved?.wish?.id ? { ...saved.wish } : null;
 household.beds = Array.isArray(saved?.beds) ? saved.beds.filter((b) => SEEDS.some((e) => e.id === b?.kind)).map((b) => ({ bed: Number(b.bed) || 0, kind: b.kind, day: Number(b.day) || 0 })) : [];
+// Round 21: someone in the street needs a hand (scenes.mjs): the last ones, who was helped, the bakery after its fire.
+household.street = { ...freshStreet(), ...(saved?.street ?? {}) };
 household.car = saved?.car && ['hatch', 'estate', 'camper', 'convertible'].includes(saved.car.kind) ? { ...saved.car } : null;
 async function makeSim(who, at, i, { name = null, look = null, body = null, ...opts } = {}) {
   const sim = new Sim(body ?? (await folk.body(who, look)), at);
@@ -2129,6 +2132,7 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   const targets = away ? [...view.clickable, ...fronts] : [...everyone.filter((l) => inView(l) && !l.carer).map((l) => l.proxy), ...pets.filter((p) => p.mesh?.visible).map((p) => p.proxy), ...outside.proxies(), view.floor, ...view.clickable, ...fronts, ...(view.yard ? view.walls.filter((w) => w.scale.y > 1) : [])];
   for (const h of ray.intersectObjects(targets, false)) {
     const who = h.object.userData.life;
+    if (who && scenes.click(who)) return;
     if (who) return who === sel ? undefined : openSocialMenu(who, e.clientX, e.clientY);
     // Round 20: a wall that stands stops the click (the garden goes on behind it); a window lets it through.
     if (view.walls.includes(h.object)) return only ? openMenu(only, e.clientX, e.clientY) : undefined;
@@ -3767,6 +3771,7 @@ function snapshot() {
     extras: extras().map(({ id, x, z, turn }) => ({ id, x, z, turn })),
     storage: [...storage],
     // Round 21 (still v10, optional): seeds and flower beds.
+    street: { ...household.street, last: [...household.street.last], helped: { ...household.street.helped } },
     wish: household.wish ? { ...household.wish } : null, seeds: { ...household.seeds }, beds: household.beds.map((b) => ({ ...b })),
     boxedBase: [...boxedBase],
     home: { ...homeState },
@@ -4225,7 +4230,7 @@ function makeRoom() {
 shopping = makeShopping({
   $, t, places, street, household, storage, pets, lives, everyone, npcs, skillsOn, xmas, camera, controls, offersFor,
   openCard, closeCard, toast, milestone, save, openLook, adoptPet, drawPet, petPlay, strokeHands, sownFlowers, appear, vanish, workDayNow, yearOf,
-  basketPoint: (pet, near = false) => basketPoint(pet, near ? BY_HAND : IN_BASKET), isGuest: (o) => guests.some((g) => g.life === o), closed: () => false,
+  basketPoint: (pet, near = false) => basketPoint(pet, near ? BY_HAND : IN_BASKET), isGuest: (o) => guests.some((g) => g.life === o), closed: (id) => !!scenes?.closed(id), busy: (o) => !!scenes?.busy(o) || !!outside?.busyWith(o),
   speedOf: () => SPEEDS[speed],
   get home() { return home; }, get view() { return view; }, get sel() { return sel; }, get card() { return card; }, get minutes() { return minutes; }
 });
@@ -4234,13 +4239,44 @@ addOffers(OFFERS, SHOP_OFFERS);
 let menuItem = null;
 outside = makeOutside({
   $, t, scene, park, street, places, household, lives, everyone, npcs, shopping, openCard, closeCard, toast, save, befriend, appear, vanish, workDayNow,
-  drawPet, petPlay, strokeHands, isGuest: (o) => guests.some((g) => g.life === o), season: () => (calendarOn ? seasonNow() : 'summer'), weather: weatherNow,
+  drawPet, petPlay, strokeHands, busy: (o) => !!scenes?.busy(o), isGuest: (o) => guests.some((g) => g.life === o), season: () => (calendarOn ? seasonNow() : 'summer'), weather: weatherNow,
   splash: (p) => splashFx?.burst(p, null), happy: (l, n) => aimsOn && (l.points += n), speedOf: () => SPEEDS[speed],
   // A wish for sunshine, on a day that has none (not at Christmas, when it snows every day).
   sunToday: () => weatherOn && !xmas && !weatherForced && weatherNow() !== 'sun' && ((weather.id = 'sun'), true),
   get view() { return view; }, get minutes() { return minutes; }, get menuItem() { return menuItem; }
 });
 addOffers(OFFERS, LITTLE_OFFERS);
+// Someone in the street needs a hand (round 21: scenes.mjs, minigames.mjs, stage.mjs).
+scenes = makeScenes({
+  $, t, scene, camera, controls, household, places, street, park, lives, everyone, npcs, shopping, shopsPlace, openCard, closeCard, toast, save, befriend, milestone, appear, vanish,
+  workDayNow, eventFree, yearOf, drawPet, petPlay, daylight, isGuest: (o) => guests.some((g) => g.life === o), busy: (o) => !!outside.busyWith(o),
+  on: !quick || params.has('scenes') || params.has('scene'), force: params.get('scene'), goalsOn: aimsOn, happy: (l, n) => aimsOn && (l.points += n),
+  weather: weatherNow, speedOf: () => SPEEDS[speed], placing: () => !!placing || !!moving, ready: () => neighboursIn && colleaguesIn,
+  parkedCars: () => [...traffic.parked, ...(household.car && traffic.own.spot ? [traffic.own.spot.x] : [])],
+  // How big a point a metre away is on the screen, for smoke and water.
+  pixels: () => renderer.domElement.height / (2 * Math.tan((camera.fov * Math.PI) / 360)),
+  loadCast: (list) => loadTemplate({ ...CANDIDATES.find((c) => c.id === 'rocketbox'), castList: async () => list }, { renderer, scene, camera }),
+  // Someone who is only here for this: a body, hidden until needed; not clicked on, and not one of the town's people.
+  person: async (who, name, body) => {
+    const o = await makeSim(who, park, 60 + who, { name, body, household: { money: 0 } });
+    Object.assign(o, { name, homePlace: null, present: false, carer: true, freeWill: false });
+    o.sim.group.visible = false;
+    makeBubble(o);
+    return o;
+  },
+  // A visitor: one of the twelve who doesn't live in town.
+  hasStranger: () => strangers().length > 0,
+  stranger: async () => {
+    const who = strangers()[0], o = await makeSim(who, park, 60 + who, { name: t('scene.visitorName'), household: { money: 0 } });
+    Object.assign(o, { homePlace: null, present: false, carer: true, freeWill: false });
+    o.sim.group.visible = false;
+    makeBubble(o);
+    return o;
+  },
+  get home() { return home; }, get view() { return view; }, get sel() { return sel; }, get card() { return card; }, get minutes() { return minutes; }
+});
+
+const strangers = () => [...Array(12).keys()].filter((n) => !everyone.some((l) => l.who === n) && !arriving.has(n));
 
 // ---- the loop ----
 const props = new Props(scene);
@@ -4273,6 +4309,7 @@ function frame(now) {
   followSel();
   shopping.frame(dt);
   outside.frame(dt);
+  scenes.frame(dt);
   view.update(camera, controls.target);
   controls.update();
   light();
@@ -4299,6 +4336,7 @@ function frame(now) {
     makeRoom();
     shopping.tick();
     outside.tick();
+    scenes.tick();
     weatherTick();
     winterTick();
     christmasMorningTick();
@@ -4363,7 +4401,7 @@ window.__life = {
   // Round 16, phase 6.
   calendarOn, calendar, dateNow, seasonNow, weekendNow, calendarTick, SEASONS, TOWN_EVENTS, birthdayOf, birthdayToday, birthdayHere, npcBirthday, get fair() { return fair; }, townEventsTick, weekendTick, leanOf, lieInNow, offToday,
   weatherNow, weatherTick, get weather() { return weather && { ...weather }; }, set weatherId(id) { weather = { day: Math.floor(minutes / 1440), id, told: true }; }, snowmen, weatherFx, ducks, splashFx, wetPuddles: (k) => { for (const p of [park, street]) if (p) wetPuddles(p.items, k); },
-  menus, openBoxes, setHomeMode, goOut, shopping, outside, shopsPlace, folk, get extras() { return extras(); }, furniture, storage, save, snapshot, startPlacing, stopPlacing, turnPlacing, placeHere, hover, sell, beauty, openLook, get home() { return home; }, saving,
+  menus, openBoxes, setHomeMode, goOut, shopping, outside, scenes, shopsPlace, folk, get extras() { return extras(); }, furniture, storage, save, snapshot, startPlacing, stopPlacing, turnPlacing, placeHere, hover, sell, beauty, openLook, get home() { return home; }, saving,
   get placing() { return placing; }, get start() { return start?.kind ?? null; },
   setSpeed, advance, get minutes() { return minutes; }, set minutes(v) { minutes = v; },
   babies, haveBaby, get newBabies() { return newBabies.length; }, dressUp, spouseOf: (l) => spouseOf(l, everyone),

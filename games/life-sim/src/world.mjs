@@ -1533,6 +1533,7 @@ function fadeTrees(trees, camera, target) {
       ndc.set(c.x, t.footprint.max.y * 0.6, c.z).project(camera);
       hide = Math.abs(ndc.x) < 0.6 && ndc.y < 0.6 && ndc.y > -1.3 && ndc.z < 1;
     }
+    if (t.keep) hide = false; // round 21: a tree with a cat in it
     if (hide === !!t.faded) continue;
     t.faded = hide;
     t.saved ??= t.instances.map(([mesh, i]) => mesh.getMatrixAt(i, new THREE.Matrix4()));

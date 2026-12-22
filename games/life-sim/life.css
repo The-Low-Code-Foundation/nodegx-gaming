@@ -341,3 +341,34 @@ body:has(#place-bar:not([hidden])) #dock, body:has(#place-bar:not([hidden])) #me
 #card .bins button { min-height: 64px; font-size: 22px; border-radius: 12px; border: 3px solid var(--bin); border-top-width: 12px; display: flex; align-items: center; gap: 8px; }
 #card .bins button span { font-size: 15px; font-weight: 600; text-align: left; }
 #card .hint-line.good { color: #1f7a3f; }
+/* Round 21: the little games (minigames.mjs). */
+#help span { display: block; }
+#card #game .ask { font-size: 16px; font-weight: 600; margin: 8px 0; }
+#card #game .answers { display: grid; gap: 8px; }
+#card #game .answers.turns { grid-template-columns: repeat(3, 1fr); }
+#card #game .answers.two { grid-template-columns: 1fr 1fr; margin-bottom: 8px; }
+#card #game .answers button { min-height: 48px; padding: 8px 10px; font-size: 16px; border-radius: 12px; }
+#card #game .answers .go { background: var(--accent); color: #fff; border-color: var(--accent); }
+#card #game .ground { position: relative; height: 170px; border-radius: 14px; background: #c9c2b4; }
+#card #game .ground button { position: absolute; width: 56px; height: 56px; padding: 0; font-size: 32px; background: none; border: 0; box-shadow: none; }
+#card #game .steps { margin: 6px 0 10px; padding-left: 24px; line-height: 1.6; }
+#card #game .clues { display: grid; gap: 8px; }
+#card #game .clues button { min-height: 46px; text-align: left; font-size: 16px; border-radius: 12px; padding: 6px 12px; }
+#card #game .clues p { margin: 0; padding: 8px 12px; border-radius: 12px; background: #efe9da; }
+#card #game .clues p span { margin-right: 8px; }
+#card #game .clues + .answers { grid-template-columns: 1fr 1fr; margin-top: 10px; }
+#card #game .map { display: block; width: 100%; max-width: 300px; margin: 0 auto 10px; }
+#card #game .mover { transition: transform 0.45s ease; }
+#card #game .mover .face { transition: transform 0.45s ease; }
+#card #game .pipes { display: flex; flex-wrap: wrap; position: relative; width: calc(var(--w) * 60px); margin: 8px auto; padding: 0 0; }
+#card #game .pipes button { width: 60px; height: 60px; min-height: 0; padding: 0; border-radius: 0; border: 1px solid #d8d0bf; background: #f3eee2; box-shadow: none; }
+#card #game .pipes svg { display: block; width: 58px; height: 58px; }
+#card #game .pipes g { transform-origin: 36px 36px; transition: transform 0.2s ease; }
+#card #game .pipes .wall { stroke: #7d8790; stroke-width: 24; fill: none; }
+#card #game .pipes .water { stroke: #dfe5e8; stroke-width: 12; fill: none; }
+#card #game .pipes .wet .water { stroke: #2f8fe0; }
+#card #game .pipes i { position: absolute; font-style: normal; font-size: 26px; line-height: 60px; }
+#card #game .pipes .in { left: -36px; top: 0; }
+#card #game .pipes .out { right: -36px; bottom: 0; }
+/* A card at the side, with the game to be seen beside it: nothing else in the way. */
+body:has(#card.side:not([hidden])) :is(#todo, #hint) { display: none; }

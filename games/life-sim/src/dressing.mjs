@@ -2012,7 +2012,8 @@ export function streetTraffic({ w, d, fronts, seed = 7 }) {
   // Parked: along the near kerb. Between two front doors, a hatchback midway (the household's car stands by its own
   // door, and a camper there still fits); past the houses, any kind, every 6 to 9 m.
   const spots = fronts.map((f) => f.x - f.width / 2 + 2.1).sort((a, b) => a - b);
-  const parkOne = (kind, x) => place(kind, fleet.add(kind), x, z0 + ROAD.park, Math.PI / 2 + (r() < 0.5 ? Math.PI : 0), colours[Math.floor(r() * colours.length)], 0);
+  const parked = [];
+  const parkOne = (kind, x) => (parked.push(x), place(kind, fleet.add(kind), x, z0 + ROAD.park, Math.PI / 2 + (r() < 0.5 ? Math.PI : 0), colours[Math.floor(r() * colours.length)], 0));
   for (let n = 1; n < spots.length; n++) if (spots[n] - spots[n - 1] >= 9 && r() < 0.75) parkOne('hatch', (spots[n] + spots[n - 1]) / 2);
   for (const dir of [-1, 1]) {
     for (let x = (dir < 0 ? spots[0] : spots.at(-1)) + dir * 7; Math.abs(x) < w / 2 + 30; x += dir * (6 + r() * 3)) if (r() < 0.7) parkOne(pick(kinds), x);
@@ -2055,7 +2056,7 @@ export function streetTraffic({ w, d, fronts, seed = 7 }) {
     return near;
   };
   return {
-    group: fleet.group, fleet, own, driving,
+    group: fleet.group, fleet, own, driving, parked,
     // The household's car: `car` ({ kind, colour } or null), parked at `spot` (a point on the pavement by the door), or away.
     setOwn(car, spot, state = 'parked') {
       own.car = car;
