@@ -128,18 +128,22 @@ export function vanModel(kit) {
 
 // ---- where they stand ----
 const act = (offers, more = {}) => ({ act: 'interact', label: 'Look', offers, ...more });
-const chalk = (kit, x, z, turn) => [hopscotch(kit), x, z, turn, { width: HOPS.step * 6 }, { act: 'hop', label: 'Hopscotch', walkable: true, offers: 'hopscotch', gap: 0.28 }, 0.004];
+const chalk = (kit, x, z, turn) => [hopscotch(kit), x, z, turn, { width: HOPS.step * 6 }, { act: 'hop', hops: HOPS, label: 'Hopscotch', walkable: true, offers: 'hopscotch', gap: 0.28 }, 0.004];
 export const SPOTS = {
   park: { fountain: [8.2, 7.2], van: [13.6, 3.2, Math.PI], litter: [[3.6, 1.0], [-5, -0.9], [-13, 0.7], [0.8, 8.2], [-0.9, -9], [10.8, -0.9]] },
   street: { litter: [] },
   shops: { fountain: [0, 11], van: [-24, 6.6, 0], litter: [[-3.4, -1.4], [12.4, -1.2], [-13, 6.4], [5, 6.5], [18, 6.6], [-20, -1.3]] }
 };
+// What the page builds with later (the litter, the van): the kit world.mjs gave.
+export const KITS = { kit: null };
 export function littleThings(place, at, kit) {
+  KITS.kit = kit;
   if (typeof document === 'undefined') return [];
   if (place === 'park') {
     const [fx, fz] = SPOTS.park.fountain;
     return [[fountain(kit), fx, fz, Math.PI, 1.76, act('fountain', { gap: 0.32 })], chalk(kit, 7.2, 0, Q), [books(kit), 8.4, 1.9, Math.PI, 1.74, act('bookCupboard', { gap: 0.35 })], [bins(kit), -14.2, 2.0, Math.PI, 1.03, act('bins', { gap: 0.35 })]];
   }
+  if (place === 'street') SPOTS.street.litter = [[at.mid - 9, at.z0 + 2.3], [at.mid + 3, at.z0 + 2.2], [at.mid + 12, at.z0 + 11.2], [at.mid - 1.5, at.z0 + 11.3], [at.mid - 14, at.z0 + 2.4]];
   if (place === 'street') return [chalk(kit, at.mid + 7, at.z0 + 3.1, -Q), [books(kit), at.mid + 6.2, at.z0 + 11.6, Math.PI, 1.74, act('bookCupboard', { gap: 0.35 })], [bins(kit), at.mid - 5, at.z0 + 11.6, Math.PI, 1.03, act('bins', { gap: 0.35 })]];
   const [fx, fz] = SPOTS.shops.fountain;
   return [[fountain(kit), fx, fz, 0, 1.76, act('fountain', { gap: 0.32 })], chalk(kit, 21, at.FRONT + 3.2, Q), [books(kit), -17.5, at.squareZ - 2.2, 0, 1.74, act('bookCupboard', { gap: 0.35 })], [bins(kit), 10.6, at.squareZ - 2.6, 0, 1.03, act('bins', { gap: 0.35 })]];

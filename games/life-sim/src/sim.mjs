@@ -212,6 +212,7 @@ export class Sim {
       if (act === 'sit') this.sitOn(item), this.play('Sitting_Enter', { once: true, fade: 0.15, then: () => this.play(how.clip ?? 'Sitting_Idle_Loop', { fade: 0.3 }) });
       else if (act === 'sleep') this.lieDown(item);
       else if (act === 'splash') this.splashAbout();
+      else if (act === 'hop') this.hopAlong(item);
       else if (LEAD_IN[how.clip] && this.body.clips[LEAD_IN[how.clip]]) this.play(LEAD_IN[how.clip], { once: true, fade: 0.3, then: () => this.state === act && this.play(how.clip, { fade: 0.2 }) });
       else this.play(how.clip ?? (act === 'dance' ? 'Dance_Loop' : 'Interact'), { fade: 0.3 });
       how.started?.();
@@ -222,6 +223,7 @@ export class Sim {
     else if (act === 'sleep') this.lieDown(item);
     else if (act === 'dance') this.play('Dance_Loop', { fade: 0.3 });
     else if (act === 'splash') this.splashAbout();
+    else if (act === 'hop') this.hopAlong(item);
     else if (act === 'pickup') this.play('PickUp_Table', { once: true, then: () => this.finish() });
     else this.play('Interact', { once: true, then: () => this.play('Interact', { once: true, fade: 0.1, then: () => this.finish() }) });
   }
@@ -238,6 +240,33 @@ export class Sim {
       } });
     };
     jump();
+  }
+
+  // Round 21: hopscotch (little.mjs `HOPS`, in the thing's `use.hops`): a jump from each row of squares to the next, up to the end, a turn, and back.
+  // `hopping` is the jump under way, moved along in update().
+  hopAlong(item) {
+    const a = item.obj.rotation.y, front = new THREE.Vector3(Math.sin(a), 0, Math.cos(a)), mid = item.obj.position;
+    const rows = item.use.hops.rows.length, at = (r) => mid.clone().addScaledVector(front, (rows / 2 - 0.5 - r) * item.use.hops.step).setY(0);
+    let r = -1, way = 1;
+    const next = () => {
+      if (this.state !== 'hop') return;
+      if (r + way < -1 || r + way > rows) {
+        way = -way;
+        this.play('Idle_Loop', { fade: 0.2 });
+        this.hopping = { turn: Math.PI, t: 0, length: 0.7, then: next };
+        return;
+      }
+      r += way;
+      const from = this.group.position.clone(), to = at(r).setY(from.y), length = (this.body.clips.Jump_Start?.duration ?? 0.6) / 1.35;
+      this.hopping = { from, to, t: 0, length };
+      this.play('Jump_Start', { once: true, fade: 0.08, timeScale: 1.35, then: () => {
+        if (this.state !== 'hop') return;
+        this.group.position.copy(to), (this.hopping = null);
+        this.hops = (this.hops ?? 0) + 1;
+        this.play('Jump_Land', { once: true, fade: 0.06, timeScale: 1.6, then: next });
+      } });
+    };
+    next();
   }
 
   // No sleeping clip in the free library: lie the standing idle down on the mattress, slowed to breathing.
@@ -522,6 +551,15 @@ export class Sim {
       if (this.pose?.seat) this.pose.weight = ease(k);
       if (seat.dir < 0 && k === 0) (this.seat = null), this.pose?.seat && this.unpose();
       else if (this.state !== 'sit' && this.state !== 'standing-up') (this.position.addScaledVector(seat.offset, -ease(k)), (this.seat = null));
+    }
+    // Round 21: hopscotch: along in the jump's middle (the feet leave the ground a little after it starts), or turning round.
+    if (this.hopping && this.state !== 'hop') this.hopping = null;
+    if (this.hopping) {
+      const h = this.hopping, was = Math.min(1, h.t / h.length), k = Math.min(1, (h.t += dt) / h.length);
+      if (h.turn) {
+        this.group.rotation.y += h.turn * (k - was);
+        if (k === 1) (this.hopping = null), h.then();
+      } else this.group.position.lerpVectors(h.from, h.to, THREE.MathUtils.smoothstep(k, 0.3, 1));
     }
     if (this.standIn && (this.standIn.left -= dt) <= 0) {
       const then = this.standIn.then;
