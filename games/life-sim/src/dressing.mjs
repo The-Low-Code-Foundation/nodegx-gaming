@@ -1793,7 +1793,7 @@ export function weatherLook() {
     // Christmas mode: `hole` ({ w, d }: the home, round the origin, walls and all) and `heavy` (bigger flakes).
     set(look, outdoors, { hole = null, heavy = false } = {}) {
       falls = look?.falls ?? null;
-      uniforms.hole.value.set(hole ? hole.w / 2 + 0.25 : 0, hole ? hole.d / 2 + 0.25 : 0);
+      uniforms.hole.value.set(hole ? hole.w / 2 + 0.08 : 0, hole ? hole.d / 2 + 0.08 : 0);
       falling.visible = outdoors && !!falls;
       cover.visible = outdoors && falls === 'snow';
       if (falls === 'rain') Object.assign(uniforms.fall, { value: 11 }), (uniforms.sway.value = 0.05), (uniforms.size.value = 1.6), (uniforms.most.value = 16), (uniforms.streak.value = 1), uniforms.colour.value.set(0xc9d4e3), (uniforms.opacity.value = 0.5);

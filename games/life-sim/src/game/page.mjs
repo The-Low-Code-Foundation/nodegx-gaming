@@ -246,13 +246,13 @@ const YEAR_STORED = (() => {
     return null;
   }
 })();
-let start = null;
-if (!quick) start = await startScreen(readSave());
-const saved = start?.kind === 'continue' ? start.save : null;
-// Round 16, phase 6: the calendar (calendar.mjs; its date is set once the clock is, below).
+// Round 16, phase 6: the calendar (calendar.mjs; its date is set once the clock is, below). Before the start screen: the dreams it offers ask (`openGoals`).
 const seasonForced = SEASON_IDS.includes(params.get('season')) ? params.get('season') : null;
 const dateForced = params.has('date') ? Math.max(1, Math.min(YEAR_DAYS, Number(params.get('date')) || 1)) - 1 : null;
 const calendarOn = !quick || params.has('calendar') || !!seasonForced || dateForced != null;
+let start = null;
+if (!quick) start = await startScreen(readSave());
+const saved = start?.kind === 'continue' ? start.save : null;
 const calendar = { start: null, told: null, day: null, outing: null, cake: {}, events: {}, ...(saved?.calendar ?? {}) };
 // Round 16, phase 3.4: the day's weather ({ day, id }: weather.mjs), rolled each morning; a test URL has sunshine unless
 // `?weather=rain|snow|sun` (which keeps it so).

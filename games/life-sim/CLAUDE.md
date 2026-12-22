@@ -402,6 +402,29 @@ Checks: [tests/r18-fit.md](tests/r18-fit.md). The round's tasks: [tasks/](tasks/
 
 Checks: [tests/r19-list.md](tests/r19-list.md).
 
+## Round 20: clear windows and a garden to walk in
+
+- Windows (`dressing.mjs` `opening`, the homes only): the wall is cut open behind each one (`cutWalls` builds the wall's
+  geometry round its holes, `userData.shapes`), with one pane of clear glass (`M.clearGlass`). The workplaces' windows
+  still have a painted view (`windowPiece` without `clear`).
+- The garden (`gardenOf`, returned by `dressHome` and `dressHouse` as `yard`): the walk grid (`makeGrid`'s `yard`) runs on
+  outside the walls to the hedges and the pavement. The walls are blocked but for one row of cells through the front
+  door; `grid.indoors(p)` says which side of them a point is. What stands in the garden goes in `yard.blocks`.
+- The front door swings inwards (`movingPart` 'door'; props.mjs `through` opens it for whoever walks through). Nothing
+  can be placed in its way (`fits`, why `door`).
+- A home's way in and out is its gate (`place.door`, on the pavement); `place.frontDoor` is the door in the wall. Whoever
+  arrives walks up the path and in (Life `GO_INSIDE`); `arrive(place, from, true)` puts them just inside instead.
+- Things to use in the garden: a bench on the patio and the flower beds (`bedItem`: drawn by dressing.mjs, clicked on by an
+  unseen box, `item.hit`). They borrow the park's offers.
+- The camera follows a Sim out of the flat and comes back when they do (`followSel`); a wall between the camera and
+  someone behind the house drops (`hides`). Rain and snow fall round any home, never inside.
+- The pose layer (`sim.mjs` `hold`, `grip`) puts back what the clip left (`clean`), not the bones' rest: three.js writes a
+  bone only when its value in the clip changes, and everyone had been sitting with their legs through the seat.
+- Anything the start screen uses must be declared above `start = await startScreen(...)` in page.mjs. Two things that were
+  not (`everyone`, `calendarOn`) stopped every new game; play one from the start screen before pushing.
+
+Checks: [tests/r20-garden.md](tests/r20-garden.md).
+
 ## Christmas mode
 
 From 1 December to 6 January by the computer's own date (`christmas.mjs` `christmasOn`; `?christmas=1` or `?christmas=0`
@@ -409,7 +432,7 @@ to force it either way), the game is Christmassy. `christmas.mjs` is the data (p
 the garden tree's price, the wool colours); its header lists every piece and where it lives. In short:
 
 - Snow every day (`weatherNow`), also in the home's garden: dressing.mjs `weatherLook`'s `set(look, outdoors, { hole,
-  heavy })` leaves the home's floor out (no flakes or snow sheet inside its walls). The game's season reads as winter
+  heavy })` leaves the home's floor out (no flakes or snow sheet inside its walls; since round 20 any home's, in any weather). The game's season reads as winter
   (`seasonNow`: the clock, its toast, the look, the crop and the season's things to do), whatever week of its year it is.
 - Winter clothes (`winter.mjs` `winterWear(body, colours)`): a padded coat grown from the body's own mesh and skinned to
   its skeleton, a knitted hat with a bobble measured round the head and hair (hair that would come through it is left

@@ -1,0 +1,21 @@
+# Round 20, first part: windows, the front door and the garden
+
+Checked in the browser at 1280 × 800.
+
+| What | How | Result |
+|---|---|---|
+| A new game | Plain address, no save: make a Sim, choose a start, choose a dream, move in | Passes. Before: stopped at "Make your Sim", and again at the dream |
+| Carrying on | A save with the old bed and couch places | Loads; the bed and couch stand clear of the door |
+| Windows | Flat, a 10 × 6 house, from inside and out | The garden shows through; the room shows from outside |
+| Out of the door | To the bench, the flowers, a spot on the lawn; stopped in the doorway | Through the middle of the opening, the door open, nothing touching |
+| To the park and back | From the bed | Down the path, the street, the park, the street, the gate, up the path, in |
+| Sitting | Bench, sofa, loo, from the side | Bottom on the seat, knees over the edge, feet down |
+| Rain and snow | `?christmas=1`, and a rainy day | Outside only; coats on in the garden |
+| Placing | In front of the door, in the garden, in the room | Refused, refused, allowed |
+| A bigger home | `extendHome()` to 10 × 6 | Furniture kept, everyone by the door |
+| Every house in the town | A path from the gate to a spot indoors | All seven |
+| Playing by itself | From 07:30 to 10:50 at top speed, free will on | No errors, nobody through a wall |
+
+Not checked: a tablet or phone, a baby or nanny coming and going, guests at a party in the garden.
+
+The front door opens by itself as someone comes up to it: nobody's hand is on the handle yet.
