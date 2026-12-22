@@ -225,6 +225,8 @@ const template = await loadTemplate(CANDIDATES.find((c) => c.id === 'rocketbox')
 const folk = people(template);
 // Christmas mode: winter clothes (winter.mjs) are made from the body as it is dressed, so a change of clothes takes
 // them off first (and puts back any hair they trimmed) and `winterTick` makes them again for the new look.
+// Declared up here because the make-your-Sim screen (before anyone lives here) dresses a body through `redress` too.
+const everyone = []; // everyone with a body: the household, then the colleagues, neighbours and newcomers
 const redressBody = folk.redress;
 folk.redress = async (body, look) => {
   const l = everyone.find((x) => x.sim?.body === body);
@@ -375,7 +377,6 @@ async function startScreen(save) {
 const proxyGeo = new THREE.CylinderGeometry(0.28, 0.28, 1.75, 8).translate(0, 0.875, 0);
 const proxyMat = new THREE.MeshBasicMaterial({ visible: false });
 const lives = []; // who lives here (the household)
-const everyone = []; // and the colleagues at the office
 // ---- the household's home (round 14): which one, and how big. The flat ('flat', size 0) to begin with; a house in the
 // town once bought (`paid`: what it cost, and its extensions: what it sells for when they move on). ----
 let homeState = { id: saved?.home?.id ?? 'flat', size: saved?.home?.size ?? 0, paid: saved?.home?.paid ?? 0 };
