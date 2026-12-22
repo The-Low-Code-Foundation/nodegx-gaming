@@ -167,7 +167,10 @@ export class Sim {
     this.path = this.home.grid.path(this.position, point);
     this.afterWalk = then;
     this.state = 'walk';
-    const clip = this.body.clips[this.walkClip] ? this.walkClip : 'Walk_Loop';
+    // Round 20: nobody runs for a few steps.
+    const far = this.path.reduce((sum, p, i) => sum + p.distanceTo(i ? this.path[i - 1] : this.position), 0);
+    const wants = this.walkClip === 'mc_jog' && far < 3.5 ? 'Walk_Loop' : this.walkClip;
+    const clip = this.body.clips[wants] ? wants : 'Walk_Loop';
     this.walkSpeed = this.body.clips[clip].userData.speed || 1.1;
     this.play(clip, { fade: 0.2 });
   }

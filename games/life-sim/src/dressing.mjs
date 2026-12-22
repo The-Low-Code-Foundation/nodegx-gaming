@@ -827,10 +827,10 @@ function cutWalls(walls) {
     wall.geometry = up;
   }
 }
-const TREE = /Tree|Willow/;
+const TREE = /Tree|Willow|Pine/;
 // What the garden's own things stand on (world.mjs makes the walk grid from these): a trunk for a tree, most of a bush.
 // Hedges and houses are left out: the garden ends at the hedge (`gardenOf`).
-const standsOn = (items) => items.filter((i) => /Tree|Bush|Rock/.test(i.name)).map((i) => {
+const standsOn = (items) => items.filter((i) => /Tree|Bush|Rock|Pine/.test(i.name)).map((i) => {
   const c = i.obj.position, r = TREE.test(i.name) ? 0.28 : Math.max(0.2, Math.min(i.half.x, i.half.z) * 0.8);
   return boxAt(c.x, c.z, r * 2, r * 2);
 });
@@ -1091,8 +1091,10 @@ export function seasonal(m, kind) {
 }
 // The scenery's own: its leaves (world.mjs unitModel, for every model from assets/scenery/).
 export function seasonalScenery(url, materials) {
-  if (/Pine|Lilypad|Rock_1|Streetlight|TV_|Story/.test(url)) return;
-  for (const m of materials) if (/^Green/.test(m.name)) seasonal(m, 'leaves');
+  if (/Pine|Lilypad|Rock_|Streetlight|TV_|Story/.test(url)) return;
+  // Round 20: the trees stand bare in winter (their leaves not drawn); a bush keeps its leaves.
+  for (const m of materials) if (/^(Green|Leaves_NormalTree)/.test(m.name)) (m.userData.bare = /CommonTree/.test(url)), seasonal(m, 'leaves');
+  else if (/^(Leaves|Grass)/.test(m.name)) seasonal(m, 'dark');
   else if (/^DarkGreen/.test(m.name)) seasonal(m, 'dark');
 }
 const frostColour = new THREE.Color(0x9aa6ae);
@@ -1101,7 +1103,10 @@ function tint(m, kind, look) {
   if (kind === 'grass') {
     m.color.copy(base).multiply(new THREE.Color(...(look?.grass ?? [1, 1, 1])));
     m.emissive.copy(frostColour).multiplyScalar(look?.frost ?? 0);
-  } else m.color.copy(base).multiply(new THREE.Color(...(look?.leaves ?? [1, 1, 1])));
+  } else {
+    m.color.copy(base).multiply(new THREE.Color(...(look?.leaves ?? [1, 1, 1])));
+    m.visible = !(m.userData.bare && look?.frost);
+  }
 }
 // Every recoloured material to season `id` (null: as made). Called when the season changes, not each frame.
 export function seasonLook(id) {

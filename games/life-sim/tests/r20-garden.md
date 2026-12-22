@@ -19,3 +19,11 @@ Checked in the browser at 1280 × 800.
 Not checked: a tablet or phone, a baby or nanny coming and going, guests at a party in the garden.
 
 The front door opens by itself as someone comes up to it: nobody's hand is on the handle yet.
+
+## Trees, bushes and running
+
+- Park, in summer, autumn, winter and spring: leaves green, orange, none (bushes keep theirs), light green. Pass.
+- Close up: no holes in the trunks. Pass (the first take had torn ones).
+- Every usable thing in the home, office, park and street can still be walked to from the door (127 things). Pass.
+- Running in the rain, from the side and the front, on two women. Pass. Not looked at on a man.
+- The new plants take about a tenth of the frame rate in the park on a Mac. Not measured on a tablet.

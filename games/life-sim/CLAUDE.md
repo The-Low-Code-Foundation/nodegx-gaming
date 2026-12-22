@@ -420,6 +420,12 @@ Checks: [tests/r19-list.md](tests/r19-list.md).
   someone behind the house drops (`hides`). Rain and snow fall round any home, never inside.
 - The pose layer (`sim.mjs` `hold`, `grip`) puts back what the clip left (`clean`), not the bones' rest: three.js writes a
   bone only when its value in the clip changes, and everyone had been sitting with their legs through the seat.
+- The trees, bushes, flowers, grass and rocks are Quaternius's Stylized Nature MegaKit (`assets/nature/`, its pictures shared
+  between models). The places still name them as before (`S('CommonTree_1')`): world.mjs `NATURE` says which model that is, and
+  `grown` lifts their colours, lights the leaves from above, shades each leaf and moves them in the `WIND`. In winter the
+  trees' leaves are not drawn (dressing.mjs `tint`, `userData.bare`).
+- Running (Life `pace`, the clip `mc_jog`): to the toilet when it can't wait, off to work, and out in the rain; a few steps
+  are always walked (sim.mjs `walk`).
 - Anything the start screen uses must be declared above `start = await startScreen(...)` in page.mjs. Two things that were
   not (`everyone`, `calendarOn`) stopped every new game; play one from the start screen before pushing.
 

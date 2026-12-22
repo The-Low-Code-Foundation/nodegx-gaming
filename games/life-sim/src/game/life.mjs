@@ -143,6 +143,14 @@ export class Life {
     this.say('ui.work.off');
   }
 
+  // Round 20: how they walk there: slowly when tired or sad, running when they can't wait for the toilet, are off to work,
+  // or are out in the rain (`raining`, the page's). A few steps are always walked (sim.mjs `walk`).
+  pace(offer) {
+    if ((offer.gives?.bladder ?? 0) > 0 && this.needs.bladder < 18) return 'mc_jog';
+    if (this.needs.energy < 20 || this.mood.emotion === 'sad') return 'mc_walkSlow';
+    return offer.id === 'goToWork' || (offer.act !== 'splash' && this.raining?.()) ? 'mc_jog' : 'Walk_Loop';
+  }
+
   startShift(endsAt) {
     this.shift = { endsAt, minutes: 0, length: Math.max(10, endsAt - (this.clock?.() ?? 0)) };
     this.today = { tasks: {}, coins: 0, right: 0 };
@@ -436,7 +444,7 @@ export class Life {
       d.started = true;
       d.before = { ...this.needs };
     };
-    this.sim.walkClip = this.needs.energy < 20 || this.mood.emotion === 'sad' ? 'mc_walkSlow' : 'Walk_Loop';
+    this.sim.walkClip = this.pace(d.offer);
     if (offer.act === 'walk') return this.sim.goTo(entry.point, () => this.doing === d && this.complete());
     // Somewhere else: to this place's way out, and in at the other's.
     // Round 15: a place with many ways out (the street) says which door goes there (`doorTo`).
@@ -575,7 +583,7 @@ export class Life {
       return;
     }
     other.join(this, d);
-    this.sim.walkClip = this.needs.energy < 20 || this.mood.emotion === 'sad' ? 'mc_walkSlow' : 'Walk_Loop';
+    this.sim.walkClip = this.pace(d.offer);
     this.sim.goTo(this.besideThem(other, d.offer.close ?? 0.85), () => {
       if (this.doing !== d) return;
       d.arrived = true;

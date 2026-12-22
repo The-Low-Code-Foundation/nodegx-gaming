@@ -335,6 +335,22 @@
    "seconds": 11.3,
    "travel": 0,
    "bytes": 177336
+  },
+  {
+   "name": "jog",
+   "gender": "f",
+   "file": "f_run_neutral.glb",
+   "seconds": 0.83,
+   "travel": 315.72,
+   "bytes": 57644
+  },
+  {
+   "name": "jog",
+   "gender": "m",
+   "file": "m_run_neutral.glb",
+   "seconds": 0.77,
+   "travel": 307.47,
+   "bytes": 56920
   }
  ]
 }

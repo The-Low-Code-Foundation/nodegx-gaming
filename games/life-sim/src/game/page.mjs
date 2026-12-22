@@ -28,7 +28,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { makeSky, tick as tickDressing, daylight, partyDecor, weatherLook, greySky, snowman, seasonLook, eventDecor, splashLook, boardNotes, streetTraffic, leafHeap } from '../dressing.mjs';
 import { CAR_COLOURS } from '../cars.mjs';
 import { CANDIDATES, loadTemplate } from '../characters.mjs';
-import { buildPlace, STATIONS, MADE, measure, ghost, placementOf, houseFurniture, stallModel, wetPuddles, PUDDLE_TIME, TWINKLE } from '../world.mjs';
+import { buildPlace, STATIONS, MADE, measure, ghost, placementOf, houseFurniture, stallModel, wetPuddles, PUDDLE_TIME, TWINKLE, WIND } from '../world.mjs';
 import { winterWear } from './winter.mjs';
 import { Sim } from '../sim.mjs';
 import { Life, SPEEDS, SKILL_LEVELS, skillLevel } from './life.mjs';
@@ -440,6 +440,7 @@ async function makeSim(who, at, i, { name = null, look = null, body = null, ...o
   // Round 16, phase 6: the season's and the weekend's leanings, and a weekend lie-in (calendar.mjs).
   if (calendarOn) (life.lean = (id, hour) => leanOf(life, id, hour)), (life.lieIn = () => lieInNow(life));
   life.needPlace = (id) => careerPlace(id);
+  life.raining = () => weatherNow() === 'rain' && (life.place === places.park || life.place === places.street); // round 20: they run in the rain
   life.titleOf = (p) => titleOf(p);
   everyone.push(life);
   return life;
@@ -2800,6 +2801,7 @@ let leavesFor = null;
 function splashTick(dt) {
   PUDDLE_TIME.value += dt;
   TWINKLE.value += dt; // the Christmas tree's lights (world.mjs XMAS_TREE)
+  WIND.value += dt; // the leaves in the wind (world.mjs `grown`)
   if (!splashFx) return;
   splashFx.tick(dt);
   for (const l of everyone) {

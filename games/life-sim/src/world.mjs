@@ -28,11 +28,44 @@ async function unitModel(url) {
         root.traverse((o) => o.isMesh && parts.push({ geometry: o.geometry, material: o.material, matrix: fit.clone().multiply(o.matrixWorld) }));
         if (url.includes('/furniture/')) for (const p of parts) for (const m of [p.material].flat()) polish(m);
         // Round 16, phase 6.1: the leaves the seasons recolour (dressing.mjs seasonLook).
-        if (url.includes('/scenery/')) seasonalScenery(url, parts.flatMap((p) => [p.material].flat()));
+        if (url.includes('/nature/')) for (const p of parts) grown(p.material);
+        if (/\/(scenery|nature)\//.test(url)) seasonalScenery(url, parts.flatMap((p) => [p.material].flat()));
         return { parts, size: size.clone().divideScalar(size.y) };
       })
     );
   return cache.get(url);
+}
+
+// Round 20: the nature pack's materials. Its pictures are painted dark for a sun brighter than ours, so they are lifted;
+// leaves, flowers and grass sway a little in the wind (the higher, the more; all in the vertex shader), `WIND` in seconds.
+export const WIND = { value: 0 };
+const LIFT = { Leaves_NormalTree: 1.25, Leaves_Pine: 1.5, Leaves: 1.2, Grass: 1.2, Bark_NormalTree: [1.15, 1.5, 1.75], Rocks: 2.6, PathRocks: 1.6 };
+function grown(m) {
+  if (m.userData.grown) return;
+  m.userData.grown = true;
+  const lift = LIFT[m.name] ?? 1;
+  m.color.multiply(Array.isArray(lift) ? new THREE.Color(...lift) : new THREE.Color(lift, lift, lift));
+  m.roughness = 1;
+  m.alphaTest = m.alphaTest ? 0.35 : 0;
+  if (!/^(Leaves|Grass|Flowers)/.test(m.name)) return;
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.wind = WIND;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float wind;\nvarying float vTone;\nflat varying float vLeaf;').replace('#include <begin_vertex>', `#include <begin_vertex>
+      #ifdef USE_INSTANCING
+        float at = instanceMatrix[3].x + instanceMatrix[3].z;
+      #else
+        float at = 0.0;
+      #endif
+      transformed.xz += vec2(sin(wind * 1.3 + at + position.y * 0.9), cos(wind * 1.1 + at * 1.3 + position.x * 0.8)) * 0.012 * min(position.y, 6.0);
+      // Clumps of leaves lighter and darker, and darker towards the inside and the underneath (the gardens are outside
+      // the sun's shadows, where every leaf would be one flat green).
+      vTone = 0.86 + 0.2 * sin(position.x * 4.3 + position.y * 2.1) * sin(position.z * 4.7 - position.y * 3.3) + 0.26 * normal.y;
+      vLeaf = 0.74 + 0.46 * fract(sin(dot(position, vec3(12.99, 78.23, 37.72))) * 437.585); // each leaf its own shade`);
+    // A leaf is lit from above whichever side of it is seen: the underside is otherwise nearly black.
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vTone;\nflat varying float vLeaf;').replace('#include <color_fragment>', '#include <color_fragment>\n      diffuseColor.rgb *= clamp(vTone, 0.5, 1.25) * vLeaf;').replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
+      normal = normalize(normalize(vNormal) * 1.1 + 0.6 * (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);`);
+  };
+  m.customProgramCacheKey = () => 'grown';
 }
 
 // Round 11: the furniture pack's flat materials, by name, made to look like what they are: ceramic white and glossy
@@ -557,7 +590,7 @@ export async function measure(src, x, z, turn, fit, use = null, lift = 0) {
     const c = footprint.getCenter(new THREE.Vector3()), size = footprint.getSize(new THREE.Vector3());
     footprint.setFromCenterAndSize(c, size.set(size.x * use.trim, size.y, size.z * use.trim));
   }
-  const item = { name: typeof src === 'string' ? src.split('/').pop().replace('.glb', '') : 'made', obj, use, footprint, half, model };
+  const item = { name: typeof src === 'string' ? src.split('/').pop().replace(/\.gl(b|tf)$/, '') : 'made', obj, use, footprint, half, model };
   if (use?.act === 'sleep') item.lie = lieProfile(model);
   spots([item]);
   return item;
@@ -745,7 +778,14 @@ function rng(seed) {
 }
 
 const F = (n) => `assets/furniture/${n}.glb`;
-const S = (n) => `assets/scenery/${n}.glb`;
+// Round 20: the trees, bushes and rocks are the Stylized Nature MegaKit's (assets/nature/: leaves and bark with pictures
+// on them), under the names the places were laid out with; the rest is still in assets/scenery/.
+const NATURE = {
+  CommonTree_1: 'CommonTree_1', CommonTree_2: 'CommonTree_2', CommonTree_3: 'CommonTree_3', CommonTree_4: 'CommonTree_4', BirchTree_1: 'CommonTree_5', Willow_1: 'CommonTree_5',
+  BirchTree_2: 'CommonTree_3', PineTree_1: 'Pine_1', Bush_1: 'Bush_Common', Bush_2: 'Bush_Common_Flowers', BushBerries_1: 'Bush_Common_Flowers',
+  Plant_3: 'Fern_1', Grass: 'Grass_Wispy_Short', Flowers: 'Flower_3_Group', Rock_Moss_2: 'Rock_Medium_1', Rock_1: 'Rock_Medium_3'
+};
+const S = (n) => (NATURE[n] || n.startsWith('nature/') ? `assets/nature/${NATURE[n] ?? n.slice(7)}.gltf` : `assets/scenery/${n}.glb`);
 const Q = Math.PI / 2;
 
 // ---- the starter flat (7 × 6 m) ----
@@ -773,7 +813,7 @@ async function home(group, change = {}) {
     [F('Bathroom_Toilet'), 3.05, 1.35, 3 * Q, 0.8],
     [F('Bathroom_Sink'), 3.15, 0.5, 3 * Q, 0.9, { act: 'interact', label: 'Wash hands' }]
   ];
-  const named = (p) => p[0].split('/').pop().replace('.glb', '');
+  const named = (p) => p[0].split('/').pop().replace(/\.gl(b|tf)$/, '');
   const items = await furnish(group, [
     // Round 14: `none` — the flat with nothing in it but what `add` brings (the page furnishes it: shop.mjs FLAT_FURNITURE).
     ...(change.none ? [] : placements.filter((p) => !change.drop?.includes(named(p))).map((p) => (change.move?.[named(p)] ? [p[0], ...change.move[named(p)], ...p.slice(3)] : p))),
@@ -1318,7 +1358,7 @@ export async function buildPlace(name, options) {
   group.add(floor);
   const grid = makeGrid(p.items, p.w, p.d, p.cell, yard);
   // Trees that may stand between the camera and the Sims (round 11): the park's, and the garden's round the flat.
-  const fade = [...(p.fade ?? []), ...p.items.filter((i) => /Tree|Willow/.test(i.name) && i.instances)];
+  const fade = [...(p.fade ?? []), ...p.items.filter((i) => /Tree|Willow|Pine/.test(i.name) && i.instances)];
   const look = new THREE.Vector3();
   const moving = [];
   const addMoving = (items) => {
