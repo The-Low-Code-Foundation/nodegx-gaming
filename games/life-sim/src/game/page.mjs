@@ -4136,6 +4136,11 @@ function renderBubbles(now) {
       continue;
     }
     let [x, y] = screenOf(l, 0.5);
+    // Behind the camera: nothing to say it over.
+    if (headPos.z > 1) {
+      l.bubble.hidden = true;
+      continue;
+    }
     const html = `<span class="icon">${th.icon}</span><span>${t(th.key, { name: l.name })}</span>`;
     // Two Sims thinking the same thing side by side ("This is so romantic." on a date): one bubble says it for both
     // (round 11; round 10's shots had two of the same, one on top of the other).

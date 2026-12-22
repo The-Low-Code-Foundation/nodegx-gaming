@@ -103,7 +103,7 @@ function madeModel(parts, height) {
     size.union(p.geometry.boundingBox.clone().applyMatrix4(p.matrix));
   }
   const s = 1 / height;
-  return { parts: parts.map((p) => ({ ...p, matrix: new THREE.Matrix4().makeScale(s, s, s).multiply(p.matrix) })), size: size.getSize(new THREE.Vector3()).multiplyScalar(s) };
+  return { parts: parts.map((p) => ({ ...p, matrix: new THREE.Matrix4().makeScale(s, s, s).multiply(p.matrix) })), size: size.getSize(new THREE.Vector3()).multiplyScalar(s), tall: height };
 }
 const box = (w, h, d, x, y, z, material) => ({ geometry: new THREE.BoxGeometry(w, h, d), material, matrix: new THREE.Matrix4().makeTranslation(x, y, z) });
 const wood = new THREE.MeshStandardMaterial({ color: 0x9a7350, roughness: 0.8 });
@@ -1778,6 +1778,8 @@ function makeGrid(items, W, D, CELL, yard = null) {
     path(from, to) {
       const [sc, sr] = cell(from), [gc, gr] = cell(to);
       const start = sr * cols + sc, goal = gr * cols + gc;
+      // Nowhere (a thing with no size has no spot): stay put rather than look for ever.
+      if (!(start >= 0 && goal >= 0)) return [from.clone()];
       g.fill(Infinity);
       came.fill(-1);
       closed.fill(0);

@@ -28,7 +28,10 @@ export function fountainWater(x, z, time) {
   for (let k = 0; k < n; k++) seed.set([(k * 2.39996) % (Math.PI * 2), Math.random(), k % 4 ? 1 : 0], k * 3);
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3)), g.setAttribute('seed', new THREE.BufferAttribute(seed, 3));
-  const m = new THREE.PointsMaterial({ color: 0xe6f6ff, size: 0.05, transparent: true, opacity: 0.85 });
+  const m = new THREE.PointsMaterial({ color: 0xe6f6ff, size: 0.05, transparent: true, opacity: 0.85, depthWrite: false });
+  // Round drops, not little squares.
+  const base = m.onBeforeCompile;
+  m.onBeforeCompile = (s, r) => (base?.call(m, s, r), (s.fragmentShader = s.fragmentShader.replace('#include <map_particle_fragment>', '#include <map_particle_fragment>\n  diffuseColor.a *= smoothstep(0.5, 0.3, length(gl_PointCoord - 0.5));')));
   m.onBeforeCompile = (s) => {
     s.uniforms.uTime = time;
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 seed;\nuniform float uTime;').replace('#include <begin_vertex>', `

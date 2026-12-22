@@ -277,7 +277,8 @@ export function makeShopping(g) {
     const free = (o) => !g.lives.includes(o) && !o.carer && !o.shift && !g.workDayNow(o) && !g.isGuest(o) && !g.busy(o) && (!o.present || o.place === p);
     const m = g.minutes % 1440, open = m >= 8 * 60 && m < 20.5 * 60;
     if (here && open && (!shoppers.length || shopperDay !== dayNow())) shopperDay = dayNow();
-    const want = here && open ? g.npcs().filter(free).sort((a, b) => ((a.who * 5 + shopperDay) % 11) - ((b.who * 5 + shopperDay) % 11)).slice(0, SHOPPERS) : [];
+    // (One of them is left out of the shops when there are few: somebody has to walk the dog.)
+    const about = here && open ? g.npcs().filter(free).sort((a, b) => ((a.who * 5 + shopperDay) % 11) - ((b.who * 5 + shopperDay) % 11)) : [], want = about.slice(0, Math.max(1, Math.min(SHOPPERS, about.length - 1)));
     for (const o of g.npcs()) if (!want.includes(o) && o.present && o.place === p && !o.doing?.other && !g.busy(o)) g.vanish(o);
     for (const [k, o] of want.entries()) {
       if (o.present && o.place === p) continue;
