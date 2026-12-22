@@ -2,7 +2,8 @@
 // In the console of a test URL: `await (await import('/tools/high-street-art.mjs')).show(window.__life)`.
 import * as THREE from 'three';
 import { ground, streetLabel } from '../src/dressing.mjs';
-import { measure, buildPlace, MADE } from '../src/world.mjs';
+import { measure, MADE, builtOf } from '../src/world.mjs';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { carFleet, CAR_COLOURS } from '../src/cars.mjs';
 
 const mat = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.7, ...o });
@@ -39,10 +40,16 @@ function words(text, W, H, bg, fg, font = '700 74px Georgia, serif') {
 const glass = new THREE.MeshStandardMaterial({ color: 0xcfe4ee, roughness: 0.05, transparent: true, opacity: 0.13, depthWrite: false });
 const cream = mat(0xf4f1ea), stone = mat(0xd6cfc2), dark = mat(0x2b2f33), pane = mat(0x7fa8c4, { roughness: 0.1, metalness: 0.2 });
 
-// One shop: { x, w, name, paint, wall, awning, floor, storeys, inside(g, L, R, B, Fr) }. Its front is at z.
+// A building from assets/city/, its front at z.
+async function over(g, name, x, z, turn = 0) {
+  const o = (await new GLTFLoader().loadAsync(`/assets/city/${name}.gltf`)).scene;
+  o.traverse((m) => m.isMesh && (builtOf(m.material), (m.castShadow = m.receiveShadow = true)));
+  o.position.set(x, 0, z), (o.rotation.y = turn), g.add(o);
+}
+// One shop: { x, w, name, paint, awning, over, inside(g, L, R, B, Fr) }. Its front is at z.
 async function shop(g, z, s) {
   const { x, w } = s, L = x - w / 2, R = x + w / 2, D = 3.6, h = 3.1;
-  const wall = mat(s.wall), paint = mat(s.paint, { roughness: 0.45 }), inner = mat(s.inner ?? 0xf1ebdf);
+  const paint = mat(s.paint, { roughness: 0.45 }), inner = mat(s.inner ?? 0xf1ebdf);
   // The room behind the glass.
   g.add(ground('wood', w - 0.3, D, x, z - D / 2, 0.02));
   box(g, w, h, 0.15, x, h / 2, z - D, inner), box(g, 0.15, h, D, L + 0.08, h / 2, z - D / 2, inner), box(g, 0.15, h, D, R - 0.08, h / 2, z - D / 2, inner);
@@ -65,7 +72,7 @@ async function shop(g, z, s) {
   for (const [bw, bh, bx, by] of [[0.95, 0.4, 0.48, 0.2], [0.95, 0.12, 0.48, 2.34], [0.1, 2.4, 0.05, 1.2], [0.1, 2.4, 0.9, 1.2]]) box(hinge, bw, bh, 0.06, bx, by, 0, paint);
   g.add(hinge);
   box(g, door + 0.1, 0.1, 0.5, x, 0.02, z + 0.2, stone);
-  box(g, w, 0.55, 0.3, x, 2.9, z + 0.04, paint);
+  box(g, w, 0.7, 0.3, x, 2.975, z + 0.04, paint); // up over the foot of the floor above, so no sky shows between them
   const sign = new THREE.Mesh(new THREE.PlaneGeometry(w - 0.7, 0.46), words(s.name, Math.round((w - 0.7) * 220), 101, '#' + new THREE.Color(s.paint).getHexString(), '#fff8e8'));
   sign.position.set(x, 2.9, z + 0.2), g.add(sign);
   // The awning, striped.
@@ -75,15 +82,8 @@ async function shop(g, z, s) {
     b.rotation.x = 0.3;
     box(g, sw, 0.2, 0.03, L + 0.2 + sw * (k + 0.5), 2.14, z + 1.32, k % 2 ? cream : mat(s.awning));
   }
-  // Upstairs.
-  const top = 3.2 + 2.6 * s.storeys;
-  box(g, w, top - 3.15, D, x, (top + 3.15) / 2, z - D / 2, wall);
-  box(g, w + 0.1, 0.22, 0.4, x, top, z - 0.02, stone);
-  for (let k = 0; k < s.storeys; k++) for (let c = 0, m = Math.max(2, Math.round(w / 2.4)); c < m; c++) {
-    const wx = L + (w * (c + 0.5)) / m, wy = 4.5 + k * 2.6;
-    box(g, 1.12, 1.52, 0.1, wx, wy, z + 0.02, cream), box(g, 0.96, 1.36, 0.1, wx, wy, z + 0.035, pane);
-    box(g, 0.05, 1.36, 0.1, wx, wy, z + 0.05, cream), box(g, 0.96, 0.05, 0.1, wx, wy, z + 0.05, cream), box(g, 1.3, 0.1, 0.26, wx, wy - 0.8, z + 0.06, stone);
-  }
+  // Upstairs: from the city kit (tools/city/build_city.py).
+  await over(g, s.over, x, z);
   await s.inside(g, L, R, z - D, z);
 }
 // A dressmaker's dummy in a plain shape: clothes on a stand.
@@ -130,32 +130,33 @@ export async function show(life, { engine = false } = {}) {
   for (const z of [z0 + 5.2, z0 + 11.2]) box(g, 140, 0.1, 0.16, 0, 0, z, mat(0xb8b2a6));
   for (let k = -9; k < 9; k++) if (Math.abs(k * 3 - 1.5) > 2.5) g.add(new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.14).rotateX(-Math.PI / 2).translate(k * 3 - 1.5, -0.012, z0 + 8.2), mat(0xf2f0e6)));
   for (let k = 0; k < 6; k++) g.add(new THREE.Mesh(new THREE.PlaneGeometry(2.8, 0.5).rotateX(-Math.PI / 2).translate(0, -0.012, z0 + 5.7 + k), mat(0xf6f5ef)));
-  await shop(g, front, { x: -13.2, w: 7, name: 'Animal Rescue', paint: 0x2f7d7a, wall: 0xe8dcc6, awning: 0x2f9d98, storeys: 1, inside: async (o, L, R, B, Fr) => {
+  await shop(g, front, { x: -18, w: 8, over: 'Over_1', name: 'Animal Rescue', paint: 0x2f7d7a, awning: 0x2f9d98, inside: async (o, L, R, B, Fr) => {
     await put(o, MADE.PET_BED, L + 1.4, Fr - 0.9, 0, 0.3), await put(o, MADE.PET_BED, L + 2.5, Fr - 1.0, 0.4, 0.3), await put(o, '/assets/animals/pet-cat.glb', R - 1.3, Fr - 0.8, 0.3, 0.32), await put(o, '/assets/animals/pet-dog.glb', L + 1.4, Fr - 0.75, -0.2, 0.42), await put(o, F('Shelf_Large'), R - 1.5, B + 0.35, 0, 2.0), await put(o, F('Houseplant_2'), R - 0.6, B + 0.5, 0, 1.1); } });
-  await shop(g, front, { x: -6.0, w: 7, name: 'Clothes', paint: 0x8b3f6b, wall: 0xb5583f, awning: 0xc2588f, storeys: 2, inside: async (o, L, R, B, Fr) => {
+  await shop(g, front, { x: -10, w: 8, over: 'Over_2', name: 'Clothes', paint: 0x8b3f6b, awning: 0xc2588f, inside: async (o, L, R, B, Fr) => {
     dummy(o, L + 0.8, Fr - 0.75, 0xc8344a, true), dummy(o, L + 1.7, Fr - 0.85, 0x2f6fd0, false), dummy(o, L + 2.5, Fr - 0.75, 0xf2c94c, true);
     rail(o, R - 1.5, B + 1.3, 2, [0x3f9b5a, 0xe889b5, 0x202124, 0xe8873a, 0xf4f1ea, 0x7a4fd1]), dummy(o, R - 0.9, Fr - 0.8, 0x2a9d9a, true); } });
-  await shop(g, front, { x: 3.2, w: 11.2, name: 'The Home Store', paint: 0x24508a, wall: 0xf0ebe0, awning: 0x2f6bb5, storeys: 1, inside: async (o, L, R, B, Fr) => {
+  await shop(g, front, { x: 0, w: 12, over: 'Over_3', name: 'The Home Store', paint: 0x24508a, awning: 0x2f6bb5, inside: async (o, L, R, B, Fr) => {
     await put(o, F('Couch_Medium1'), L + 1.8, Fr - 1.0, 0, 0.75), await put(o, F('Light_Floor1'), L + 3.4, Fr - 1.2, 0, 1.6), await put(o, F('Houseplant_4'), L + 4.2, Fr - 0.8, 0, 1.0), await put(o, F('Table_RoundLarge'), R - 3.4, Fr - 1.4, 0, 0.75), await put(o, F('Bookshelf'), R - 1.0, B + 0.4, 0, 1.9), await put(o, F('Bed_King'), R - 1.6, Fr - 1.9, 0, 1.0), await put(o, F('Fireplace'), L + 1.8, B + 0.4, 0, 1.3); } });
-  await shop(g, front, { x: 12.2, w: 6.6, name: 'Belle Croûte', paint: 0x7a4a24, wall: 0xd9c49a, awning: 0xb8763a, storeys: 2, inside: async (o, L, R, B, Fr) => {
+  await shop(g, front, { x: 10, w: 8, over: 'Over_4', name: 'Belle Croûte', paint: 0x7a4a24, awning: 0xb8763a, inside: async (o, L, R, B, Fr) => {
     await put(o, F('Shelf_Large'), L + 1.3, B + 0.35, 0, 2.0), await put(o, F('Table_RoundSmall'), R - 1.2, Fr - 1.0, 0, 0.7), await put(o, F('Stool'), R - 1.9, Fr - 1.0, 0, 0.45);
     box(o, 2.2, 0.95, 0.6, L + 1.5, 0.5, Fr - 1.3, mat(0xd8b98c)); for (let k = 0; k < 14; k++) { const b = new THREE.Mesh(new THREE.CapsuleGeometry(0.05, 0.4, 4, 8).rotateZ(1.57), mat(0xd9984a)); b.position.set(L + 0.75 + (k % 7) * 0.25, 1.03 + (k > 6) * 0.08, Fr - 1.3 + (k % 2) * 0.12), b.rotation.y = 1.4, o.add(b); } } });
-  await shop(g, front, { x: 18.9, w: 6.6, name: 'Plants & Garden', paint: 0x3d6b36, wall: 0xc9d4c0, awning: 0x5a9a4a, storeys: 1, inside: async (o, L, R, B, Fr) => {
+  await shop(g, front, { x: 18, w: 8, over: 'Over_5', name: 'Plants & Garden', paint: 0x3d6b36, awning: 0x5a9a4a, inside: async (o, L, R, B, Fr) => {
     for (let k = 0; k < 6; k++) await put(o, F(`Houseplant_${k + 1}`), L + 0.7 + k * 1.05, Fr - 0.7 - (k % 2) * 0.7, k, 0.9 + (k % 3) * 0.3); } });
-  for (const [k, x] of [16.4, 17.2, 20.7, 21.5].entries()) await put(g, MADE.FLOWER_POT, x, front + 0.75, k, 0.6);
+  for (const [k, x] of [15.2, 16.0, 20.2, 21.0].entries()) await put(g, MADE.FLOWER_POT, x, front + 0.75, k, 0.6);
   // What is on the pavement: a fountain, benches, lamps, trees.
   fountain(g, 7.2, z0 + 15);
   for (const x of [-9.6, 9.0, -20, 23]) await put(g, S('Streetlight_Single'), x, z0 + 4.7, 0, 3.8);
   for (const x of [-9, 14]) await put(g, N('CommonTree_4'), x, z0 + 15.6, x, 4.6);
-  for (let x = -26; x <= 28; x += 5.5) await put(g, N(x % 2 ? 'CommonTree_2' : 'CommonTree_3'), x, z0 - 9, x, 8.5);
-  for (const [x, w] of [[-20.4, 7.2], [26.4, 8]]) { box(g, w, 7, 4, x, 3.5, front - 2, mat(x < 0 ? 0xa8563c : 0xd8c8b0)); for (let r = 0; r < 2; r++) for (let c = 0; c < 3; c++) box(g, 1, 1.4, 0.1, x - w / 2 + 1.3 + c * 2.2, 1.7 + r * 2.8, front + 0.02, pane); }
+  // Behind the roofs.
+  for (let x = -26; x <= 28; x += 5.5) await put(g, N(x % 2 ? 'CommonTree_2' : 'CommonTree_3'), x, z0 - 12, x, 8.5);
+  await over(g, 'Block_2', -28, front), await over(g, 'Block_1', 28, front), await over(g, 'Block_5', 40, front), await over(g, 'Block_3', -40, front);
   const cars = carFleet(6), m4 = new THREE.Matrix4();
   const car = (kind, x, z, turn, c) => cars.put(kind, cars.add(kind), m4.makeRotationY(turn).setPosition(x, 0, z), CAR_COLOURS[c]);
   const kinds = Object.keys(cars.meshes);
   car(kinds[0], -8.2, z0 + 6.7, Math.PI / 2, 'mint'), car(kinds[1], 14.5, z0 + 9.7, -Math.PI / 2, 'yellow');
   g.add(cars.group);
   if (engine) fireEngine(g, 5.4, z0 + 6.7);
-  for (const x of [-9.6, 5, 9.6]) await put(g, F('Houseplant_4'), x, front + 0.8, x, 0.9);
+  for (const x of [-14, -6, 6]) await put(g, F('Houseplant_4'), x, front + 0.8, x, 0.9);
   street.group.updateMatrixWorld(true);
   return { g, z0, put, THREE };
 }

@@ -76,17 +76,17 @@ export const OFFERS = {
   Carpet_Round: [{ id: 'dance', act: 'dance', minutes: 45, gives: { fun: 70, energy: -8 }, until: 'fun', moodlet: 'danced' }],
   // On your Sim themselves (the "Your Sim" buttons, and free will).
   self: [
-    { id: 'phone', act: 'self', clip: 'mc_phone', hand: 'phone', minutes: 30, gives: { social: 110, fun: 10 }, until: 'social', moodlet: 'goodChat', talk: true },
+    { id: 'phone', act: 'self', clip: 'mc_call', hand: 'phone', minutes: 30, gives: { social: 110, fun: 10 }, until: 'social', moodlet: 'goodChat', talk: true },
     { id: 'text', act: 'self', clip: 'mc_phone', hand: 'phone', minutes: 10, gives: { social: 80 } },
     { id: 'stretch', act: 'self', clip: 'mc_stretch', minutes: 5, gives: { energy: 6, fun: 6 }, offered: false },
     // Round 8: money, and a job. A pizza is ordered on the phone and eaten at the table; looking for a job ends with
     // the jobs going on a card (page.mjs), where the player chooses.
-    { id: 'orderPizza', act: 'self', clip: 'mc_phone', hand: 'phone', minutes: 8, gives: {}, advertises: { hunger: 200, fun: 50 }, cost: 25, free: false, then: { item: 'Chair_1', id: 'eatPizza' }, icon: '🍕' },
+    { id: 'orderPizza', act: 'self', clip: 'mc_call', hand: 'phone', minutes: 8, gives: {}, advertises: { hunger: 200, fun: 50 }, cost: 25, free: false, then: { item: 'Chair_1', id: 'eatPizza' }, icon: '🍕' },
     // Round 16, phase 6.2: on a birthday, a cake bought (BIRTHDAY.buy coins) and a party (the page's own: round 15).
-    { id: 'orderCake', act: 'self', clip: 'mc_phone', hand: 'phone', minutes: 8, gives: {}, cost: 25, free: false, then: { item: 'Chair_1', id: 'eatCake' }, birthday: true, icon: '🎂' },
-    { id: 'birthdayParty', act: 'self', clip: 'mc_phone', hand: 'phone', minutes: 10, gives: { social: 20 }, free: false, birthday: true, icon: '🥳' },
+    { id: 'orderCake', act: 'self', clip: 'mc_call', hand: 'phone', minutes: 8, gives: {}, cost: 25, free: false, then: { item: 'Chair_1', id: 'eatCake' }, birthday: true, icon: '🎂' },
+    { id: 'birthdayParty', act: 'self', clip: 'mc_call', hand: 'phone', minutes: 10, gives: { social: 20 }, free: false, birthday: true, icon: '🥳' },
     // Christmas mode (christmas.mjs): a Christmas party at home, from the phone (the page's own party, dressed for it).
-    { id: 'xmasParty', act: 'self', clip: 'mc_phone', hand: 'phone', minutes: 10, gives: { social: 20 }, free: false, christmas: true, icon: '🎅' },
+    { id: 'xmasParty', act: 'self', clip: 'mc_call', hand: 'phone', minutes: 10, gives: { social: 20 }, free: false, christmas: true, icon: '🎅' },
     { id: 'findJob', act: 'self', clip: 'mc_phone', hand: 'phone', minutes: 10, gives: {}, free: false, opens: 'jobs', icon: '💼' },
     // Round 18: a car (shop.mjs CARS), chosen on a card (page.mjs `openCars`).
     { id: 'buyCar', act: 'self', clip: 'mc_phone', hand: 'phone', minutes: 10, gives: {}, free: false, opens: 'cars', icon: '🚗' }
@@ -145,7 +145,9 @@ Object.assign(OFFERS, {
     { id: 'feedDucks', act: 'interact', minutes: 20, gives: { fun: 90 }, moodlet: 'ducks', hand: 'bread' },
     // Round 19: one thing a season to do only then (`season`, calendar.mjs; with the calendar on), as the snowman is
     // only in the snow. Summer: an ice cream by the pond.
-    { id: 'iceCream', act: 'interact', clip: 'mc_breathe', hand: 'iceCream', minutes: 15, gives: { fun: 70, hunger: 40 }, moodlet: 'iceCream', season: 'summer', icon: '🍦' }
+    { id: 'iceCream', act: 'interact', clip: 'mc_breathe', hand: 'iceCream', minutes: 15, gives: { fun: 70, hunger: 40 }, moodlet: 'iceCream', season: 'summer', icon: '🍦' },
+    // Round 20: a picture of the pond.
+    { id: 'takePhoto', act: 'interact', clip: 'mc_photo', hand: 'camera', minutes: 9, gives: { fun: 75 }, icon: '📷' }
   ],
   flowers: [
     { id: 'smellFlowers', act: 'interact', minutes: 5, gives: { fun: 60 } },

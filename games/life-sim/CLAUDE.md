@@ -424,8 +424,18 @@ Checks: [tests/r19-list.md](tests/r19-list.md).
   between models). The places still name them as before (`S('CommonTree_1')`): world.mjs `NATURE` says which model that is, and
   `grown` lifts their colours, lights the leaves from above, shades each leaf and moves them in the `WIND`. In winter the
   trees' leaves are not drawn (dressing.mjs `tint`, `userData.bare`).
-- Running (Life `pace`, the clip `mc_jog`): to the toilet when it can't wait, off to work, and out in the rain; a few steps
-  are always walked (sim.mjs `walk`).
+- How they walk (Life `pace`): running (`mc_jog`) to the toilet when it can't wait and out in the rain, briskly to work
+  (`mc_walkFast`), at a stroll when happy in the park (`mc_stroll`; a place's `strolls`), slowly when tired or sad; a few
+  steps are never run (sim.mjs `walk`).
+- Phone calls use `mc_call`, the phone at the ear (`mc_phone` looks at it). "Take a photo" at the pond is `mc_photo`: the
+  camera (props.mjs `BETWEEN`) sits between the two hands' fingertips and looks where the Sim looks.
+- The buildings round the park, across the road from the homes and behind the office are `assets/city/`, put together by
+  `tools/city/build_city.py` from Quaternius's Downtown City MegaKit pieces (the script's header says how to run it; its
+  `BUILDINGS` table is the buildings: width, depth, brick, storeys, roof). They have no backs. A place names one
+  `S('city/Block_1')` with a `null` fit (they are already in metres); world.mjs `BUILT` lifts their colours. `Over_1…5`
+  are only the floors over a shop, from 3.2 m up.
+- Not in the game yet: `tools/high-street-art.mjs` (a trial shopping street) and `tools/extras.mjs` (the five people in
+  `assets/extras/`: two fire fighters, an older man, two children), for pictures. Both headers say how to show them.
 - Anything the start screen uses must be declared above `start = await startScreen(...)` in page.mjs. Two things that were
   not (`everyone`, `calendarOn`) stopped every new game; play one from the start screen before pushing.
 

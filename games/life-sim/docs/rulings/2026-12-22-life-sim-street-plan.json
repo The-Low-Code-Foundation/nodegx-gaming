@@ -1,66 +1,377 @@
-{"id":"2026-12-22-life-sim-street-plan",
-"title":"The plan for the Life Sim's street, shops and menus","tab":"Life Sim plan",
-"intro":"This page shows the plan for the next version of the Life Sim, one screen at a time. Each screen has a picture with numbered points, or a question. Say if each point is right, or type what should change. Claude builds the street, the shops and the menus after you approve.",
-"chapters":[{"id":"menus","name":"The menus"},{"id":"shops","name":"The shops"},{"id":"street","name":"The street"},{"id":"events","name":"Things that happen"},{"id":"reach","name":"How it reaches people"},{"id":"end","name":"Finish"}],
-"scenes":[
-{"id":"menu","chapter":"menus","tag":"Mockup","title":"The screen with the menus put away","lead":"This mockup puts the new menus over a real picture of the game. The home, the garden and the clear windows in the picture are already built.","try":"Click the buttons at the bottom, or click \"Show today's screen\" to compare.","items":[
- {"id":"menu-1","q":"Your Sim's face is in the bottom left corner. The ring around the face shows the mood. A need appears next to the face only when it is low, such as hunger in this picture."},
- {"id":"menu-2","q":"One row of large buttons with words on them is at the bottom: Me, Go out, Home, Dreams and More."},
- {"id":"menu-3","q":"The day, the time, the money and the pause and speed buttons share one small strip at the top right."},
- {"id":"menu-4","q":"Only one panel can be open at a time. It closes when you click the game, press Escape or click the same button again."},
- {"id":"menu-5","q":"\"More\" holds what you rarely need: the life story, the settings and starting a new game."}]},
-{"id":"menupick","chapter":"menus","tag":"Mockup","title":"A row of buttons, or a phone","lead":"There are two ways to put the menus away. The plan uses the row of buttons, because every button shows its word without a click.","try":"Click \"Row of buttons\" or \"Phone\" under the picture.","items":[
- {"id":"menupick-1","q":"Which way should the menus open?","help":"With the phone, the corner holds one phone picture. A click opens it, and each menu is an app on the phone.","options":["A row of buttons","A phone in the corner"],"plan":0}]},
-{"id":"shops","chapter":"shops","tag":"Mockup","title":"A shopping street","lead":"This picture was made in the game with its real people. The buildings are a first try, and Claude will improve them.","items":[
- {"id":"shops-1","q":"The first shops are the animal rescue, the clothes shop, the Home Store, the bakery and the plant shop."},
- {"id":"shops-2","q":"You reach the shops by walking off the end of your own street, or by clicking \"Go out\" and choosing the shops."},
- {"id":"shops-3","q":"You can see through the shop windows. Your Sim walks in through the open door, and you see the inside of the shop."},
- {"id":"shops-4","q":"Other people from the town shop there too, and you can talk to them."}]},
-{"id":"inside","chapter":"shops","tag":"Mockup","title":"What you do in each shop","lead":"The picture shows two shop windows. The points say what you can do inside each shop.","items":[
- {"id":"inside-1","q":"Clothes shop: your Sim tries the clothes on, and you see them on your Sim before you pay."},
- {"id":"inside-2","q":"Home Store: the furniture stands in the shop. You click a thing to see its price and buy it. It is waiting at home, ready for you to place."},
- {"id":"inside-3","q":"Animal rescue: you meet the cats and dogs, stroke them, and choose one to adopt."},
- {"id":"inside-4","q":"Bakery: you buy bread and cakes, and you count out the coins to pay."},
- {"id":"inside-5","q":"Plant shop: you buy seeds and plants for the garden and the flower beds."}]},
-{"id":"buy","chapter":"shops","tag":"Diagram","title":"The buy menu at home","lead":"If everything can still be bought from home, nobody needs to visit the shops. The plan takes the buy menu out of the home.","items":[
- {"id":"buy-1","q":"What should happen to the buy menu at home?","help":"In every case, you can still move and sell your furniture at home.","options":["Take it out. You buy everything in the shops","Keep a small one for basic things, such as a bed and a cooker","Keep it as it is today"],"plan":0}]},
-{"id":"little","chapter":"street","tag":"Mockup","title":"Small things to do outside","lead":"The picture is the park as it is now, with the new trees. The points are new things to add in the park and on the streets.","items":[
- {"id":"little-1","q":"A fountain where you can throw in a coin and make a wish."},
- {"id":"little-2","q":"Neighbours who walk their dogs. You can stop and stroke the dog."},
- {"id":"little-3","q":"A chalk hopscotch on the pavement that your Sim can jump along."},
- {"id":"little-4","q":"A small book cupboard where you leave a book and take another one."},
- {"id":"little-5","q":"An ice cream van that comes on warm days."},
- {"id":"little-6","q":"Litter to pick up and sort into the right recycling bins."}]},
-{"id":"cat","chapter":"events","tag":"Mockup","title":"A cat is stuck in a tree","lead":"This is an example of an event with a small game in it. The question is an example too.","try":"Choose a ladder.","items":[
- {"id":"cat-1","q":"A neighbour waves at you from the street. You choose to help or to walk on. Nothing bad happens if you walk on."},
- {"id":"cat-2","q":"The small game is a question that fits what is happening. Its difficulty follows the school year that is set in the game."},
- {"id":"cat-3","q":"A wrong answer gives a hint and another try."},
- {"id":"cat-4","q":"When you help, the neighbour thanks you, likes you more, and mentions it the next time you meet."},
- {"id":"cat-5","q":"The game does not show anyone climbing the ladder. The next thing you see is the cat, safe on the ground."}]},
-{"id":"fire","chapter":"events","tag":"Mockup","title":"A fire at the bakery","lead":"The fire engine in the picture is a first rough model. Claude will make a better one.","items":[
- {"id":"fire-1","q":"Smoke comes from the bakery's kitchen. Everyone is already outside, and nobody is hurt."},
- {"id":"fire-2","q":"The fire fighters ask you the way. You guide the fire engine through the streets on a small map, with left, right and straight on."},
- {"id":"fire-3","q":"The bakery is closed for the rest of the day. It opens again the next morning, and the baker gives you a cake."}]},
-{"id":"cross","chapter":"events","tag":"Diagram","title":"Helping an older woman across the road","lead":"The diagram shows the event in three steps.","items":[
- {"id":"cross-1","q":"An older woman with a walking stick asks for your arm at the edge of the road."},
- {"id":"cross-2","q":"You look both ways with two buttons, and you see the cars that are coming."},
- {"id":"cross-3","q":"You choose the moment to cross. If a car is too close, your Sim waits. Nobody is ever hit."},
- {"id":"cross-4","q":"The game has no older people yet. Claude makes one and shows you a picture before using it."}]},
-{"id":"others","chapter":"events","tag":"Diagram","title":"Six more events","lead":"Each box is one more event for the street, with the small game inside it.","items":[
- {"id":"others-1","q":"A lost dog. You read three clues from people and work out where it is."},
- {"id":"others-2","q":"A flat tyre. You put the steps for changing the wheel in the right order."},
- {"id":"others-3","q":"A visitor who is lost. You give directions on the map, and you can do it in French."},
- {"id":"others-4","q":"A shopping bag that breaks. You pick up the food and check the change on the receipt."},
- {"id":"others-5","q":"A burst water pipe. You turn the pieces of pipe until the water flows the right way."},
- {"id":"others-6","q":"A bird with a hurt wing. You take it to the animal rescue and choose the right care."}]},
-{"id":"often","chapter":"events","tag":"Diagram","title":"How often things happen","lead":"Only one event happens at a time, and never while your Sim is asleep or at work.","items":[
- {"id":"often-1","q":"How often should an event happen in the street?","options":["About once in each game day","Two or three times in each game day","Only now and then, as a surprise"],"plan":0},
- {"id":"often-2","q":"How many of the events should have a question or a puzzle to learn from?","options":["Most of them. Some are only for fun","All of them","Only a few"],"plan":0}]},
-{"id":"reach","chapter":"reach","tag":"Diagram","title":"From this Mac to everyone","lead":"The diagram shows the three steps before everyone plays the new version.","items":[
- {"id":"reach-1","q":"You play the new version on this Mac first, and you tell Claude what is wrong."},
- {"id":"reach-2","q":"Then people you know play it for a few days, and you pass on what they say."},
- {"id":"reach-3","q":"Then it replaces the game on games.nodegx.io, after you say yes. Saved games carry on, and nobody has to start again."}]},
-{"id":"known","chapter":"reach","tag":"Diagram","title":"How people you know play it first","lead":"The game's website shows every game in its list. People you know need a way to play the new version before it is in the list.","items":[
- {"id":"known-1","q":"How should people you know get the new version?","options":["From a link to a page that is not in the list","On this Mac, when they visit","Skip this step and publish for everyone"],"plan":0}]},
-{"id":"end","chapter":"end","tag":"","title":"Finish","lead":"","items":[]}
-]}
+{
+ "id": "2026-12-22-life-sim-street-plan",
+ "title": "The plan for the Life Sim's street, shops and menus",
+ "tab": "Life Sim plan",
+ "intro": "This page shows the plan for the next version of the Life Sim, one screen at a time. Each screen has a picture with numbered points, or a question. Say if each point is right, or type what should change. Claude builds the street, the shops and the menus after you approve.",
+ "chapters": [
+  {
+   "id": "menus",
+   "name": "The menus"
+  },
+  {
+   "id": "shops",
+   "name": "The shops"
+  },
+  {
+   "id": "street",
+   "name": "The street"
+  },
+  {
+   "id": "events",
+   "name": "Things that happen"
+  },
+  {
+   "id": "reach",
+   "name": "How it reaches people"
+  },
+  {
+   "id": "end",
+   "name": "Finish"
+  }
+ ],
+ "scenes": [
+  {
+   "id": "menu",
+   "chapter": "menus",
+   "tag": "Mockup",
+   "title": "The screen with the menus put away",
+   "lead": "This mockup puts the new menus over a real picture of the game. The home, the garden and the clear windows in the picture are already built.",
+   "try": "Click the buttons at the bottom, or click \"Show today's screen\" to compare.",
+   "items": [
+    {
+     "id": "menu-1",
+     "q": "Your Sim's face is in the bottom left corner. The ring around the face shows the mood. A need appears next to the face only when it is low, such as hunger in this picture."
+    },
+    {
+     "id": "menu-2",
+     "q": "One row of large buttons with words on them is at the bottom: Me, Go out, Home, Dreams and More."
+    },
+    {
+     "id": "menu-3",
+     "q": "The day, the time, the money and the pause and speed buttons share one small strip at the top right."
+    },
+    {
+     "id": "menu-4",
+     "q": "Only one panel can be open at a time. It closes when you click the game, press Escape or click the same button again."
+    },
+    {
+     "id": "menu-5",
+     "q": "\"More\" holds what you rarely need: the life story, the settings and starting a new game."
+    }
+   ]
+  },
+  {
+   "id": "menupick",
+   "chapter": "menus",
+   "tag": "Mockup",
+   "title": "A row of buttons, or a phone",
+   "lead": "There are two ways to put the menus away. The plan uses the row of buttons, because every button shows its word without a click.",
+   "try": "Click \"Row of buttons\" or \"Phone\" under the picture.",
+   "items": [
+    {
+     "id": "menupick-1",
+     "q": "Which way should the menus open?",
+     "help": "With the phone, the corner holds one phone picture. A click opens it, and each menu is an app on the phone.",
+     "options": [
+      "A row of buttons",
+      "A phone in the corner"
+     ],
+     "plan": 0
+    }
+   ]
+  },
+  {
+   "id": "shops",
+   "chapter": "shops",
+   "tag": "Mockup",
+   "title": "A shopping street",
+   "lead": "This picture was made in the game with its real people. The buildings are made from the city pack that you let Claude download, and the children are new. The shop fronts are a first version.",
+   "items": [
+    {
+     "id": "shops-1",
+     "q": "The first shops are the animal rescue, the clothes shop, the Home Store, the bakery and the plant shop."
+    },
+    {
+     "id": "shops-2",
+     "q": "You reach the shops by walking off the end of your own street, or by clicking \"Go out\" and choosing the shops."
+    },
+    {
+     "id": "shops-3",
+     "q": "You can see through the shop windows. Your Sim walks in through the open door, and you see the inside of the shop."
+    },
+    {
+     "id": "shops-4",
+     "q": "Other people from the town shop there too, and you can talk to them."
+    }
+   ]
+  },
+  {
+   "id": "inside",
+   "chapter": "shops",
+   "tag": "Mockup",
+   "title": "What you do in each shop",
+   "lead": "The picture shows two shop windows. The points say what you can do inside each shop.",
+   "items": [
+    {
+     "id": "inside-1",
+     "q": "Clothes shop: your Sim tries the clothes on, and you see them on your Sim before you pay."
+    },
+    {
+     "id": "inside-2",
+     "q": "Home Store: the furniture stands in the shop. You click a thing to see its price and buy it. It is waiting at home, ready for you to place."
+    },
+    {
+     "id": "inside-3",
+     "q": "Animal rescue: you meet the cats and dogs, stroke them, and choose one to adopt."
+    },
+    {
+     "id": "inside-4",
+     "q": "Bakery: you buy bread and cakes, and you count out the coins to pay."
+    },
+    {
+     "id": "inside-5",
+     "q": "Plant shop: you buy seeds and plants for the garden and the flower beds."
+    }
+   ]
+  },
+  {
+   "id": "buy",
+   "chapter": "shops",
+   "tag": "Diagram",
+   "title": "The buy menu at home",
+   "lead": "If everything can still be bought from home, nobody needs to visit the shops. The plan takes the buy menu out of the home.",
+   "items": [
+    {
+     "id": "buy-1",
+     "q": "What should happen to the buy menu at home?",
+     "help": "In every case, you can still move and sell your furniture at home.",
+     "options": [
+      "Take it out. You buy everything in the shops",
+      "Keep a small one for basic things, such as a bed and a cooker",
+      "Keep it as it is today"
+     ],
+     "plan": 0
+    }
+   ]
+  },
+  {
+   "id": "little",
+   "chapter": "street",
+   "tag": "Mockup",
+   "title": "Small things to do outside",
+   "lead": "The picture is the park with its new buildings. The children and the older man are new people for the town, and they are not in the game yet. The points are new things to add in the park and on the streets.",
+   "items": [
+    {
+     "id": "little-1",
+     "q": "A fountain where you can throw in a coin and make a wish."
+    },
+    {
+     "id": "little-2",
+     "q": "Neighbours who walk their dogs. You can stop and stroke the dog."
+    },
+    {
+     "id": "little-3",
+     "q": "A chalk hopscotch on the pavement that your Sim can jump along."
+    },
+    {
+     "id": "little-4",
+     "q": "A small book cupboard where you leave a book and take another one."
+    },
+    {
+     "id": "little-5",
+     "q": "An ice cream van that comes on warm days."
+    },
+    {
+     "id": "little-6",
+     "q": "Litter to pick up and sort into the right recycling bins."
+    }
+   ]
+  },
+  {
+   "id": "cat",
+   "chapter": "events",
+   "tag": "Mockup",
+   "title": "A cat is stuck in a tree",
+   "lead": "This is an example of an event with a small game in it. The question is an example too.",
+   "try": "Choose a ladder.",
+   "items": [
+    {
+     "id": "cat-1",
+     "q": "A neighbour waves at you from the street. You choose to help or to walk on. Nothing bad happens if you walk on."
+    },
+    {
+     "id": "cat-2",
+     "q": "The small game is a question that fits what is happening. Its difficulty follows the school year that is set in the game."
+    },
+    {
+     "id": "cat-3",
+     "q": "A wrong answer gives a hint and another try."
+    },
+    {
+     "id": "cat-4",
+     "q": "When you help, the neighbour thanks you, likes you more, and mentions it the next time you meet."
+    },
+    {
+     "id": "cat-5",
+     "q": "The game does not show anyone climbing the ladder. The next thing you see is the cat, safe on the ground."
+    }
+   ]
+  },
+  {
+   "id": "fire",
+   "chapter": "events",
+   "tag": "Mockup",
+   "title": "A fire at the bakery",
+   "lead": "The fire fighter in the picture is a new person for the game. The fire engine is a first rough model, and Claude will make a better one.",
+   "items": [
+    {
+     "id": "fire-1",
+     "q": "Smoke comes from the bakery's kitchen. Everyone is already outside, and nobody is hurt."
+    },
+    {
+     "id": "fire-2",
+     "q": "The fire fighters ask you the way. You guide the fire engine through the streets on a small map, with left, right and straight on."
+    },
+    {
+     "id": "fire-3",
+     "q": "The bakery is closed for the rest of the day. It opens again the next morning, and the baker gives you a cake."
+    }
+   ]
+  },
+  {
+   "id": "cross",
+   "chapter": "events",
+   "tag": "Mockup",
+   "title": "Helping an older neighbour across the road",
+   "lead": "The picture shows your Sim and an older neighbour at the edge of the road. The three steps are under it.",
+   "items": [
+    {
+     "id": "cross-1",
+     "q": "An older neighbour asks for your help at the edge of the road."
+    },
+    {
+     "id": "cross-2",
+     "q": "You look both ways with two buttons, and you see the cars that are coming."
+    },
+    {
+     "id": "cross-3",
+     "q": "You choose the moment to cross. If a car is too close, your Sim waits. Nobody is ever hit."
+    },
+    {
+     "id": "cross-4",
+     "q": "The older neighbour is the man in the picture. You asked for an old lady, but the library that the game's people come from has no model that is clearly an older woman."
+    }
+   ]
+  },
+  {
+   "id": "others",
+   "chapter": "events",
+   "tag": "Diagram",
+   "title": "Six more events",
+   "lead": "Each box is one more event for the street, with the small game inside it.",
+   "items": [
+    {
+     "id": "others-1",
+     "q": "A lost dog. You read three clues from people and work out where it is."
+    },
+    {
+     "id": "others-2",
+     "q": "A flat tyre. You put the steps for changing the wheel in the right order."
+    },
+    {
+     "id": "others-3",
+     "q": "A visitor who is lost. You give directions on the map, and you can do it in French."
+    },
+    {
+     "id": "others-4",
+     "q": "A shopping bag that breaks. You pick up the food and check the change on the receipt."
+    },
+    {
+     "id": "others-5",
+     "q": "A burst water pipe. You turn the pieces of pipe until the water flows the right way."
+    },
+    {
+     "id": "others-6",
+     "q": "A bird with a hurt wing. You take it to the animal rescue and choose the right care."
+    }
+   ]
+  },
+  {
+   "id": "often",
+   "chapter": "events",
+   "tag": "Diagram",
+   "title": "How often things happen",
+   "lead": "Only one event happens at a time, and never while your Sim is asleep or at work.",
+   "items": [
+    {
+     "id": "often-1",
+     "q": "How often should an event happen in the street?",
+     "options": [
+      "About once in each game day",
+      "Two or three times in each game day",
+      "Only now and then, as a surprise"
+     ],
+     "plan": 0
+    },
+    {
+     "id": "often-2",
+     "q": "How many of the events should have a question or a puzzle to learn from?",
+     "options": [
+      "Most of them. Some are only for fun",
+      "All of them",
+      "Only a few"
+     ],
+     "plan": 0
+    }
+   ]
+  },
+  {
+   "id": "reach",
+   "chapter": "reach",
+   "tag": "Diagram",
+   "title": "From this Mac to everyone",
+   "lead": "The diagram shows the three steps before everyone plays the new version.",
+   "items": [
+    {
+     "id": "reach-1",
+     "q": "You play the new version on this Mac first, and you tell Claude what is wrong."
+    },
+    {
+     "id": "reach-2",
+     "q": "Then people you know play it for a few days, and you pass on what they say."
+    },
+    {
+     "id": "reach-3",
+     "q": "Then it replaces the game on games.nodegx.io, after you say yes. Saved games carry on, and nobody has to start again."
+    }
+   ]
+  },
+  {
+   "id": "known",
+   "chapter": "reach",
+   "tag": "Diagram",
+   "title": "How people you know play it first",
+   "lead": "The game's website shows every game in its list. People you know need a way to play the new version before it is in the list.",
+   "items": [
+    {
+     "id": "known-1",
+     "q": "How should people you know get the new version?",
+     "options": [
+      "From a link to a page that is not in the list",
+      "On this Mac, when they visit",
+      "Skip this step and publish for everyone"
+     ],
+     "plan": 0
+    }
+   ]
+  },
+  {
+   "id": "end",
+   "chapter": "end",
+   "tag": "",
+   "title": "Finish",
+   "lead": "",
+   "items": []
+  }
+ ]
+}

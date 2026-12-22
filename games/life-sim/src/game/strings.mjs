@@ -86,6 +86,7 @@ const TABLES = {
     'action.study': 'Study science',
     'action.dance': 'Dance',
     'action.phone': 'Call a friend',
+    'action.takePhoto': 'Take a photo of the pond',
     'action.text': 'Text a friend',
     'action.stretch': 'Stretch',
     'action.goHere': 'Go here',

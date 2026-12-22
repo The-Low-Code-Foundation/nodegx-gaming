@@ -29,8 +29,9 @@ async function unitModel(url) {
         if (url.includes('/furniture/')) for (const p of parts) for (const m of [p.material].flat()) polish(m);
         // Round 16, phase 6.1: the leaves the seasons recolour (dressing.mjs seasonLook).
         if (url.includes('/nature/')) for (const p of parts) grown(p.material);
+        if (url.includes('/city/')) for (const p of parts) builtOf(p.material);
         if (/\/(scenery|nature)\//.test(url)) seasonalScenery(url, parts.flatMap((p) => [p.material].flat()));
-        return { parts, size: size.clone().divideScalar(size.y) };
+        return { parts, size: size.clone().divideScalar(size.y), tall: size.y };
       })
     );
   return cache.get(url);
@@ -66,6 +67,15 @@ function grown(m) {
       normal = normalize(normalize(vNormal) * 1.1 + 0.6 * (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);`);
   };
   m.customProgramCacheKey = () => 'grown';
+}
+
+// Round 20: the town's buildings (assets/city/, put together by tools/city/build_city.py): each building's own brick and
+// paint (`tint`), and the kit's dark pictures lifted for our sun.
+const BUILT = { Brick: [1.5, 1.45, 1.45], Trim: [1.8, 1.85, 2.4], Paint: [2.2, 2.4, 2.8], Metal: [1.3, 1.3, 1.35], Slate: [1.3, 1.35, 1.5], Roof: [1.2, 1.2, 1.2] };
+export function builtOf(m) {
+  if (m.userData.built) return;
+  m.userData.built = true;
+  m.color.setRGB(...(BUILT[m.name] ?? [0.8, 0.82, 0.85]).map((v, k) => v * (m.userData.tint?.[k] ?? 1)));
 }
 
 // Round 11: the furniture pack's flat materials, by name, made to look like what they are: ceramic white and glossy
@@ -576,7 +586,8 @@ function sign(text, icon, colour) {
 // The buy menu (round 10) measures a thing under the pointer this way before it is bought.
 export async function measure(src, x, z, turn, fit, use = null, lift = 0) {
   const model = typeof src === 'string' ? await unitModel(src) : src;
-  const s = typeof fit === 'number' ? fit : fit.width / Math.max(model.size.x, model.size.z);
+  // No fit: as tall as it was made (the town's buildings, assets/city/).
+  const s = fit === null ? model.tall : typeof fit === 'number' ? fit : fit.width / Math.max(model.size.x, model.size.z);
   const obj = new THREE.Object3D();
   obj.position.set(x, lift || (use?.walkable ? 0.006 : 0), z);
   obj.rotation.y = turn;
@@ -785,7 +796,7 @@ const NATURE = {
   BirchTree_2: 'CommonTree_3', PineTree_1: 'Pine_1', Bush_1: 'Bush_Common', Bush_2: 'Bush_Common_Flowers', BushBerries_1: 'Bush_Common_Flowers',
   Plant_3: 'Fern_1', Grass: 'Grass_Wispy_Short', Flowers: 'Flower_3_Group', Rock_Moss_2: 'Rock_Medium_1', Rock_1: 'Rock_Medium_3'
 };
-const S = (n) => (NATURE[n] || n.startsWith('nature/') ? `assets/nature/${NATURE[n] ?? n.slice(7)}.gltf` : `assets/scenery/${n}.glb`);
+const S = (n) => (n.startsWith('city/') ? `assets/${n}.gltf` : NATURE[n] || n.startsWith('nature/') ? `assets/nature/${NATURE[n] ?? n.slice(7)}.gltf` : `assets/scenery/${n}.glb`);
 const Q = Math.PI / 2;
 
 // ---- the starter flat (7 × 6 m) ----
@@ -933,14 +944,23 @@ async function park(group, life = false) {
   scatter(['Grass'], 40, 0.25, 0.4, 0.2, { walkable: true });
   scatter(['Flowers'], 16, 0.35, 0.5, 0.5, { act: 'interact', label: 'Smell the flowers', offers: 'flowers' });
   // The town around it, outside the walkable square.
-  const B = ['2Story_Mat', '3Story_Balcony_Mat', '4Story_Mat', '2Story_Wide_Mat', '3Story_Slim_Mat', '2Story_Columns_Mat'];
-  for (let i = 0; i < 6; i++) P.push([S(B[i]), -15 + i * 6.5, -d / 2 - 6, 0, 7 + (i % 3) * 2.5]);
-  for (let i = 0; i < 4; i++) P.push([S(B[(i + 2) % 6]), -w / 2 - 6, -8 + i * 6.5, Q, 7 + (i % 2) * 3]);
-  for (let i = 0; i < 4; i++) P.push([S(B[(i + 4) % 6]), w / 2 + 6, -8 + i * 6.5, -Q, 7 + ((i + 1) % 3) * 2.5]);
+  const rows = [
+    [['Block_1', 12], ['House_1', 8], ['Block_2', 12], ['Block_4', 8], ['Block_5', 12]], // behind, left to right
+    [['Block_5', 12], ['House_2', 8], ['Block_1', 12]], // the left side
+    [['Block_3', 12], ['House_1', 8], ['Block_2', 12]] // the right side
+  ];
+  for (const [k, row] of rows.entries()) {
+    let at = -row.reduce((s, [, bw]) => s + bw, 0) / 2;
+    for (const [n, bw] of row) {
+      const mid = at + bw / 2;
+      P.push([S(`city/${n}`), k ? (k === 1 ? -1 : 1) * (w / 2 + 7.5) : mid, k ? mid : -d / 2 - 7.5, [0, Q, -Q][k], null]);
+      at += bw;
+    }
+  }
   const items = await furnish(group, P);
   items.push({ name: 'pond', footprint: new THREE.Box3(new THREE.Vector3(-13.6, 0, -10.6), new THREE.Vector3(-6.4, 0.1, -3.4)) });
   // The life game looks closer (round 9: from round 2's whole-park view the trees hid a couple on a date).
-  return { w, d, walls: [], items, cell: 0.5, view: life ? { target: [0, 0.5, 2], camera: [6, 10.5, 10], max: 30, fog: [34, 95] } : { target: [0, 0.5, 2], camera: [15, 14, 20], max: 48 }, starts: [], shadow: life ? 10 : 14 };
+  return { w, d, walls: [], items, cell: 0.5, view: life ? { target: [0, 0.5, 2], camera: [6, 10.5, 10], max: 30, fog: [34, 95] } : { target: [0, 0.5, 2], camera: [15, 14, 20], max: 48 }, starts: [], shadow: life ? 10 : 14, strolls: life };
 }
 
 // ---- an open-plan office (22 × 14 m) ----
@@ -1375,7 +1395,7 @@ export async function buildPlace(name, options) {
     ...p.items.flatMap((i) => i.hit ?? []), ...moving.flatMap((m) => m.hits ?? [])
   ];
   return {
-    name, group, floor, grid, yard, frontDoor, walls: p.walls, items: p.items.filter((i) => i.obj), view: p.view, bounds: { w: p.w, d: p.d }, starts: p.starts,
+    name, group, floor, grid, yard, frontDoor, strolls: p.strolls, walls: p.walls, items: p.items.filter((i) => i.obj), view: p.view, bounds: { w: p.w, d: p.d }, starts: p.starts,
     clickable: clicks(),
     door: gate || frontDoor,
     // Round 15: the street's fronts, name boards and party balloons (dressing.mjs dressStreet).

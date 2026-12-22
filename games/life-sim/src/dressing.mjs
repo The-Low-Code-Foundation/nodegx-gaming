@@ -969,7 +969,7 @@ export async function dressHome(group, walls, furnish, S) {
   lampGlow(group, [[-10.3, 3.45, -4], [-10.3, 3.45, 8]]);
   // Houses across the road.
   // Two houses across the road (two models: each is 3.5–5k triangles in 9 parts).
-  for (const [z, n] of [[-6, '2Story_Mat'], [4, '2Story_Wide_Mat']]) P.push([S(n), -21, z, Math.PI / 2, 7.5]);
+  for (const [z, n] of [[-6, 'House_1'], [4, 'House_2']]) P.push([S(`city/${n}`), -21, z, Math.PI / 2, null]);
   // The trees, for the camera to see past.
   const items = await scenery(group, furnish, P);
   return { fade: items.filter((i) => TREE.test(i.name)), yard: gardenOf({ hedge: -7.4, right: 8.6, back: -7.2, front: 7.4, doorZ: 1.45, beds, blocks: [boxAt(-8.0, 2.35, 0.4, 0.5)], items }) };
@@ -1039,7 +1039,7 @@ export async function dressHouse(group, walls, furnish, S, spec) {
   flowerBed(group, w / 2 + 1.0, 0, Math.min(d - 1, 6), 0.5, Math.PI / 2, 6 + d);
   P.push([S('Streetlight_Single'), -w / 2 - 6.8, -4, 0, 3.8], [S('Streetlight_Single'), -w / 2 - 6.8, 8, 0, 3.8]);
   lampGlow(group, [[-w / 2 - 6.8, 3.45, -4], [-w / 2 - 6.8, 3.45, 8]]);
-  for (const [z, n] of [[-7, '2Story_Mat'], [5, '2Story_Wide_Mat']]) P.push([S(n), -w / 2 - 17.5, z, Math.PI / 2, 7.5]);
+  for (const [z, n] of [[-7, 'House_2'], [5, 'House_1']]) P.push([S(`city/${n}`), -w / 2 - 17.5, z, Math.PI / 2, null]);
   if (spec.forSale) {
     const sign = saleSign(spec.street);
     sign.position.set(-w / 2 - 2.0, 0, doorZ + 1.3);
@@ -1294,8 +1294,8 @@ export async function dressOffice(group, walls, furnish, S) {
   for (let x = -9; x <= 9; x += 1.5) P.push([S('Bush_1'), x, -6.9, r() * 6, 1.0 + r() * 0.2]);
   for (const z of [-6, 0, 6]) P.push([S('Streetlight_Single'), -11.6, z, 0, 4]);
   lampGlow(group, [-6, 0, 6].map((z) => [-11.6, 3.65, z]));
-  // Towers behind: one model, four of them (instancing makes the copies nearly free; each model is 9 parts).
-  for (const [x, z, turn, h] of [[-10, -18, 0, 12], [2, -18, 0, 14], [12, -18, 0, 11], [-24, -2, Math.PI / 2, 13]]) P.push([S('4Story_Mat'), x, z, turn, h]);
+  // Offices behind: two models, two of each.
+  for (const [x, z, turn, n] of [[-12, -18, 0, 'Block_3'], [0, -18, 0, 'Block_5'], [12, -18, 0, 'Block_3'], [-25, -2, Math.PI / 2, 'Block_5']]) P.push([S(`city/${n}`), x, z, turn, null]);
   return (await scenery(group, furnish, P)).filter((i) => TREE.test(i.name));
 }
 
@@ -1372,6 +1372,8 @@ export function dressPark(group) {
   if (!DOM) return;
   group.add(ground('grass', 160, 140, 0, 0, -0.03));
   group.add(ground('gravel', 36, 2.4, 0, 0, 0.004), ground('gravel', 2.4, 28, 0, 0, 0.0045));
+  // The pavement the town's buildings stand on (world.mjs `park`).
+  group.add(ground('paving', 46, 4.6, 0, -16.3, -0.018), ground('paving', 4.6, 28, -20.3, 0, -0.018), ground('paving', 4.6, 28, 20.3, 0, -0.018));
   const plaza = new THREE.Mesh(new THREE.CircleGeometry(4.5, 48).rotateX(-Math.PI / 2), floor('paving', 9, 9));
   plaza.position.y = 0.006;
   plaza.receiveShadow = true;

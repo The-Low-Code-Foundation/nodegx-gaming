@@ -124,6 +124,8 @@ const PROPS = {
   glass: () => group(mesh(new THREE.CylinderGeometry(0.032, 0.028, 0.11, 14), M.glass), mesh(new THREE.CylinderGeometry(0.028, 0.025, 0.08, 14), M.juice, [0, -0.012, 0])),
   mug: () => group(mesh(new THREE.CylinderGeometry(0.04, 0.036, 0.09, 14), M.mug), mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.005, 14), M.cocoa, [0, 0.043, 0]), mesh(new THREE.TorusGeometry(0.025, 0.007, 6, 12), M.mug, [0.045, 0, 0], [0, 0, Math.PI / 2])),
   phone: () => group(mesh(new THREE.BoxGeometry(0.07, 0.008, 0.145), M.phone), mesh(new THREE.PlaneGeometry(0.062, 0.13), M.screen, [0, 0.0045, 0], [-Math.PI / 2, 0, 0])),
+  // Round 20: a small camera: the lens looks along +Z, away from the face; the back's screen is on -Z.
+  camera: () => group(mesh(new THREE.BoxGeometry(0.115, 0.068, 0.03), M.phone), mesh(new THREE.CylinderGeometry(0.026, 0.028, 0.03, 20), M.steel, [-0.012, 0, 0.028], [Math.PI / 2, 0, 0]), mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.004, 20), M.screen, [-0.012, 0, 0.044], [Math.PI / 2, 0, 0]), mesh(new THREE.PlaneGeometry(0.08, 0.05), M.screen, [0, 0, -0.0155], [0, Math.PI, 0])),
   // Open, its spine along Z, the pages up (+Y) in a shallow V.
   book: () => group(
     mesh(new THREE.BoxGeometry(0.12, 0.014, 0.17), M.pages, [-0.062, 0.012, 0], [0, 0, 0.14]), mesh(new THREE.BoxGeometry(0.12, 0.014, 0.17), M.pages, [0.062, 0.012, 0], [0, 0, -0.14]),
@@ -195,6 +197,17 @@ const UPRIGHT = new Set(['iceCream']);
 const BROUGHT = {
   iceCream: { bone: 'ls_head', hands: [{ side: 'right', at: [-0.075, -0.17, 0.21], pole: [-0.6, -1, -0.2], fingers: [1, 0, 0], palm: [0, 0, -1], curl: 50, thumb: 20, move: [[0, 0.957, -0.29], 0.094, 0.2, 1.6] }] }
 };
+// Round 20: the camera, held by both hands: between their fingertips each frame, looking the way the Sim looks.
+const BETWEEN = new Set(['camera']);
+function between(object, sim) {
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), q = new THREE.Quaternion(), p = new THREE.Quaternion();
+  const tip = (side, v) => sim.body.outer.getObjectByName(`Bip01_${side}_Finger11`)?.getWorldPosition(v);
+  return () => {
+    if (!tip('L', a) || !tip('R', b)) return;
+    object.position.copy(object.parent.worldToLocal(a.add(b).multiplyScalar(0.5)));
+    object.quaternion.copy(object.parent.getWorldQuaternion(p).invert().multiply(sim.group.getWorldQuaternion(q)));
+  };
+}
 function upright(object) {
   const base = object.quaternion.clone(), up = new THREE.Vector3(0, 1, 0), q = new THREE.Quaternion(), p = new THREE.Quaternion();
   return () => {
@@ -325,6 +338,7 @@ export class Props {
     object.rotation.set(rx, ry, rz);
     hand.add(holder);
     if (UPRIGHT.has(split(name)[0])) holder.userData.tick = upright(object);
+    if (BETWEEN.has(split(name)[0])) holder.userData.tick = between(object, l.sim);
     const brought = BROUGHT[split(name)[0]], bone = brought && l.sim.body.outer.getObjectByName(brought.bone);
     if (bone) {
       const frame = new THREE.Object3D();

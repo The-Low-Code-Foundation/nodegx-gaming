@@ -143,12 +143,14 @@ export class Life {
     this.say('ui.work.off');
   }
 
-  // Round 20: how they walk there: slowly when tired or sad, running when they can't wait for the toilet, are off to work,
-  // or are out in the rain (`raining`, the page's). A few steps are always walked (sim.mjs `walk`).
+  // Round 20: how they walk there: slowly when tired or sad, running when they can't wait for the toilet or are out in the
+  // rain (`raining`, the page's), briskly to work, and at a stroll when they are happy in the park (`strolls`, world.mjs). A few steps are always walked (sim.mjs `walk`).
   pace(offer) {
     if ((offer.gives?.bladder ?? 0) > 0 && this.needs.bladder < 18) return 'mc_jog';
     if (this.needs.energy < 20 || this.mood.emotion === 'sad') return 'mc_walkSlow';
-    return offer.id === 'goToWork' || (offer.act !== 'splash' && this.raining?.()) ? 'mc_jog' : 'Walk_Loop';
+    if (offer.act !== 'splash' && this.raining?.()) return 'mc_jog';
+    if (offer.id === 'goToWork') return 'mc_walkFast';
+    return this.place?.strolls && /appy$/.test(this.mood.emotion) ? 'mc_stroll' : 'Walk_Loop';
   }
 
   startShift(endsAt) {

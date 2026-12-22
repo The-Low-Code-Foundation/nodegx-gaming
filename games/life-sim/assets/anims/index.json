@@ -351,6 +351,70 @@
    "seconds": 0.77,
    "travel": 307.47,
    "bytes": 56920
+  },
+  {
+   "name": "call",
+   "gender": "f",
+   "file": "f_cell_phone_talk_02.glb",
+   "seconds": 34.4,
+   "travel": 0,
+   "bytes": 315584
+  },
+  {
+   "name": "call",
+   "gender": "m",
+   "file": "m_cell_phone_talk_01.glb",
+   "seconds": 31.9,
+   "travel": 0,
+   "bytes": 288740
+  },
+  {
+   "name": "photo",
+   "gender": "f",
+   "file": "f_take_picture.glb",
+   "seconds": 8.43,
+   "travel": 0,
+   "bytes": 128780
+  },
+  {
+   "name": "photo",
+   "gender": "m",
+   "file": "m_take_picture.glb",
+   "seconds": 8.5,
+   "travel": 0,
+   "bytes": 117116
+  },
+  {
+   "name": "stroll",
+   "gender": "f",
+   "file": "f_walk_stroll_01.glb",
+   "seconds": 1.4,
+   "travel": 92.62,
+   "bytes": 60656
+  },
+  {
+   "name": "stroll",
+   "gender": "m",
+   "file": "m_walk_stroll_01.glb",
+   "seconds": 1.57,
+   "travel": 69.32,
+   "bytes": 67028
+  },
+  {
+   "name": "walkFast",
+   "gender": "f",
+   "file": "f_walk_fast_01.glb",
+   "seconds": 1.03,
+   "travel": 153.05,
+   "bytes": 58112
+  },
+  {
+   "name": "walkFast",
+   "gender": "m",
+   "file": "m_walk_fast_01.glb",
+   "seconds": 1.07,
+   "travel": 149.54,
+   "bytes": 58648
   }
  ]
 }

@@ -27,3 +27,18 @@ The front door opens by itself as someone comes up to it: nobody's hand is on th
 - Every usable thing in the home, office, park and street can still be walked to from the door (127 things). Pass.
 - Running in the rain, from the side and the front, on two women. Pass. Not looked at on a man.
 - The new plants take about a tenth of the frame rate in the park on a Mac. Not measured on a tablet.
+
+## City buildings, new movements, new people
+
+Checked in the browser at 1280 × 800.
+
+- Park in summer, in snow and at 22:00; the homes' street side; behind the office. Pass.
+- Frame rate in the park with the buildings shown and hidden, in turn, on a busy Mac: 19.3 and 19.7 in the last of three
+  pairs. The first pair was 12.8 and 19.9, the second 18.6 and 17.8, so small differences would not show. Not measured on
+  a tablet.
+- A phone call, on a woman and a man, from the front and the side: the phone is at the ear. Pass.
+- Taking a photo, on a man, from the front and the side: both hands on the camera, the lens outwards. Pass. The woman was
+  looked at before the camera was moved between the hands, not after.
+- Strolling and walking briskly, on a woman and a man: a foot on the ground moves at 0.1 m a second or less. Pass.
+- The new people, standing, from the front, in the park and the trial street: feet on the ground. Not looked at walking,
+  except the girl in a still.
