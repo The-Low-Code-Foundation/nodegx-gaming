@@ -15,10 +15,18 @@ the cheek and a wedding; nobody ages or dies.
 - **Click the floor** to walk there. **Click a thing** (the fridge, the bed, the couch, a person) to see what you can
   do with it; what you pick goes on the to-do list at the bottom.
 - **Drag** to look around; scroll to zoom. Walls drop when they are in the way.
-- The clock (top left) has pause and three speeds. **Buy things** opens the shop.
-- The places bar at the top switches between Home, Work, the Park and **the street** (each new game names its own). Walk down it, click a
-  house's door to knock, go to a party (or gatecrash it), or look round a house for sale; 🗺️ opens the town map.
-- **Free will** (bottom left) lets your Sim choose for itself when you have nothing planned.
+- The strip at the top right has the day, the money, pause and three speeds. Your Sim's face, bottom left, shows the mood,
+  and a need appears beside it when it is low.
+- The buttons at the bottom: **Me** (needs, job, skills, friends, phone), **Go out**, **Home** (move, place or sell furniture,
+  throw a party), **Dreams** and **More** (life story, settings, a new game).
+- **The shops** are off the end of your street, or under Go out: try on clothes, choose furniture, adopt a pet, count out coins
+  at the bakery, buy seeds. What you buy waits at home.
+- Outside there is a fountain, hopscotch, a book cupboard, litter to sort, an ice cream van on warm days, and dogs to stroke.
+  About once a day **someone needs a hand**: a cat in a tree, a flat tyre, smoke at the bakery, a road to cross. Go and see, or
+  walk on.
+- **Go out** takes your Sim to the park, the shops or **your street** (each new game names its own). Walk down it, click a
+  house's door to knock, go to a party (or gatecrash it), or look round a house for sale.
+- **Free will** (under More) lets your Sim choose for itself when you have nothing planned.
 - A new game starts with **Make your Sim** (traits, school year, birthday), then how the life begins and what your Sim
   dreams of. The game saves in this browser as you play. The start screen offers to carry on or begin again.
 
@@ -29,7 +37,7 @@ Settings (French school years, CP to 5e: ages 6 to 12). At the boulangerie the m
 
 Playable end to end, built over fourteen rounds of play-testing on a laptop and a tablet, plus a fifteenth: Sunny Lane
 as a street to walk down. Not done: the tablet needs a measured performance pass for big parties (and the street), a
-inside walls for bigger houses, a walk-round furniture shop. A couple who live together share a double bed (from the
+inside walls for bigger houses. A couple who live together share a double bed (from the
 shop) and sleep side by side. Round 16 (see [ROADMAP.md](ROADMAP.md)): every new game has its own town (street name,
 houses, prices, neighbours), a choice of five ways to begin (or "surprise me"), and Sims with three personality traits
 and favourite things. Phase 2: each Sim has a dream to work towards (a big family, the top of the career, a dream
@@ -50,7 +58,9 @@ people and a contest for a rosette; and weekends bring lie-ins, trips to the par
 kick-about. Round 17, polish: the café, the vet's and the bakery have their own little moments (a regular's "usual", a
 box of kittens, a queue out of the door), the pet has its own (a ball dropped at your feet, a stolen sock) and its own
 wishes, a dog can be taken for a walk to the park, the career dream names your own job's titles, eating your favourite
-food is a treat, and wearing your favourite colour cheers you up.
+food is a treat, and wearing your favourite colour cheers you up. Round 21: the menus put away behind five buttons, a
+shopping street with five shops to walk into, small things to do outside, and neighbours who need a hand, most with a little
+puzzle pitched at the school year. The shops have no shopkeepers yet: you pay by yourself.
 
 ## Christmas mode
 

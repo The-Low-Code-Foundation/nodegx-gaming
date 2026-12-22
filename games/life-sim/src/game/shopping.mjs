@@ -163,10 +163,11 @@ export function makeShopping(g) {
   function catalogue(l) {
     const draw = () => {
       const tabs = SHOP_KINDS.map((k) => `<button data-kind="${k}" class="${k === shelf ? 'on' : ''}">${t(`shop.kind.${k}`)}</button>`).join('');
-      const rows = SHOP.filter((s) => s.kind === shelf && onSale(s)).map((s) => `<div class="offer"><div class="big">${s.icon}</div><div><b>${t(`shop.${s.id}`)}</b><div>${t(`shop.${s.id}.does`)}</div></div><button class="go" data-buy="${s.id}" ${household.money < s.price ? 'disabled' : ''}>${coin(s.price)}</button></div>`).join('');
+      const rows = SHOP.filter((s) => s.kind === shelf && onSale(s)).map((s) => `<div class="offer"><div class="big">${s.icon}</div><div><b>${t(`shop.${s.id}`)}</b><div>${t(`shop.${s.id}.does`)}</div></div><button class="go" data-buy="${s.id}" ${household.money < s.price ? 'disabled' : ''}>${coin(s.price)}</button></div>`).join('') + (shelf === 'lovely' && g.gardenTree ? g.gardenTree.row(coin) : '');
       openCard(l, 'catalogue', `<h2>📖 ${t('shops.catalogue')}</h2><p class="intro">${t('shops.catalogue.intro', { coins: household.money })}</p><div class="tabs">${tabs}</div><div class="rows">${rows}</div><div class="actions"><button id="card-close">${t('ui.shop.done')}</button></div>`);
       for (const b of $('card').querySelectorAll('[data-kind]')) b.onclick = () => ((shelf = b.dataset.kind), draw());
       for (const b of $('card').querySelectorAll('[data-buy]')) b.onclick = () => buy(l, b.dataset.buy) && draw();
+      if ($('garden-tree')) $('garden-tree').onclick = () => (g.gardenTree.buy(), draw());
       $('card-close').onclick = closeCard;
     };
     draw();

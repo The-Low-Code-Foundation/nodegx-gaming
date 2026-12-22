@@ -8,7 +8,7 @@
 //   - everyone out of doors in a padded coat, a knitted hat with a bobble and a scarf, and a Santa hat at a Christmas
 //     party at home (winter.mjs, page.mjs `winterTick`);
 //   - a Christmas tree with twinkling lights to buy (shop.mjs `xmasTree`, world.mjs `XMAS_TREE`; hang baubles on it or
-//     look at the lights: actions.mjs `xmasTree`), and a big one for the garden (`GARDEN`, the shop's lovely tab);
+//     look at the lights: actions.mjs `xmasTree`), and a big one for the garden (`GARDEN`, the Home Store's catalogue);
 //   - a Christmas present for anyone (social.mjs `xmasGift`: the page asks which, from `PRESENTS`) or the pet
 //     (pets.mjs `petPresent`, `PET_PRESENT`);
 //   - a Christmas party at home: the usual party (town.mjs HOME_PARTY) with paper chains and baubles (dressing.mjs

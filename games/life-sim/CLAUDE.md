@@ -29,6 +29,12 @@ Time: one game minute a second at speed 1 (`SPEEDS` in `life.mjs`). Every need n
   older test versions `lifeHome` and friends build on), the made-in-code models (`MADE`: fridge, TV, telescope, cot,
   camp bed), `furnish` (loads, fits and instances models), the walk grid (`makeGrid`), `houseFurniture` (a town
   house's layout), `STATIONS` (the office's work stations).
+- `shops.mjs` (round 21): the shopping street (`lifeShops`): `SHOPS` (the five shops, their places and colours, and `fill`,
+  what stands in each), the road, the crossing and the square.
+- `little.mjs` (round 21): the models of the small things outside (fountain, hopscotch, book cupboard, bins, litter, the
+  van) and `SPOTS`, where they stand in the park, on the home street and by the shops.
+- `stage.mjs` (round 21): what is only seen during a street event: the shops' cars, smoke, water, the fire engine, the car
+  with a flat tyre, the ladder, the branch a cat can sit on (`perch`).
 - `dressing.mjs`: everything only looked at: painted floor and wall textures, the sky and the sun, windows, the
   garden and street, party decorations (`partyDecor`), the pond and its ducks, lamp glow, Sunny Lane's house fronts
   (`dressStreet`: name boards, For sale boards and party balloons the page shows and hides), the weather (`weatherLook`:
@@ -39,6 +45,10 @@ Time: one game minute a second at speed 1 (`SPEEDS` in `life.mjs`). Every need n
 - `page.mjs`: the page. Builds the places, loads people, runs the main loop, and draws every panel and card: the
   start screen, the shop, the town card, friends, work-station questions, the baby, moving furniture, saving. Large
   (about 2,000 lines); search it by the data name you are working on.
+- `menus.mjs` (round 21): the row of buttons (`SHEETS`), the one panel they open, and the face in the corner.
+- `shopping.mjs` (round 21): what is done in the shops (`SHOP_OFFERS`, `BAKERY`, `SEEDS`), the cards, the townspeople shopping.
+- `outside.mjs` (round 21): the small things to do outside (`LITTLE_OFFERS`), the van, the neighbours' dogs.
+- `scenes.mjs` (round 21): someone in the street needs a hand (`SCENES`), and `minigames.mjs`: their little games (`GAMES`).
 - `life.mjs`: `Life`, one Sim's mind: needs over time, moodlets, the to-do list, free will (scores every offer by
   what it gives), interactions with another Sim, going to work, emergencies.
 - `needs.mjs`: `NEEDS`, `MOODLETS`, `EMOTIONS`, `moodOf`.
@@ -114,7 +124,8 @@ weekday stays the game's own), `?birthday=today|1…28` (the first Sim's birthda
    `offers` borrows the offers of an existing thing; use `{ decor: true }` for something only looked at.
 3. Add its words to the `en` table in `src/game/strings.mjs`: `'shop.armchair': 'An armchair'` and
    `'shop.armchair.does': 'Somewhere comfy to sit'`.
-4. Reload: it is in the shop's tab named by `kind`.
+4. Reload: it is in the Home Store's catalogue (the desk in the shop), on the tab named by `kind`. To have it stand in the
+   shop too, add its id to the Home Store's list in `src/shops.mjs`.
 
 ## How to add an activity (something a thing lets a Sim do)
 
@@ -434,12 +445,56 @@ Checks: [tests/r19-list.md](tests/r19-list.md).
   `BUILDINGS` table is the buildings: width, depth, brick, storeys, roof). They have no backs. A place names one
   `S('city/Block_1')` with a `null` fit (they are already in metres); world.mjs `BUILT` lifts their colours. `Over_1…5`
   are only the floors over a shop, from 3.2 m up.
-- Not in the game yet: `tools/high-street-art.mjs` (a trial shopping street) and `tools/extras.mjs` (the five people in
-  `assets/extras/`: two fire fighters, an older man, two children), for pictures. Both headers say how to show them.
+- `tools/high-street-art.mjs` (the first trial of a shopping street) and `tools/extras.mjs` (the people in `assets/extras/`)
+  are for pictures; their headers say how to show them. The two children in `assets/extras/` are not in the game yet.
 - Anything the start screen uses must be declared above `start = await startScreen(...)` in page.mjs. Two things that were
   not (`everyone`, `calendarOn`) stopped every new game; play one from the start screen before pushing.
 
 Checks: [tests/r20-garden.md](tests/r20-garden.md).
+
+## Round 21: menus put away, a shopping street, things to do outside, and neighbours who need a hand
+
+- The screen (`index.html`, `menus.mjs`, the end of `life.css`): the Sim's face bottom left (the ring is the mood; a need
+  shows beside it from `LOW` down), one strip top right, and five buttons (`SHEETS`), each opening the one panel (`#sheet`).
+  A panel closes on a click on the game, Escape, or its own button. `body.playing` is set once the game is there.
+- There is no buy menu at home. What is bought goes into `storage`, and Home → "Place what you bought" puts it out;
+  `setHomeMode('move' | 'sell')` is moving and selling by clicking on things.
+- The shops are one place (`places.shops`), built the first time someone goes (`shopsPlace()`): by a signpost at either end
+  of the home street (offers `toShops`), or Go out. The insides are part of the street: `shopAt(position)` says which
+  shop a point is in, and `inside` (shops.mjs) takes the front and the floors above off the one your Sim is in.
+- A street event (`scenes.mjs`): `tick` starts at most one a day from an hour the day's dice choose, only while your Sim is
+  free (`eventFree`), never asleep or at work. The banner is `#help`. `begin` → `stage` (the things, the neighbour) →
+  `open` (the card with the game) → `solved` → `end`. Walking on, or waiting too long, costs nothing. The save's `street`
+  keeps the day, what came last, who was helped (they mention it once), and the bakery's closed day and cake.
+- The little games take a level from the school year (`0`: CP and CE1, `1`: CE2 and CM1, `2`: CM2, 6e, 5e). A wrong
+  answer gives a hint and another try; none can be lost.
+- `madeModel` (world.mjs) keeps the height it was made at (`tall`), so a made model can be placed with a `null` fit.
+- New in the save, all optional (still v10): `street`, `wish`, `seeds`, `beds`, and a Sim's closet and litter.
+- URL switches: `?scenes=1` (street events on a test URL), `?scene=<id>` (that one at once).
+
+### How to add a shop
+
+1. In `src/shops.mjs`, an entry in `SHOPS` (`x` and `w` in metres along the street, colours, and a `fill` function that
+   returns the placements inside; copy `plants`). Move or widen the street (`SHOPS_SIZE`) if there is no room.
+2. What a thing in it does: an offer in `SHOP_OFFERS` (`shopping.mjs`), with `opens: '<card>'` for a card, and that card.
+3. Its words: `shops.<id>`, `shops.<id>.closed`, `action.<offer>`.
+
+### How to add a small thing to do outside
+
+A model in `little.mjs`, a placement in `SPOTS`, its offers in `LITTLE_OFFERS` (`outside.mjs`), and `action.<offer>`.
+
+### How to add a street event
+
+1. An entry in `SCENES` (`scenes.mjs`; the fields are at the top of the file). `at` gives a place for the neighbour in
+   `shops`, `street` or `park`; `game` names one of `GAMES`, or `fun` lists things to do together.
+2. Its words: `scene.<id>.title`, `.wave`, `.story`, `.done`, `.again`, and `diary.scene.<id>`.
+3. If there is something to see, an entry in `STAGES`: `set(s)` puts it there (use `add(s, …)`, so it goes away by itself),
+   `solved(s)` shows the end, `shot` places the camera.
+4. A new kind of little game is a function in `GAMES` (`minigames.mjs`): `(box, { t, level, random, data, done })`; it draws
+   in `box` and calls `done()` when it is right. Make its puzzle in a function of its own and add it to
+   `tests/r21-minigames.mjs`, so that every one can be won.
+
+Checks: [tests/r21-street.md](tests/r21-street.md), and `node tests/r21-minigames.mjs`.
 
 ## Christmas mode
 

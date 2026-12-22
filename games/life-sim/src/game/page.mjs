@@ -3076,7 +3076,7 @@ function christmasMorningTick() {
   }
   save();
 }
-// The tree in the garden (christmas.mjs GARDEN, bought from the shop's lovely tab): outside the home's front, right of
+// The tree in the garden (christmas.mjs GARDEN, in the Home Store's catalogue): outside the home's front, right of
 // the patio, taller than the one indoors. Made again whenever the home is (a move, an extension).
 let gardenTree = null;
 function madeObject(model, height) {
@@ -4238,6 +4238,11 @@ function makeRoom() {
 }
 // ---- the shops (round 21: shopping.mjs, shops.mjs) ----
 shopping = makeShopping({
+  // The big Christmas tree for the garden (christmas.mjs GARDEN), in the Home Store's catalogue at Christmas.
+  gardenTree: xmas ? {
+    row: (coin) => `<div class="offer"><div class="big">🎄</div><div><b>${t('xmas.garden')}</b><div>${t('xmas.garden.does')}</div></div><button class="go" id="garden-tree" ${xmasState.garden || household.money < GARDEN.price ? 'disabled' : ''}>${xmasState.garden ? '✓' : coin(GARDEN.price)}</button></div>`,
+    buy: buyGardenTree
+  } : null,
   $, t, places, street, household, storage, pets, lives, everyone, npcs, skillsOn, xmas, camera, controls, offersFor,
   openCard, closeCard, toast, milestone, save, openLook, adoptPet, drawPet, petPlay, strokeHands, sownFlowers, appear, vanish, workDayNow, yearOf,
   basketPoint: (pet, near = false) => basketPoint(pet, near ? BY_HAND : IN_BASKET), isGuest: (o) => guests.some((g) => g.life === o), closed: (id) => !!scenes?.closed(id), busy: (o) => !!scenes?.busy(o) || !!outside?.busyWith(o),
