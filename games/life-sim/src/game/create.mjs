@@ -22,7 +22,7 @@ export function lookControls(el, { folk, t, who, look, names, onChange, body = f
   const chip = (kind, j) => {
     const name = j === who ? null : folk.cast[j].name;
     const on = (lender(kind) ?? null) === name;
-    return `<button data-${kind}="${j}" class="${on ? 'on' : ''}">${j === who ? t('ui.look.own') : kind === 'outfit' && outfitName ? outfitName(j) : t('ui.look.whose', { name: names[j] })}</button>`;
+    return `<button data-${kind}="${j}" class="${on ? 'on' : ''}">${j === who ? t('ui.look.own') : kind === 'outfit' && outfitName ? outfitName(others.indexOf(j)) : t('ui.look.whose', { name: names[j] })}</button>`;
   };
   const swatches = (attr, list, current, plain) =>
     `<div class="swatches"><button class="plain ${current ? '' : 'on'}" data-${attr}="">${plain}</button>${list.map((c) => `<button data-${attr}="${c}" style="background:${c}" class="${current === c ? 'on' : ''}${fav === c ? ' fav' : ''}" title="${fav === c ? t('ui.look.fav') : c}">${fav === c ? '♥' : ''}</button>`).join('')}</div>`;

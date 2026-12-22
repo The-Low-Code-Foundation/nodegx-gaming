@@ -125,6 +125,9 @@ export function makeShopping(g) {
       const rest = REST[Math.floor(g.minutes / 14 + k * 3.3) % REST.length];
       g.petPlay(a, who?.doing.started ? who.doing.offer.petClip ?? 'LookUp' : near ? (k % 2 ? 'Sit' : 'LookUp') : rest);
       a.acts.Wag?.setEffectiveWeight(near ? 1 : 0);
+      const stroked = !!who?.doing.started && who.doing.offer.petClip === 'Stroked';
+      a.mesh.position.lerp(g.basketPoint(a, stroked), Math.min(1, dt * 4));
+      g.strokeHands(a, stroked ? who : null);
     }
   }
   function adoptCard(l, item) {
@@ -210,7 +213,7 @@ export function makeShopping(g) {
         <div class="counter">${down.length ? down.map((c, i) => `<button class="coin c${c}" data-off="${i}" title="${t('bakery.takeBack')}">${c}</button>`).join('') : `<span>${t('bakery.empty')}</span>`}</div>${level === 0 ? `<p class="lead">${t('bakery.sofar', { n: sum })}</p>` : ''}
         <p class="hint-line" role="status">${hint}</p>
         <div class="purse">${COINS.map((c) => `<button class="coin c${c}" data-on="${c}">${c}</button>`).join('')}</div>
-        <div class="actions"><button id="card-back-to">${t('ui.start.back')}</button><button class="go" id="bakery-done" ${down.length ? '' : 'disabled'}>${t('bakery.give')}</button></div>`);
+        <div class="actions"><button id="card-back-to">${t('bakery.back')}</button><button class="go" id="bakery-done" ${down.length ? '' : 'disabled'}>${t('bakery.give')}</button></div>`);
       for (const b of $('card').querySelectorAll('[data-on]')) b.onclick = () => down.length < 14 && pay([...down, Number(b.dataset.on)].sort((x, y) => y - x));
       for (const b of $('card').querySelectorAll('[data-off]')) b.onclick = () => pay(down.filter((_, i) => i !== Number(b.dataset.off)));
       $('card-back-to').onclick = choose;
@@ -290,7 +293,7 @@ export function makeShopping(g) {
   }
 
   // ---- the camera: close, once inside; back out again on the pavement ----
-  const OUT = new THREE.Vector3(2.5, 4.6, 14.5), IN = new THREE.Vector3(1.6, 5.4, 7.2);
+  const OUT = new THREE.Vector3(2.5, 5.2, 14.5), IN = new THREE.Vector3(1.6, 5.4, 7.2);
   let glide = null;
   const room = { w: 44.4, d: DEPTH.room + 0.4, x: 0, z: FRONT - DEPTH.room / 2 - 0.2 };
   function frame(dt) {
@@ -300,7 +303,7 @@ export function makeShopping(g) {
     if (!p || g.view !== p) return;
     const id = g.sel.place === p ? at(g.sel) : null;
     if (inside(p, id)) glide = { to: id ? IN : OUT, left: 0.9 };
-    if (glide && !g.card) {
+    if (glide && g.card?.kind !== 'look') {
       const { camera, controls } = g, k = Math.min(1, dt * 5);
       const now = camera.position.clone().sub(controls.target);
       camera.position.copy(controls.target).add(now.lerp(glide.to, k));

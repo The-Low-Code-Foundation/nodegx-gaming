@@ -1373,7 +1373,7 @@ export function houseFurniture(w, d, n = 1, seed = 1) {
 }
 
 // Round 21: the shopping street (shops.mjs) and the small things to do outside (little.mjs), given what they build with.
-export const KIT = { furnish, madeModel, MADE, BENCH, S, F, little: (place, at) => littleThings(place, at, KIT) };
+export const KIT = { furnish, measure, madeModel, MADE, BENCH, S, F, little: (place, at) => littleThings(place, at, KIT) };
 const lifeShops = async (group, options) => {
   const p = await shopsPlace(group, options, KIT);
   if (typeof document !== 'undefined') group.add(fountainWater(...SPOTS.shops.fountain, WIND));

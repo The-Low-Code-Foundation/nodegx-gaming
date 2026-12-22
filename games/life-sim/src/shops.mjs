@@ -295,7 +295,7 @@ export async function lifeShops(group, options, kit) {
   const wallAt = (x0, z0, x1, z1) => solid.push({ name: 'wall', footprint: new THREE.Box3(new THREE.Vector3(x0, 0, z0), new THREE.Vector3(x1, HIGH, z1)) });
   // The ground: grass, the pavement, the road, the square.
   const roadZ = ROAD_AT + DEPTH.road / 2, squareZ = ROAD_AT + DEPTH.road + DEPTH.square / 2;
-  group.add(ground('grass', w + 120, 150, 0, 0, -0.03), ground('paving', w + 60, DEPTH.pavement, 0, FRONT + DEPTH.pavement / 2, -0.018), ground('asphalt', w + 120, DEPTH.road, 0, roadZ, -0.022), ground('paving', w + 60, DEPTH.square, 0, squareZ, -0.018));
+  group.add(ground('grass', w + 120, 150, 0, 0, -0.03), ground('paving', w + 60, DEPTH.pavement + 0.6, 0, FRONT + DEPTH.pavement / 2 - 0.3, -0.018), ground('asphalt', w + 120, DEPTH.road, 0, roadZ, -0.022), ground('paving', w + 60, DEPTH.square, 0, squareZ, -0.018));
   const lines = pile(), white = paint(0xf2f0e6);
   for (const z of [ROAD_AT, ROAD_AT + DEPTH.road]) lines.box(w + 60, 0.08, 0.16, 0, 0, z, paint(0xb8b2a6));
   for (let k = -34; k < 34; k++) if (Math.abs(k * 3 - 1.5) > 2.6) lines.box(1.5, 0.004, 0.14, k * 3 - 1.5, -0.014, roadZ, white);
@@ -336,7 +336,9 @@ export async function lifeShops(group, options, kit) {
   for (const s of SHOPS) wallAt(s.x - s.w / 2, z0, s.x + s.w / 2, FRONT - s.deep);
   // Upstairs, and the buildings on either side.
   const city = async (name, x, z, turn = 0, lift = 0) => {
-    const [item] = await furnish(group, [[S(`city/${name}`), x, z, turn, null, null, lift]]);
+    // A building stands on its middle (furnish), cornices and all: its wall belongs on the line of the fronts.
+    const src = S(`city/${name}`), { half } = await kit.measure(src, 0, 0, 0, null);
+    const [item] = await furnish(group, [[src, x, z + half.z - (lift ? 5 : 8), turn, null, null, lift]]);
     return item.instances.map(([m]) => m);
   };
   // (The floors above start at 3.2 m and are only as deep as their front; a flat roof covers the rest of the room.)

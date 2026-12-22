@@ -2192,7 +2192,7 @@ const TABLES = {
     'shops.rescue.have': 'You already have a pet at home, and one is enough for this home. You can still stroke the animals here.',
     'shops.tryOn': '{name} is trying on clothes',
     'shops.outfit': 'Outfit {n}',
-    'shops.buyClothes': 'Buy these clothes ({cost} 🪙)',
+    'shops.buyClothes': 'Buy · {cost} 🪙',
     'ui.look.closet': 'Your clothes',
     'ui.look.owned': 'Outfit {n}',
     'ui.look.wear': 'Wear this',
@@ -2248,7 +2248,8 @@ const TABLES = {
     'seed.tulip': 'Tulips',
     'seed.lavender': 'Lavender',
     'seed.poppy': 'Poppies',
-    'moodlet.kind': 'Did something kind'
+    'moodlet.kind': 'Did something kind',
+    'bakery.back': 'Go back'
   }
 };
 

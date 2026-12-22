@@ -821,10 +821,11 @@ function drawPets(dt) {
     const seen = !!carer?.doing.started, clip = seen ? carer.doing.offer.petClip : null;
     const night = PET_NIGHT((minutes % 1440) / 60);
     const hungry = pet.sulking === 'hunger';
-    const at = clip === 'Eat' || (hungry && !carer && !night) ? AT_BOWL : carer || night ? IN_BASKET : null;
+    const at = clip === 'Eat' || (hungry && !carer && !night) ? AT_BOWL : clip === 'Stroked' ? BY_HAND : carer || night ? IN_BASKET : null;
     const goal = at && basketPoint(pet, at);
     const flat = pet.mesh.position.clone().setY(0);
-    if (goal) {
+    if (at === BY_HAND) pet.mesh.position.lerp(goal, Math.min(1, dt * 4));
+    else if (goal) {
       const g = goal.clone().setY(0);
       if (flat.distanceTo(g) > 0.15 && (!pet.path.length || pet.path.at(-1).distanceTo(g) > 0.15)) pet.path = home.grid.path(flat, g).concat(g);
     }
@@ -854,12 +855,30 @@ function drawPets(dt) {
       if (face) pet.mesh.rotation.y = Math.atan2(face.x - pet.mesh.position.x, face.z - pet.mesh.position.z);
       else if (goal) pet.mesh.rotation.y = pet.bed.obj.rotation.y + Math.PI / 2;
     }
+    strokeHands(pet, clip === 'Stroked' ? carer : null);
     // The dog's tail wags over the rest while it is happy or being seen to (not asleep or lying down).
     pet.acts.Wag?.setEffectiveWeight((pet.happy || carer) && !['Sleep', 'Lie'].includes(pet.playing) ? 1 : 0);
   }
 }
 // Round 18: places in the basket (world.mjs MADE.PET_BED, in its own units: the model is 1 tall), and something to do.
-const IN_BASKET = new THREE.Vector3(0, 0.55, -0.33), BOWL = new THREE.Vector3(0.73, 0, 1.0), AT_BOWL = new THREE.Vector3(1.6, 0, 1.0);
+// Stroked, it comes to the cushion's front edge, under the hands of whoever kneels there (`BY_HAND`).
+const BY_HAND = new THREE.Vector3(0, 0.55, -0.02), IN_BASKET = new THREE.Vector3(0, 0.55, -0.33), BOWL = new THREE.Vector3(0.73, 0, 1.0), AT_BOWL = new THREE.Vector3(1.6, 0, 1.0);
+// Round 21: stroking it: the right hand along the top of its head, the left on its side (sim.mjs `grip`), in a frame that
+// follows its head. By kind: how far its crown is above the head's bone, and half its width.
+const STROKE = { dog: [0.2, 0.1], cat: [0.15, 0.075] };
+function strokeHands(pet, l) {
+  if (!l) return pet.stroke && ((pet.stroke = null), 0);
+  const at = (pet.stroke?.l === l ? pet.stroke : (pet.stroke = { l, frame: new THREE.Object3D(), head: pet.mesh.getObjectByName('head') }));
+  if (!at.head) return;
+  at.head.getWorldPosition(at.frame.position);
+  at.frame.rotation.y = pet.mesh.rotation.y;
+  if (l.sim.gripping?.object === at.frame || l.sim.state !== 'interact') return;
+  const [crown, side] = STROKE[pet.kind];
+  l.sim.grip({ object: at.frame, states: ['interact'], delay: 0.9, fade: 0.7, hands: [
+    { side: 'right', at: [0.03, crown + 0.035, 0.08], pole: [-1, 0.1, -0.5], fingers: [-0.15, -0.12, -1], palm: [0, -1, 0], curl: 12, thumb: 10, move: [[0, 0, 1], 0.045, 0.45] },
+    { side: 'left', at: [-side - 0.035, -0.13, 0.1], pole: [1, -0.4, -0.5], fingers: [0.1, 0, -1], palm: [1, 0, 0], curl: 14, thumb: 10 }
+  ] });
+}
 const basketPoint = (pet, local) => local.clone().applyMatrix4(pet.bed.obj.matrix);
 function pickPastime(pet) {
   const list = PETS[pet.kind].pastimes, all = list.reduce((a, [, w]) => a + w, 0);
@@ -4025,7 +4044,9 @@ function openLook(l, shop = false) {
   const before = structuredClone(l.look ?? blankLook());
   const look = structuredClone(before);
   const keepCam = { target: controls.target.clone(), camera: camera.position.clone(), min: controls.minDistance };
-  const p = l.sim.position, away = new THREE.Vector3(-p.x, 0, 1.2 - p.z).normalize();
+  // In the shop they turn from the mirror to show us.
+  if (shop) l.sim.group.rotation.y = 0.35;
+  const p = l.sim.position, away = shop ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(-p.x, 0, 1.2 - p.z).normalize();
   controls.minDistance = 1;
   controls.target.set(p.x, 1.05, p.z);
   camera.position.set(p.x + away.x * 2.4 + 0.4, 1.7, p.z + away.z * 2.4);
@@ -4184,11 +4205,24 @@ function renderToasts() {
     }
 }
 
+// Round 21: someone standing idle where another has just come to use a thing steps out of the way.
+const STEP_ASIDE = { id: 'goInside', act: 'walk', minutes: 1, gives: {}, icon: '👣', free: false };
+function makeRoom() {
+  const here = everyone.filter((l) => l.present && l.place === view && !l.inCar);
+  for (const o of here) {
+    if (o === sel || o.doing || o.queue.length || !o.ready()) continue;
+    const p = o.sim.position, user = here.find((l) => l !== o && l.doing?.item && !l.doing.other && l.sim.position.distanceTo(p) < 0.55);
+    if (!user) continue;
+    const at = [...Array(12).keys()].map((k) => p.clone().add(new THREE.Vector3(Math.sin(k * 0.524), 0, Math.cos(k * 0.524)).multiplyScalar(1.1)))
+      .filter((q) => o.place.grid.free(q) && here.every((l) => l === o || l.sim.position.distanceTo(q) > 0.7));
+    if (at.length) o.command(STEP_ASIDE, null, at[Math.floor(at.length / 2)]);
+  }
+}
 // ---- the shops (round 21: shopping.mjs, shops.mjs) ----
 shopping = makeShopping({
   $, t, places, street, household, storage, pets, lives, everyone, npcs, skillsOn, xmas, camera, controls, offersFor,
-  openCard, closeCard, toast, milestone, save, openLook, adoptPet, drawPet, petPlay, sownFlowers, appear, vanish, workDayNow, yearOf,
-  basketPoint: (pet) => basketPoint(pet, IN_BASKET), isGuest: (o) => guests.some((g) => g.life === o), closed: () => false,
+  openCard, closeCard, toast, milestone, save, openLook, adoptPet, drawPet, petPlay, strokeHands, sownFlowers, appear, vanish, workDayNow, yearOf,
+  basketPoint: (pet, near = false) => basketPoint(pet, near ? BY_HAND : IN_BASKET), isGuest: (o) => guests.some((g) => g.life === o), closed: () => false,
   speedOf: () => SPEEDS[speed],
   get home() { return home; }, get view() { return view; }, get sel() { return sel; }, get card() { return card; }, get minutes() { return minutes; }
 });
@@ -4247,6 +4281,7 @@ function frame(now) {
     eventsTick();
     notesTick();
     carTick();
+    makeRoom();
     shopping.tick();
     weatherTick();
     winterTick();
