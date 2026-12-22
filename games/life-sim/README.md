@@ -60,7 +60,8 @@ box of kittens, a queue out of the door), the pet has its own (a ball dropped at
 wishes, a dog can be taken for a walk to the park, the career dream names your own job's titles, eating your favourite
 food is a treat, and wearing your favourite colour cheers you up. Round 21: the menus put away behind five buttons, a
 shopping street with five shops to walk into, small things to do outside, and neighbours who need a hand, most with a little
-puzzle pitched at the school year. The shops have no shopkeepers yet: you pay by yourself.
+puzzle pitched at the school year. Round 22: a shopkeeper behind the
+counter of each shop, who says hello, has a chat, takes your coins and thanks you.
 
 ## Christmas mode
 

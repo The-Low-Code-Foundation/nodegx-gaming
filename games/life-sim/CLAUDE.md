@@ -478,6 +478,7 @@ Checks: [tests/r20-garden.md](tests/r20-garden.md).
    returns the placements inside; copy `plants`). Move or widen the street (`SHOPS_SIZE`) if there is no room.
 2. What a thing in it does: an offer in `SHOP_OFFERS` (`shopping.mjs`), with `opens: '<card>'` for a card, and that card.
 3. Its words: `shops.<id>`, `shops.<id>.closed`, `action.<offer>`.
+4. Its shopkeeper: see Round 22.
 
 ### How to add a small thing to do outside
 
@@ -495,6 +496,30 @@ A model in `little.mjs`, a placement in `SPOTS`, its offers in `LITTLE_OFFERS` (
    `tests/r21-minigames.mjs`, so that every one can be won.
 
 Checks: [tests/r21-street.md](tests/r21-street.md), and `node tests/r21-minigames.mjs`.
+
+## Round 22: shopkeepers
+
+- `src/game/keepers.mjs`: one behind the counter of each shop, there while the shops are on the screen. They are made like
+  the people of a street event (page.mjs `extraPerson`: `carer`, not one of the town's people, never in the save), with
+  `keeper` set to the shop's id. They wave and say hello when your Sim comes in (words once a day per shop), turn to
+  whoever is nearest, and answer a chat with the next of their `lines`. Clicking one opens their counter's menu.
+- Where they stand is `keeperSpot` (shops.mjs), from the `COUNTER` table that also places the counter. The space behind the
+  counter is blocked in the walk grid. With `TURN` (how far round they turn) those distances keep hands out of the
+  counter and the wall in `mc_wave` and `mc_talk`: measure again if you change one of them, or give them a new clip.
+- Paying: `toCounter(l, paid)` (shopping.mjs) sends the Sim to the counter of the shop it is in and runs `paid` once it has
+  paid there; `paid` returns `false` if there was not enough money. Things on show and seeds are paid for that way.
+  New clothes are paid for on the mirror's card, and the Sim then goes to the counter for the thank you.
+- After a fire the baker waits on the pavement, and is back the next morning.
+
+### How to add a shopkeeper
+
+1. A body in `assets/extras/`, its name starting `Male_` or `Female_` (which motion capture it moves with), and its row in
+   `CREDITS.md`.
+2. In `COUNTER` (shops.mjs): how far the counter is from the right wall and from the front, and its width. Give that
+   counter an offer with `till: true`.
+3. An entry in `KEEPERS` (keepers.mjs), and the words `keeper.<shop>`, `.hello`, `.thanks`, `.1` and so on.
+
+Checks: [tests/r22-shopkeepers.md](tests/r22-shopkeepers.md).
 
 ## Christmas mode
 

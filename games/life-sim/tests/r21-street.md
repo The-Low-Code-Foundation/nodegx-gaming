@@ -27,4 +27,4 @@ Checked in a headless browser at 960 × 570 and 390 × 780, on a Mac. The little
 
 Not checked: a real phone or tablet in the hand, the frame rate on a tablet, tulips, lavender and poppies close up.
 
-Left out on purpose: the shops have no shopkeepers yet, so a Sim pays by itself.
+Left out of this round on purpose: shopkeepers. They came in round 22 ([r22-shopkeepers.md](r22-shopkeepers.md)).

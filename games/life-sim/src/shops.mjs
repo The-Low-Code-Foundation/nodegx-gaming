@@ -35,6 +35,13 @@ export const SHOPS = [
   { id: 'bakery', x: 10, w: 8, deep: 6, over: 'Over_4', paint: 0x7a4a24, awning: 0xb8763a, floor: 'kitchen', wall: 0xf7ecd6, fill: bakery },
   { id: 'plants', x: 18, w: 8, deep: 6, over: 'Over_5', paint: 0x3d6b36, awning: 0x5a9a4a, floor: 'wood', wall: 0xeaf1e2, fill: plants }
 ];
+// Where each shop's keeper stands: behind the counter (keepers.mjs; `turn`: looking over it). The bakery's counter
+// stands across the shop; the others by the right wall, with room behind them.
+const COUNTER = { rescue: [1.55, 2.2, 1.8], clothes: [1.55, 2.6, 1.7], homeStore: [1.55, 4.0, 1.9], plants: [1.55, 3.2, 1.8] }; // from the right wall, from the front, width
+export function keeperSpot(id) {
+  const s = SHOPS.find((e) => e.id === id), c = COUNTER[id];
+  return c ? { spot: new THREE.Vector3(s.x + s.w / 2 - 0.64, 0, FRONT - c[1]), turn: -Q } : { spot: new THREE.Vector3(s.x + 0.5, 0, FRONT - s.deep + 1.1), turn: 0 };
+}
 export const shopAt = (p) => SHOPS.find((s) => Math.abs(p.x - s.x) < s.w / 2 && p.z < FRONT - 0.1 && p.z > FRONT - s.deep) ?? null;
 // Just inside a shop's door, and on the pavement in front of it.
 export const insideOf = (id, z = 1.2) => new THREE.Vector3(SHOPS.find((s) => s.id === id).x, 0, FRONT - z);
@@ -182,7 +189,7 @@ function rescue(kit, { x, x0, x1, b, f }, extra) {
   const P = [], bed = kit.MADE.PET_BED;
   // Four animals in their baskets, a low fence along the back of them.
   for (const [k, [px, pz, turn]] of [[x0 + 1.2, b + 1.0, 0.25], [x0 + 3.0, b + 0.85, 0], [x1 - 3.0, b + 0.85, 0], [x1 - 1.2, b + 1.0, -0.25]].entries()) P.push([bed, px, pz, turn, 0.3, use('rescuePet', { gap: 0.22, animal: k })]);
-  P.push([counterModel(kit, 1.8, 0x2f7d7a), x1 - 1.3, f - 2.2, -Q, 1.3, use('rescueDesk', { gap: 0.35 })]);
+  P.push([counterModel(kit, COUNTER.rescue[2], 0x2f7d7a), x1 - COUNTER.rescue[0], f - COUNTER.rescue[1], -Q, 1.3, use('rescueDesk', { gap: 0.35, till: true })]);
   P.push([F('Houseplant_2'), x0 + 0.6, f - 0.8, 0, 1.1, { decor: true, trim: 0.5 }]);
   P.push([F('Shelf_Large'), x0 + 0.35, f - 2.6, Q, 1.8, { decor: true }]);
   // Toys, and a board of paw prints on the wall.
@@ -205,7 +212,7 @@ function clothes(kit, { x, x0, x1, b, f }) {
     [dummyModel(kit, 0x2f6fd0, false), x0 + 1.75, f - 0.7, 0, 1.61, { decor: true }],
     [dummyModel(kit, 0xf2c94c, true), x1 - 1.75, f - 0.7, 0, 1.61, { decor: true }],
     [dummyModel(kit, 0x2a9d9a, false), x1 - 0.8, f - 0.7, -0.2, 1.61, { decor: true }],
-    [counterModel(kit, 1.7, 0x8b3f6b), x1 - 0.95, f - 2.6, -Q, 1.3, { decor: true }]
+    [counterModel(kit, COUNTER.clothes[2], 0x8b3f6b), x1 - COUNTER.clothes[0], f - COUNTER.clothes[1], -Q, 1.3, use('till', { gap: 0.35, till: true })]
   ];
 }
 // The Home Store: each thing is a real one from the buy list (shop.mjs), `sells` its id. What is not standing here is in
@@ -227,9 +234,9 @@ function homeStore(kit, { x, x0, x1, b, f }) {
   // Near the windows.
   sell('bigCouch', x0 + 1.9, f - 1.0, 0), sell('lamp', x0 + 3.6, f - 0.7), sell('smallCouch', x0 + 0.8, f - 2.7, Q);
   sell('bigTable', x1 - 2.8, f - 1.2), sell('chair2', x1 - 1.4, f - 1.2, -Q), sell('lamp3', x1 - 0.5, f - 0.6), sell('easel', x1 - 0.8, f - 2.4, -Q);
-  P.push([counterModel(kit, 1.9, 0x24508a, (p) => {
+  P.push([counterModel(kit, COUNTER.homeStore[2], 0x24508a, (p) => {
     p.box(0.3, 0.04, 0.22, -0.5, 0.97, 0.1, paint(0xf2c94c, 0.5)), p.box(0.28, 0.02, 0.2, -0.5, 1.0, 0.1, cream());
-  }), x1 - 0.85, b + 5.0, -Q, 1.3, use('catalogue', { gap: 0.35 })]);
+  }), x1 - COUNTER.homeStore[0], f - COUNTER.homeStore[1], -Q, 1.3, use('catalogue', { gap: 0.35, till: true })]);
   return P;
 }
 function bakery(kit, { x, x0, x1, b, f }) {
@@ -239,7 +246,7 @@ function bakery(kit, { x, x0, x1, b, f }) {
       for (let k = 0; k < 6; k++) LOAF(p, -1.5 + k * 0.1, 1.0, 0, 0.1);
       CAKE(p, -0.72, 0.96, 0, 0xf7e3c0, 0xf7c6d9), CAKE(p, -0.34, 0.96, 0, 0x6b3f22, 0x4a2a18), CAKE(p, 0.04, 0.96, 0, 0xf2d98a, 0xfaf7ee);
       for (let k = 0; k < 8; k++) BUN(p, 0.4 + (k % 4) * 0.15, 0.99, k < 4 ? 0.1 : -0.06, k % 2 ? 0xd9984a : 0xc47a35);
-    }), x, b + 1.9, 0, 1.3, use('bakeryCounter', { gap: 0.32 })],
+    }), x, b + 2.05, 0, 1.3, use('bakeryCounter', { gap: 0.32, till: true })],
     [F('Table_RoundSmall'), x1 - 1.3, f - 1.4, 0, 0.75, { decor: true }], [F('Chair_1'), x1 - 1.3, f - 2.15, 0, 0.95, { act: 'sit', label: 'Sit', offers: 'shopChair' }],
     [F('Table_RoundSmall'), x0 + 1.3, f - 1.4, 0, 0.75, { decor: true }], [F('Chair_1'), x0 + 1.3, f - 2.15, 0, 0.95, { act: 'sit', label: 'Sit', offers: 'shopChair' }]
   ];
@@ -254,7 +261,7 @@ function plants(kit, { x, x0, x1, b, f }) {
   sell('smallPlant', x0 + 0.6, f - 2.4), sell('bushyPlant', x0 + 0.6, f - 3.6), sell('flowerPot', x - 1.0, b + 0.6), sell('planter', x - 2.7, b + 0.7);
   P.push([seedRack(kit), x + 0.6, b + 0.3, 0, 1.6, use('seedRack', { gap: 0.4 })]);
   P.push([plantTable(kit), x + 0.1, f - 3.0, 0, 1.0, { decor: true }]);
-  P.push([counterModel(kit, 1.8, 0x3d6b36), x1 - 0.95, f - 3.2, -Q, 1.3, { decor: true }]);
+  P.push([counterModel(kit, COUNTER.plants[2], 0x3d6b36), x1 - COUNTER.plants[0], f - COUNTER.plants[1], -Q, 1.3, use('till', { gap: 0.35, till: true })]);
   return P;
 }
 
@@ -322,6 +329,10 @@ export async function lifeShops(group, options, kit) {
     wallAt(x0, b - 0.1, x1, b + 0.05), wallAt(x0 - 0.05, b, x0 + 0.12, FRONT), wallAt(x1 - 0.12, b, x1 + 0.05, FRONT);
     // The front, but for the door.
     wallAt(x0, FRONT - 0.08, s.x - DOOR / 2, FRONT + 0.08), wallAt(s.x + DOOR / 2, FRONT - 0.08, x1, FRONT + 0.08);
+    // Behind the counter is the keeper's: nobody else walks there.
+    const c = COUNTER[s.id];
+    if (c) wallAt(x1 - c[0], FRONT - c[1] - c[2] / 2, x1, FRONT - c[1] + c[2] / 2);
+    else if (s.id === 'bakery') wallAt(s.x - 1.75, b, s.x + 1.75, b + 2.05);
     P.push(...s.fill(kit, { x: s.x, x0, x1, b, f: FRONT }, extra));
     const front = shopFront(s, t(`shops.${s.id}`));
     group.add(front), fronts.set(s.id, front);

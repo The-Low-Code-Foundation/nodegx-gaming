@@ -2130,10 +2130,12 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   // It is the click's only if nothing usable is further along.
   let only = null;
   const fronts = view.street?.hits ?? view.shops?.hits ?? [];
-  const targets = away ? [...view.clickable, ...fronts] : [...everyone.filter((l) => inView(l) && !l.carer).map((l) => l.proxy), ...pets.filter((p) => p.mesh?.visible).map((p) => p.proxy), ...outside.proxies(), view.floor, ...view.clickable, ...fronts, ...(view.yard ? view.walls.filter((w) => w.scale.y > 1) : [])];
+  const targets = away ? [...view.clickable, ...fronts] : [...everyone.filter((l) => inView(l) && (!l.carer || l.keeper)).map((l) => l.proxy), ...pets.filter((p) => p.mesh?.visible).map((p) => p.proxy), ...outside.proxies(), view.floor, ...view.clickable, ...fronts, ...(view.yard ? view.walls.filter((w) => w.scale.y > 1) : [])];
   for (const h of ray.intersectObjects(targets, false)) {
     const who = h.object.userData.life;
     if (who && scenes.click(who)) return;
+    // Round 22: a shopkeeper: what can be done at their counter.
+    if (who?.keeper) return void (shopping.keepers.here(who.keeper) && openMenu(shopping.keepers.counterOf(who.keeper), e.clientX, e.clientY));
     if (who) return who === sel ? undefined : openSocialMenu(who, e.clientX, e.clientY);
     // Round 20: a wall that stands stops the click (the garden goes on behind it); a window lets it through.
     if (view.walls.includes(h.object)) return only ? openMenu(only, e.clientX, e.clientY) : undefined;
@@ -4098,11 +4100,14 @@ function openLook(l, shop = false) {
     close();
   };
   $('look-keep').onclick = () => {
+    const bought = shop && !mine();
     if (shop && !mine()) (household.money -= LOOK_COST), (l.closet = [...owns, structuredClone(look.outfit)]), l.count('buyClothes');
     l.look = look;
     l.addMoodlet('newLook');
     close();
     save();
+    // Round 22: over to the counter with the coins, to whoever keeps the shop.
+    if (bought) shopping.toCounter(l, () => {});
   };
 }
 
@@ -4228,7 +4233,7 @@ const STEP_ASIDE = { id: 'goInside', act: 'walk', minutes: 1, gives: {}, icon: '
 function makeRoom() {
   const here = everyone.filter((l) => l.present && l.place === view && !l.inCar);
   for (const o of here) {
-    if (o === sel || o.doing || o.queue.length || !o.ready()) continue;
+    if (o === sel || o.keeper || o.doing || o.queue.length || !o.ready()) continue;
     const p = o.sim.position, user = here.find((l) => l !== o && l.doing?.item && !l.doing.other && l.sim.position.distanceTo(p) < 0.55);
     if (!user) continue;
     const at = [...Array(12).keys()].map((k) => p.clone().add(new THREE.Vector3(Math.sin(k * 0.524), 0, Math.cos(k * 0.524)).multiplyScalar(1.1)))
@@ -4236,8 +4241,19 @@ function makeRoom() {
     if (at.length) o.command(STEP_ASIDE, null, at[Math.floor(at.length / 2)]);
   }
 }
+// Bodies from assets/extras/ (the shopkeepers, the fire fighters, the older neighbour), and someone made from one: hidden
+// until needed, and not one of the town's people.
+const loadCast = (list) => loadTemplate({ ...CANDIDATES.find((c) => c.id === 'rocketbox'), castList: async () => list }, { renderer, scene, camera });
+async function extraPerson(who, name, body) {
+  const o = await makeSim(who, park, 60 + who, { name, body, household: { money: 0 } });
+  Object.assign(o, { name, homePlace: null, present: false, carer: true, freeWill: false });
+  o.sim.group.visible = false;
+  makeBubble(o);
+  return o;
+}
 // ---- the shops (round 21: shopping.mjs, shops.mjs) ----
 shopping = makeShopping({
+  loadCast, person: extraPerson, fire: () => scenes?.now?.def.id === 'fire',
   // The big Christmas tree for the garden (christmas.mjs GARDEN), in the Home Store's catalogue at Christmas.
   gardenTree: xmas ? {
     row: (coin) => `<div class="offer"><div class="big">🎄</div><div><b>${t('xmas.garden')}</b><div>${t('xmas.garden.does')}</div></div><button class="go" id="garden-tree" ${xmasState.garden || household.money < GARDEN.price ? 'disabled' : ''}>${xmasState.garden ? '✓' : coin(GARDEN.price)}</button></div>`,
@@ -4270,15 +4286,7 @@ scenes = makeScenes({
   parkedCars: () => [...traffic.parked, ...(household.car && traffic.own.spot ? [traffic.own.spot.x] : [])],
   // How big a point a metre away is on the screen, for smoke and water.
   pixels: () => renderer.domElement.height / (2 * Math.tan((camera.fov * Math.PI) / 360)),
-  loadCast: (list) => loadTemplate({ ...CANDIDATES.find((c) => c.id === 'rocketbox'), castList: async () => list }, { renderer, scene, camera }),
-  // Someone who is only here for this: a body, hidden until needed; not clicked on, and not one of the town's people.
-  person: async (who, name, body) => {
-    const o = await makeSim(who, park, 60 + who, { name, body, household: { money: 0 } });
-    Object.assign(o, { name, homePlace: null, present: false, carer: true, freeWill: false });
-    o.sim.group.visible = false;
-    makeBubble(o);
-    return o;
-  },
+  loadCast, person: extraPerson,
   // A visitor: one of the twelve who doesn't live in town.
   hasStranger: () => strangers().length > 0,
   stranger: async () => {

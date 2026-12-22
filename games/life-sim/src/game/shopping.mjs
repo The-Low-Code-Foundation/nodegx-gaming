@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { SHOP, SHOP_KINDS, shopItem, LOOK_COST } from './shop.mjs';
 import { PETS, ADOPT_FEE, MAX_PETS } from './pets.mjs';
 import { YEARS } from './school/school.mjs';
+import { makeKeepers, KEEPER_OFFERS } from './keepers.mjs';
 import { shopAt, inside, insideOf, outsideOf, SHOPS, SHOPS_SIZE, FRONT, DEPTH } from '../shops.mjs';
 
 export const BAKERY = [
@@ -44,20 +45,24 @@ export const SHOP_OFFERS = {
     { id: 'strokeAnimal', act: 'interact', clip: 'Kneel_Work', petClip: 'Stroked', minutes: 10, gives: { social: 40, fun: 45 }, moodlet: 'petCuddle', icon: '💕' },
     { id: 'chooseAnimal', act: 'interact', clip: 'Crouch_Idle_Loop', petClip: 'LookUp', minutes: 4, gives: {}, free: false, opens: 'adopt', icon: '🏡' }
   ],
-  rescueDesk: [{ id: 'giveToRescue', act: 'interact', minutes: 4, cost: 5, gives: { fun: 30 }, moodlet: 'kind', free: false, icon: '💝' }],
+  rescueDesk: [KEEPER_OFFERS.talk, { id: 'giveToRescue', act: 'interact', minutes: 4, cost: 5, gives: { fun: 30 }, moodlet: 'kind', free: false, icon: '💝' }],
+  // The counters of the clothes shop and the plant shop.
+  till: [KEEPER_OFFERS.talk, KEEPER_OFFERS.pay],
   clothesRail: [
     { id: 'pickClothes', act: 'interact', minutes: 5, gives: { fun: 30 }, then: { item: 'fitting', id: 'tryOn' }, free: false, icon: '👗' },
     { id: 'browseClothes', act: 'interact', minutes: 12, gives: { fun: 35 }, icon: '👀' }
   ],
   fitting: [{ id: 'tryOn', act: 'interact', clip: 'mc_breathe', minutes: 2, gives: { fun: 10 }, free: false, opens: 'tryOn', icon: '👗' }],
-  // One of the things on show (`item.use.sells`): bought, it waits at home (the page's `storage`).
+  // One of the things on show (`item.use.sells`): chosen, paid for at the counter (`toCounter`), and it waits at home (the
+  // page's `storage`).
   forSale: [
     { id: 'buyThing', act: 'interact', minutes: 3, gives: {}, free: false, icon: '🛍️' },
     { id: 'browse', act: 'interact', clip: 'mc_breathe', minutes: 9, gives: { fun: 40 }, icon: '👀' }
   ],
-  catalogue: [{ id: 'readCatalogue', act: 'interact', minutes: 3, gives: {}, free: false, opens: 'catalogue', icon: '📖' }],
+  catalogue: [{ id: 'readCatalogue', act: 'interact', minutes: 3, gives: {}, free: false, opens: 'catalogue', icon: '📖' }, KEEPER_OFFERS.talk, KEEPER_OFFERS.pay],
   bakeryCounter: [
     { id: 'buyBread', act: 'interact', minutes: 3, gives: {}, free: false, opens: 'bakery', icon: '🥖' },
+    KEEPER_OFFERS.talk,
     { id: 'smellBread', act: 'interact', clip: 'mc_breathe', minutes: 6, gives: { fun: 45 }, icon: '👃' }
   ],
   shopChair: [
@@ -79,6 +84,17 @@ export function makeShopping(g) {
   const coin = (n) => t('ui.cost', { cost: n });
   const shops = () => places.shops;
   const closed = (id) => g.closed(id);
+  const keepers = makeKeepers({
+    t, toast, everyone: g.everyone, places, closed, fire: () => g.fire(), person: g.person, loadCast: g.loadCast, appear: g.appear, vanish: g.vanish,
+    day: () => dayNow(), shopOf: (l) => at(l), get view() { return g.view; }, get sel() { return g.sel; }, get card() { return g.card; }
+  });
+  // To the counter of the shop they are in, to pay: `paid` runs there, once the coins are handed over.
+  function toCounter(l, paid) {
+    const id = at(l), counter = id && keepers.counterOf(id);
+    if (!counter) return paid();
+    l.paying = { id, paid };
+    l.queue.unshift({ offer: KEEPER_OFFERS.pay, item: counter, by: 'you' });
+  }
   const at = (l) => (l.present && l.place === shops() ? shopAt(l.sim.position)?.id ?? null : null);
 
   // ---- the ways in and out: the signposts at either end of your street and of the shops' ----
@@ -97,6 +113,7 @@ export function makeShopping(g) {
     p.doorFor = (from, l) => endOf(posts, from === g.street ? -(l?.wayEnd ?? 1) : -1);
     for (const h of p.items) if (h.use?.sells) h.use.label = t(`shop.${h.use.sells}`);
     drawShelter(p);
+    keepers.load();
   }
 
   // ---- the animal rescue's animals ----
@@ -142,6 +159,7 @@ export function makeShopping(g) {
       a.gone = true;
       item.animal = null;
       item.use.act = null;
+      keepers.thank('rescue');
       await g.adoptPet(a.kind, ADOPT_FEE, a.coat);
     };
   }
@@ -166,23 +184,29 @@ export function makeShopping(g) {
       const rows = SHOP.filter((s) => s.kind === shelf && onSale(s)).map((s) => `<div class="offer"><div class="big">${s.icon}</div><div><b>${t(`shop.${s.id}`)}</b><div>${t(`shop.${s.id}.does`)}</div></div><button class="go" data-buy="${s.id}" ${household.money < s.price ? 'disabled' : ''}>${coin(s.price)}</button></div>`).join('') + (shelf === 'lovely' && g.gardenTree ? g.gardenTree.row(coin) : '');
       openCard(l, 'catalogue', `<h2>📖 ${t('shops.catalogue')}</h2><p class="intro">${t('shops.catalogue.intro', { coins: household.money })}</p><div class="tabs">${tabs}</div><div class="rows">${rows}</div><div class="actions"><button id="card-close">${t('ui.shop.done')}</button></div>`);
       for (const b of $('card').querySelectorAll('[data-kind]')) b.onclick = () => ((shelf = b.dataset.kind), draw());
-      for (const b of $('card').querySelectorAll('[data-buy]')) b.onclick = () => buy(l, b.dataset.buy) && draw();
+      for (const b of $('card').querySelectorAll('[data-buy]')) b.onclick = () => buy(l, b.dataset.buy) && ((l.owesThanks = true), draw());
       if ($('garden-tree')) $('garden-tree').onclick = () => (g.gardenTree.buy(), draw());
-      $('card-close').onclick = closeCard;
+      $('card-close').onclick = () => (closeCard(), l.owesThanks && ((l.owesThanks = false), keepers.thank('homeStore')));
     };
     draw();
   }
+  // Seeds: chosen at the rack, paid for at the counter.
   function seedCard(l) {
+    const picked = {};
+    const total = () => SEEDS.reduce((n, s) => n + s.price * (picked[s.id] ?? 0), 0);
     const draw = () => {
-      const rows = SEEDS.map((s) => `<div class="offer"><div class="big">${s.icon}</div><div><b>${t(`seed.${s.id}`)}</b><div>${t('seed.have', { n: household.seeds[s.id] ?? 0 })}</div></div><button class="go" data-seed="${s.id}" ${household.money < s.price ? 'disabled' : ''}>${coin(s.price)}</button></div>`).join('');
-      openCard(l, 'seeds', `<h2>🌱 ${t('seed.title')}</h2><p class="intro">${t('seed.intro')}</p><div class="rows">${rows}</div><div class="actions"><button id="card-close">${t('ui.shop.done')}</button></div>`);
-      for (const b of $('card').querySelectorAll('[data-seed]')) b.onclick = () => {
-        const s = SEEDS.find((e) => e.id === b.dataset.seed);
-        household.money -= s.price;
-        household.seeds[s.id] = (household.seeds[s.id] ?? 0) + 1;
-        l.count('buySeeds');
-        save();
-        draw();
+      const rows = SEEDS.map((s) => `<div class="offer"><div class="big">${s.icon}</div><div><b>${t(`seed.${s.id}`)}</b><div>${coin(s.price)} · ${t('seed.have', { n: household.seeds[s.id] ?? 0 })}</div></div><div class="count"><button data-less="${s.id}" ${picked[s.id] ? '' : 'disabled'} aria-label="${t('bakery.less')}">−</button><b>${picked[s.id] ?? 0}</b><button data-more="${s.id}" ${total() + s.price > household.money || picked[s.id] >= 5 ? 'disabled' : ''} aria-label="${t('bakery.more')}">+</button></div></div>`).join('');
+      openCard(l, 'seeds', `<h2>🌱 ${t('seed.title')}</h2><p class="intro">${t('seed.intro')}</p><div class="rows">${rows}</div><div class="actions"><button id="card-close">${t('ui.card.notNow')}</button><button class="go" id="seeds-pay" ${total() ? '' : 'disabled'}>${t('seed.pay', { cost: total() })}</button></div>`);
+      for (const [key, d] of [['less', -1], ['more', 1]]) for (const b of $('card').querySelectorAll(`[data-${key}]`)) b.onclick = () => ((picked[b.dataset[key]] = (picked[b.dataset[key]] ?? 0) + d), draw());
+      $('seeds-pay').onclick = () => {
+        closeCard();
+        toCounter(l, () => {
+          if (household.money < total()) return toast(t('ui.money.short', { name: l.name, cost: total() })), false;
+          household.money -= total();
+          for (const [id, n] of Object.entries(picked)) household.seeds[id] = (household.seeds[id] ?? 0) + n;
+          l.count('buySeeds');
+          save();
+        });
       };
       $('card-close').onclick = closeCard;
     };
@@ -226,7 +250,7 @@ export function makeShopping(g) {
         l.count('buyBread');
         const eat = BAKERY.filter((b) => b.eat && basket[b.id]);
         closeCard();
-        toast(t('bakery.thanks', { things: list() }));
+        if (!keepers.say('bakery', 'bakery.thanks', { things: list() })) toast(t('bakery.thanks', { things: list() }));
         const chair = shops().items.find((i) => i.use?.offers === 'shopChair' && !i.user && Math.abs(i.obj.position.x - 10) < 5);
         if (eat.length && chair) l.queue.unshift({ offer: offersFor(chair).find((o) => o.id === eat[0].eat), item: chair, by: 'you' });
         save();
@@ -304,7 +328,11 @@ export function makeShopping(g) {
     if (g.view === g.home) drawBeds();
     if (!p || g.view !== p) return;
     const id = g.sel.place === p ? at(g.sel) : null;
-    if (inside(p, id)) glide = { to: id ? IN : OUT, left: 0.9 };
+    keepers.frame(dt);
+    if (inside(p, id)) {
+      glide = { to: id ? IN : OUT, left: 0.9 };
+      if (id) keepers.greet(id, g.sel);
+    }
     if (glide && g.card?.kind !== 'look') {
       const { camera, controls } = g, k = Math.min(1, dt * 5);
       const now = camera.position.clone().sub(controls.target);
@@ -314,7 +342,7 @@ export function makeShopping(g) {
   }
 
   return {
-    SHOPS, street, ready, frame, tick: shoppersTick, sow, drawBeds, buy, bakery, catalogue, animals, side,
+    SHOPS, street, ready, frame, keepers, toCounter, tick: () => (shoppersTick(), keepers.tick()), sow, drawBeds, buy, bakery, catalogue, animals, side,
     // A slice of cake at one of the bakery's tables, a present (scenes.mjs).
     eatCake(l) {
       const seat = shops().items.find((i) => !i.user && i.use?.offers === 'shopChair' && Math.abs(i.obj.position.x - SHOPS.find((s) => s.id === 'bakery').x) < 4), offer = SHOP_OFFERS.shopChair.find((o) => o.id === 'eatSlice');
@@ -337,7 +365,14 @@ export function makeShopping(g) {
     },
     // Something here was done (Life `onDone`).
     done(l, o, item) {
-      if (o.id === 'buyThing' && item?.use.sells) buy(l, item.use.sells);
+      if (o.id === 'buyThing' && item?.use.sells) toCounter(l, () => buy(l, item.use.sells));
+      if (o.id === 'payKeeper' && l.paying) {
+        const { id, paid } = l.paying;
+        l.paying = null;
+        if (paid() !== false) keepers.thank(id);
+      }
+      if (o.id === 'giveToRescue') keepers.thank('rescue');
+      if (o.id === 'talkKeeper' && g.lives.includes(l)) keepers.tell(at(l));
       if (o.seed) sow(l, o.seed, item);
     },
     // Why one of these can't be done now (page.mjs `offerWhy`), or null.
@@ -347,12 +382,14 @@ export function makeShopping(g) {
         const s = SHOPS.find((e) => Math.abs(item.obj.position.x - e.x) < e.w / 2);
         if (s && closed(s.id)) return `shops.${s.id}.closed`;
       }
+      if (o.id === 'talkKeeper' && item && !keepers.here(shopAt(item.obj.position)?.id)) return 'keeper.away';
       if (o.id === 'buyThing' && item?.use.sells && household.money < shopItem(item.use.sells).price) return 'shops.short';
       return null;
     },
     // The head of a thing's menu: what it is and what it costs.
     head(item) {
       const s = item?.use?.sells && shopItem(item.use.sells);
+      if (item?.use?.till) return keepers.head(shopAt(item.obj.position)?.id);
       return s ? `<div class="with">${s.icon} ${t(`shop.${s.id}`)}<small>${coin(s.price)} · ${t(`shop.${s.id}.does`)}</small></div>` : '';
     }
   };
