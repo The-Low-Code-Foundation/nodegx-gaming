@@ -2042,6 +2042,7 @@ function renderHome() {
 // Moving or selling: you see the home, and a click on a thing picks it up (or asks if you want to sell it).
 let homeMode = null;
 function setHomeMode(mode) {
+  if (mode && placing) stopPlacing();
   homeMode = mode;
   document.body.classList.toggle('home-mode', !!mode);
   $('place-bar').hidden = !mode;
@@ -2060,7 +2061,7 @@ function homeClick(item) {
   if (homeMode === 'move') return startPlacing(s, item);
   const keep = !s.price ? t('ui.home.notForSale') : item.user || item.owner ? t('ui.shop.inUse') : lastNeed(item) ? t(`ui.shop.need.${s.need}`) : '';
   if (keep) return toast(keep);
-  openCard(sel, 'sell', `<h2>${s.icon} ${t('ui.home.sellAsk', { thing: t(`shop.${s.id}`) })}</h2><p class="intro">${t('ui.home.sellFor', { coins: sellPrice(s) })}</p>
+  openCard(sel, 'sell', `<h2>${s.icon} ${t('ui.home.sellAsk', { thing: t(`shop.${s.id}`).replace(/^(A|An|The) /, (m) => m.toLowerCase()) })}</h2><p class="intro">${t('ui.home.sellFor', { coins: sellPrice(s) })}</p>
     <div class="actions"><button id="card-close">${t('ui.home.keep')}</button><button id="sell-box">📥 ${t('ui.shop.store')}</button><button class="go" id="sell-yes">${t('ui.shop.sell')} +${t('ui.cost', { cost: sellPrice(s) })}</button></div>`);
   $('card-close').onclick = closeCard;
   $('sell-box').onclick = () => (closeCard(), store(item));
@@ -3487,8 +3488,10 @@ function eventOutcome(l, e, who, mate, out, note = null) {
   return bits;
 }
 
+let clockSaid = '';
 function renderPanels() {
-  $('clock').textContent = (weatherOn ? `${clockText()} · ${WEATHER[weatherNow()].icon}` : clockText()) + (calendarOn ? ` · ${dateText()}` : '');
+  const clock = (weatherOn ? `${clockText()} · ${WEATHER[weatherNow()].icon}` : clockText()) + (calendarOn ? `<span class="date"> · ${dateText()}</span>` : '');
+  if (clock !== clockSaid) $('clock').innerHTML = clockSaid = clock;
   renderAims();
   $('money').textContent = t('ui.coins', { n: household.money });
   renderLow();
@@ -4387,6 +4390,8 @@ function advance(n) {
 // For tests (tests/*.json): an offer by thing and id.
 window.__offerOf = offerById;
 window.__offerOfSocial = interactionById;
+// The corner, the strip and the buttons appear with the game (life.css): not over the start screen, nor while it loads.
+document.body.classList.add('playing');
 window.__life = {
   life, sim, lives, everyone, colleagues, place, places, camera, controls, renderer, t, bondOf, select, beds, household, ask, closeCard, openStation, setView, desks, props,
   get card() { return card; }, get year() { return year; }, get speed() { return speed; }, get view() { return nameOf(view); },
