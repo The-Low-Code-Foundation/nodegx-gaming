@@ -2503,7 +2503,12 @@ const TABLES = {
     'scene.visitorName': 'Camille',
     'moodlet.streetFun': 'Fun in the street',
     'scene.cake.kept': 'The baker keeps the cake for another day.',
-    'moodlet.streetFun.text': 'It is good to have fun with the neighbours.'
+    'moodlet.streetFun.text': 'It is good to have fun with the neighbours.',
+    'want.shops': 'Go to the shops',
+    'want.sortLitter': 'Pick up litter and sort it',
+    'want.hopscotch': 'Play hopscotch',
+    'want.swapBook': 'Swap a book at the cupboard',
+    'want.throwCoin': 'Make a wish at the fountain'
   }
 };
 

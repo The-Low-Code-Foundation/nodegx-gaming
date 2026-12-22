@@ -375,3 +375,7 @@ body:has(#place-bar:not([hidden])) #dock, body:has(#place-bar:not([hidden])) #me
 body:has(#card.side:not([hidden])) :is(#todo, #hint) { display: none; }
 /* Nothing round the screen until the game is there (page.mjs adds `playing`). */
 body:not(.playing) :is(#strip, #me-corner, #dock, #help, #hint) { display: none; }
+/* Room beside the face only on a wide window (or a phone, where the buttons are a bar of their own). */
+@media (min-width: 761px) and (max-width: 1150px) {
+  #me-corner { flex-direction: column-reverse; align-items: flex-start; }
+}

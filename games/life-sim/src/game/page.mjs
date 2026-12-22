@@ -2434,7 +2434,9 @@ function stepKey(l, g, k) {
 }
 function wantCtx(l) {
   const f = factsOf(l);
-  return { traits: l.traits, likes: l.likes, goal: l.goal?.id ?? null, needs: l.needs, hour: (minutes % 1440) / 60, money: household.money, job: f.job, friends: f.friends, romance: f.romance, babies: f.babies, has: f.has, weather: weatherNow(), season: seasonNow(), off: offNow(), skills: skillsOn ? f.skills : null, pet: homePet()?.kind ?? null, board: townLifeOn, car: !!household.car, side: skillsOn ? sideNow() : null, calendar: calendarOn };
+  return { traits: l.traits, likes: l.likes, goal: l.goal?.id ?? null, needs: l.needs, hour: (minutes % 1440) / 60, money: household.money, job: f.job, friends: f.friends, romance: f.romance, babies: f.babies, has: f.has, weather: weatherNow(), season: seasonNow(), off: offNow(), skills: skillsOn ? f.skills : null, pet: homePet()?.kind ?? null, board: townLifeOn, car: !!household.car, side: skillsOn ? sideNow() : null, calendar: calendarOn,
+    // Round 21: the small things outside, and whether someone in the street may still need a hand today.
+    outside: !!outside, help: (!quick || params.has('scenes')) && household.street.day < Math.floor(minutes / 1440) && minutes % 1440 < 16 * 60 };
 }
 // Round 19 (wants.mjs): what the household could earn from today.
 function sideNow() {

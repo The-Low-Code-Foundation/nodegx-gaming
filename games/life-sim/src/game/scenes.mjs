@@ -512,13 +512,15 @@ export function makeScenes(g) {
     const p = g.places.shops, name = t('scene.oldName'), h = state.helped[name], want = !!h && h.day < dayNow() && g.view === p && hour() > 9 && hour() < 18;
     if (oldOut === 'loading' || now?.def.old) return;
     if (!want && oldOut && (g.view !== p || h)) return g.vanish(oldOut), (oldOut = null);
+    // Of his own accord, so that he has time to talk.
+    if (want && oldOut && !oldOut.doing && !oldOut.queue.length) oldOut.queue.push({ offer: STAND('mc_breathe', { minutes: 60 }), item: null, by: 'self' });
     if (!want || oldOut) return;
     oldOut = 'loading';
     const o = await loadExtra('Male_Adult_03');
     oldOut = o;
     g.appear(o, p, false);
     o.sim.position.copy(freeNear(p, CROSSING.x + 2.2, FRONT + 2.6));
-    o.command(STAND('mc_wave'));
+    o.queue.push({ offer: STAND('mc_wave', { minutes: 20 }), item: null, by: 'self' });
   }
   // The morning after the fire: the bakery is open, and there is a cake.
   function cakeTick() {

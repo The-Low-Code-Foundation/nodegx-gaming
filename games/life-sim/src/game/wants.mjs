@@ -86,7 +86,14 @@ export const WANTS = [
   // Round 17: the pet (pets.mjs; `c.pet`: its kind, at home). Done at its basket; the walk counts on reaching the park.
   { id: 'playPet', icon: '🧶', did: 'playPet', points: 20, base: 1.5, traits: { cheerful: 1.5, sporty: 1.3, joker: 1.3, lazy: 0.7 }, need: 'fun', when: (c) => !!c.pet },
   { id: 'strokePet', icon: '💕', did: 'strokePet', points: 15, base: 1.5, traits: { shy: 1.5, lazy: 1.5, romantic: 1.3 }, need: 'social', when: (c) => !!c.pet },
-  { id: 'walkDog', icon: '🦮', did: 'walkDog', points: 30, base: 1.5, traits: { sporty: 2, cheerful: 1.3, lazy: 0.5 }, seasons: { spring: 1.3, summer: 1.3, winter: 0.7 }, when: (c) => c.pet === 'dog' && c.weather !== 'rain' }
+  { id: 'walkDog', icon: '🦮', did: 'walkDog', points: 30, base: 1.5, traits: { sporty: 2, cheerful: 1.3, lazy: 0.5 }, seasons: { spring: 1.3, summer: 1.3, winter: 0.7 }, when: (c) => c.pet === 'dog' && c.weather !== 'rain' },
+  // Round 21: the shops and the street (outside.mjs, scenes.mjs). `c.help`: nobody has asked for a hand yet today.
+  { id: 'shops', icon: '🛍️', did: 'go.shops', points: 20, base: 1.2, traits: { cheerful: 1.3, chatty: 1.3, shy: 0.7 }, when: (c) => c.outside },
+  { id: 'helpNeighbour', icon: '👋', did: 'helpNeighbour', points: 40, base: 1.2, traits: { cheerful: 1.5, chatty: 1.5, grumpy: 0.4 }, when: (c) => c.help },
+  { id: 'sortLitter', icon: '♻️', did: 'sortLitter', points: 25, traits: { neat: 2.5, messy: 0.3 }, when: (c) => c.outside },
+  { id: 'hopscotch', icon: '🔢', did: 'hopSquares', points: 20, traits: { sporty: 1.5, joker: 1.5, lazy: 0.4 }, need: 'fun', when: (c) => c.outside && c.weather === 'sun' },
+  { id: 'swapBook', icon: '📚', did: 'swapBook', points: 20, traits: { bookworm: 3 }, when: (c) => c.outside },
+  { id: 'throwCoin', icon: '⛲', did: 'throwCoin', points: 20, traits: { romantic: 1.8, cheerful: 1.3 }, when: (c) => c.outside && c.money > 0 }
 ];
 export const WANT_SLOTS = 3;
 // How long a want waits to come true before another takes its place (game minutes).
