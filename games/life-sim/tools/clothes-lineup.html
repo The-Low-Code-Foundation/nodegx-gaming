@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <!-- The game's files are fetched from the game folder (its assets are named from there). -->
+    <base href="../" />
+    <title>Life Sim: clothes line-up</title>
+    <!-- A check page for the clothes (src/wardrobe.mjs): bodies in a row, each in the look you give it, playing one clip.
+         Serve the game folder, open tools/clothes-lineup.html, and in the console:
+           await line([{ who: 0, look: { outfit: { from: 'Female_Adult_05', bottoms: 'Female_Adult_01' } } }, …])
+           shot({ angle: 30, clip: 'Walk_Loop', t: 0.4, y: 0.9, dist: 6 })  // a picture, as a data URL -->
+    <style>html, body { margin: 0; height: 100%; background: #dfe8ee; }</style>
+    <script type="importmap">
+      { "imports": { "three": "./vendor/three/three.module.js", "three/addons/": "./vendor/three-addons/", "@pixiv/three-vrm": "./vendor/three-vrm/three-vrm.module.js" } }
+    </script>
+  </head>
+  <body>
+    <script type="module">
+      import * as THREE from 'three';
+      import { CANDIDATES, loadTemplate } from './src/characters.mjs';
+      import { people, blankLook } from './src/game/looks.mjs';
+      import { Sim } from './src/sim.mjs';
+      const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+      renderer.setSize(innerWidth, innerHeight);
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      document.body.appendChild(renderer.domElement);
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0xdfe8ee);
+      scene.add(new THREE.HemisphereLight(0xeef4ff, 0x8a8070, 1.6));
+      const sun = new THREE.DirectionalLight(0xffffff, 2);
+      sun.position.set(2, 5, 4);
+      scene.add(sun, new THREE.Mesh(new THREE.PlaneGeometry(60, 60).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0xf4f7fb })));
+      const camera = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, 0.05, 100);
+      const template = await loadTemplate(CANDIDATES.find((c) => c.id === 'rocketbox'), { renderer, scene, camera });
+      const folk = people(template);
+      let sims = [];
+      Object.assign(window, {
+        THREE, folk, renderer, scene, camera, sims: () => sims,
+        async line(list, gap = 0.9) {
+          for (const s of sims) s.group.removeFromParent();
+          sims = [];
+          for (const [i, { who, look }] of list.entries()) {
+            const l = { ...blankLook(), ...(look ?? {}) };
+            const sim = new Sim(await folk.body(who, l), new THREE.Vector3());
+            if (sim.blob) sim.blob.visible = false;
+            sim.group.position.set((i - (list.length - 1) / 2) * gap, 0, 0);
+            scene.add(sim.group);
+            sims.push(sim);
+          }
+          return sims.length;
+        },
+        shot({ angle = 0, clip = 'Idle_Loop', t = 0.5, y = 0.9, dist = 8, x = 0, height = 1.1 } = {}) {
+          for (const s of sims) {
+            const a = s.actions[clip] ?? s.mixer.clipAction(s.body.clips[clip] ?? s.body.clips.Idle_Loop);
+            s.mixer.stopAllAction(), a.reset().play(), s.mixer.setTime(t);
+            s.group.rotation.y = (angle * Math.PI) / 180;
+          }
+          camera.position.set(x, height, dist), camera.lookAt(x, y, 0);
+          renderer.render(scene, camera);
+          return renderer.domElement.toDataURL('image/jpeg', 0.9);
+        }
+      });
+      window.ready = true;
+    </script>
+  </body>
+</html>

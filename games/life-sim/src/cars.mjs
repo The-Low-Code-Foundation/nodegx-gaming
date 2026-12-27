@@ -105,6 +105,16 @@ const MODELS = {
   }
 };
 export const CAR_KINDS = Object.keys(MODELS);
+// Round 23: the convertible's hood, up while it is driven (so that nobody sees an empty seat behind a turning wheel):
+// a dark soft top with dark windows, over the seats and the folded hood.
+const hoodUp = () => {
+  const W = 1.76;
+  return [
+    part(side([[0.62, 0.8], [0.6, 1.26], [0.3, 1.34], [-1.05, 1.34], [-1.62, 0.8]], W - 0.16), GLASS),
+    part(side([[0.62, 1.24], [0.3, 1.36], [-1.08, 1.37], [-1.72, 0.8], [-1.5, 0.8], [-1.0, 1.28], [0.62, 1.22]], W - 0.1), 0x2b2a2c),
+    part(box(W - 0.1, 0.5, 0.36, 0, 1.06, -0.98), 0x2b2a2c)
+  ];
+};
 // Round 21: two bigger ones, not for sale and never in the traffic: the ice cream van (little.mjs; its hatch on the +X
 // side) and the fire engine (scenes.mjs). Sizes from real ones.
 const big = {
@@ -173,7 +183,7 @@ export const CAR_COLOURS = { red: 0xc8463c, blue: 0x3f78c8, mint: 0x8fd0b0, yell
 const geometries = new Map();
 export function carGeometry(kind) {
   if (!geometries.has(kind)) {
-    const g = mergeGeometries((MODELS[kind] ?? big[kind])());
+    const g = mergeGeometries((kind === 'hood' ? hoodUp : MODELS[kind] ?? big[kind])());
     g.computeBoundingBox();
     g.computeBoundingSphere();
     geometries.set(kind, g);
@@ -219,6 +229,16 @@ export function carFleet(most = 16, kinds = CAR_KINDS) {
     group.add(mesh);
   }
   const used = Object.fromEntries(kinds.map((k) => [k, 0]));
+  // The hood of each convertible that is on the move (its lights are on).
+  const hoods = meshes.convertible ? new THREE.InstancedMesh(carGeometry('hood').clone(), material, most) : null, none = new THREE.Matrix4().makeScale(0, 0, 0);
+  if (hoods) {
+    hoods.geometry.setAttribute('lit', new THREE.InstancedBufferAttribute(new Float32Array(most), 1));
+    hoods.setColorAt(0, new THREE.Color());
+    hoods.count = 0;
+    hoods.castShadow = hoods.receiveShadow = true;
+    hoods.frustumCulled = false;
+    group.add(hoods);
+  }
   return {
     group, material, meshes,
     // A new slot of this kind: its index.
@@ -226,11 +246,13 @@ export function carFleet(most = 16, kinds = CAR_KINDS) {
       const mesh = meshes[kind];
       const i = used[kind]++;
       mesh.count = used[kind];
+      if (kind === 'convertible') hoods.setMatrixAt(i, none), (hoods.count = used[kind]);
       return i;
     },
     put(kind, i, matrix, colour, lit = 0) {
       const mesh = meshes[kind];
       mesh.setMatrixAt(i, matrix);
+      if (kind === 'convertible') hoods.setMatrixAt(i, lit ? matrix : none), (hoods.instanceMatrix.needsUpdate = true);
       if (colour != null) mesh.setColorAt(i, new THREE.Color(colour));
       mesh.geometry.attributes.lit.array[i] = lit;
       mesh.instanceMatrix.needsUpdate = true;

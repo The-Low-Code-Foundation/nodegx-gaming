@@ -24,6 +24,8 @@ Time: one game minute a second at speed 1 (`SPEEDS` in `life.mjs`). Every need n
 - `face.mjs`: moods on the face, blinking, a talking mouth (Rocketbox's ARKit face shapes).
 - `wardrobe.mjs`: body weight and height morphs, hair colour, clothes colours, borrowing another person's hair or
   outfit; reads `wardrobe/catalogue.json` (which outfits and hairstyles fit whom).
+- `pieces.mjs` (round 23): cuts each of the twelve people's clothes into a top, bottoms and shoes, and fits any of them on
+  anyone (see Round 23 below).
 - `sim.mjs`: one Sim's body: animation mixer, walking an A* path, using a thing, the shadow blob.
 - `world.mjs`: the places (`PLACES`: `lifeHome`, `lifeOffice`, `lifePark`, `lifeHouse`, `lifeStreet` (Sunny Lane); `home`, `park`, `office` are the
   older test versions `lifeHome` and friends build on), the made-in-code models (`MADE`: fridge, TV, telescope, cot,
@@ -31,6 +33,7 @@ Time: one game minute a second at speed 1 (`SPEEDS` in `life.mjs`). Every need n
   house's layout), `STATIONS` (the office's work stations).
 - `shops.mjs` (round 21): the shopping street (`lifeShops`): `SHOPS` (the five shops, their places and colours, and `fill`,
   what stands in each), the road, the crossing and the square.
+- `streets.mjs` (round 23): the town (`lifeTown`): `BUILDINGS` along its roads, `ENTRANCES` into the other places.
 - `little.mjs` (round 21): the models of the small things outside (fountain, hopscotch, book cupboard, bins, litter, the
   van) and `SPOTS`, where they stand in the park, on the home street and by the shops.
 - `stage.mjs` (round 21): what is only seen during a street event: the shops' cars, smoke, water, the fire engine, the car
@@ -49,6 +52,9 @@ Time: one game minute a second at speed 1 (`SPEEDS` in `life.mjs`). Every need n
 - `shopping.mjs` (round 21): what is done in the shops (`SHOP_OFFERS`, `BAKERY`, `SEEDS`), the cards, the townspeople shopping.
 - `outside.mjs` (round 21): the small things to do outside (`LITTLE_OFFERS`), the van, the neighbours' dogs.
 - `scenes.mjs` (round 21): someone in the street needs a hand (`SCENES`), and `minigames.mjs`: their little games (`GAMES`).
+- `clothes.mjs` (round 23): what a look is made of (three garments, each its own colour, the top a pattern) and what a Sim owns.
+- `roads.mjs` (round 23): the town's road map (`ROWS`, `COLS`), routes and parking, sums only; `driving.mjs`: the traffic, the
+  household's car, the people walking about, and what the doors in town offer (`TOWN_OFFERS`).
 - `life.mjs`: `Life`, one Sim's mind: needs over time, moodlets, the to-do list, free will (scores every offer by
   what it gives), interactions with another Sim, going to work, emergencies.
 - `needs.mjs`: `NEEDS`, `MOODLETS`, `EMOTIONS`, `moodOf`.
@@ -520,6 +526,38 @@ Checks: [tests/r21-street.md](tests/r21-street.md), and `node tests/r21-minigame
 3. An entry in `KEEPERS` (keepers.mjs), and the words `keeper.<shop>`, `.hello`, `.thanks`, `.1` and so on.
 
 Checks: [tests/r22-shopkeepers.md](tests/r22-shopkeepers.md).
+
+## Round 23: mixed clothes, and the town's streets
+
+Clothes:
+
+- A look's `outfit` is `{ from, bottoms, shoes, colours: [top, bottoms, shoes], pattern }`: whose top, whose bottoms, whose
+  shoes. Older looks have only `from`, and mean all three. A Sim's `closet` holds single garments; `closetOf` takes a whole
+  outfit from an older save apart.
+- `pieces.mjs` reads the photo on each body (`pieceMap`: which texel is top, bottoms or shoe), cuts the mesh along it, and
+  stands the lender's piece on the wearer's bones. A top is only offered when its collar sits round their neck (`folk.safe`).
+- Christmas coats are cut to the wearer's own body, so they fit over any mix (`winter.mjs`).
+- The pictures in the menu are `assets/wardrobe/clothes.jpg`: made with `tools/clothes-pictures.js`. Look at any mix in
+  `tools/clothes-lineup.html`, from all round, walking and sitting, before you trust a change here.
+
+The town:
+
+- High Street runs from the end of your own street to the shops, with two more roads along and three across. The park, the
+  café, the bakery, the vet's and the office each have a door or a gate there.
+- On foot: a click walks there; people wait for cars, and cars brake for people. By car: the arrow keys or W A S D, the
+  buttons on a touch screen, or a click on a road or a door. The car stays where it was parked, also after
+  walking home without it: go back to town, get in and drive it home (page.mjs `drivesHome`).
+- The town is built the first time someone goes there (page.mjs `townPlace`), so the game starts as fast as before.
+- A game saved out in the town carries on at home, with the car at home.
+
+### How to add a building, a road or a door
+
+1. A building: an entry in `BUILDINGS` (streets.mjs), `[model in assets/city/, x, road, what it is]`, where there is room.
+2. A door: give the building a name, add that name to `ENTRANCES` with the kerb a car waits at, and `town_<name>` to
+   `TOWN_OFFERS` (driving.mjs). A way into a place is an offer with `act: 'travel'`.
+3. A road: a number in `ROWS` or `COLS` (roads.mjs), and its name in `strings.mjs` (`town.row.N`, `town.col.N`).
+
+Checks: [tests/r23-clothes-and-town.md](tests/r23-clothes-and-town.md).
 
 ## Christmas mode
 

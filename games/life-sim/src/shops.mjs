@@ -78,7 +78,7 @@ function pile() {
     }
   };
 }
-export { pile, paint };
+export { pile, paint, words };
 function words(text, w, h, bg, fg = '#fff8e8') {
   const c = document.createElement('canvas');
   c.width = Math.round(w * 200), c.height = Math.round(h * 200);

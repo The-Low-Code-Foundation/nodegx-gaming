@@ -24,6 +24,11 @@ the cheek and a wedding; nobody ages or dies.
 - Outside there is a fountain, hopscotch, a book cupboard, litter to sort, an ice cream van on warm days, and dogs to stroke.
   About once a day **someone needs a hand**: a cat in a tree, a flat tyre, smoke at the bakery, a road to cross. Go and see, or
   walk on.
+- **Walk into town**, or drive if the household has a car (both under Go out). High Street joins your street to the shops, with
+  the park, the café, the bakery, the vet's and the office along the way. Drive with the arrow keys, the buttons on a touch
+  screen, or by clicking where to go. **Park and get out** leaves the car at the kerb.
+- **Clothes** come as tops, trousers and shoes to mix, each in its own colour: when you make your Sim, at the clothes shop, and
+  at home from what they own.
 - **Go out** takes your Sim to the park, the shops or **your street** (each new game names its own). Walk down it, click a
   house's door to knock, go to a party (or gatecrash it), or look round a house for sale.
 - **Free will** (under More) lets your Sim choose for itself when you have nothing planned.
@@ -61,7 +66,8 @@ wishes, a dog can be taken for a walk to the park, the career dream names your o
 food is a treat, and wearing your favourite colour cheers you up. Round 21: the menus put away behind five buttons, a
 shopping street with five shops to walk into, small things to do outside, and neighbours who need a hand, most with a little
 puzzle pitched at the school year. Round 22: a shopkeeper behind the
-counter of each shop, who says hello, has a chat, takes your coins and thanks you.
+counter of each shop, who says hello, has a chat, takes your coins and thanks you. Round 23: tops, trousers and shoes to mix
+and match, and a town of streets between home, the shops, the park and work, to walk round or drive round in your own car.
 
 ## Christmas mode
 

@@ -205,6 +205,39 @@ export function floor(kind, w, d) {
     case 'asphalt': return surface('asphalt', 512, asphalt, w, d, 3.0, { roughness: 0.95 });
   }
 }
+// Round 23: a clipped hedge from (x0, z0) to (x1, z1): one leafy strip, its faces pushed in and out a little so it isn't
+// a box. Long hedges as bushes (900 triangles each) were half of everything drawn in the town.
+let hedgeMat = null;
+export function hedgeStrips(lines, { wide = 0.62, high = 0.95, seed = 9 } = {}) {
+  if (!DOM) return new THREE.Group();
+  hedgeMat ??= seasonal(surface('hedge', 256, (g, S, _h, r) => {
+    g.fillStyle = '#35592a', g.fillRect(0, 0, S, S);
+    for (let i = 0; i < 2600; i++) {
+      const x = r() * S, y = r() * S, w = 3 + r() * 5;
+      g.fillStyle = hsl(88 + r() * 26, 34 + r() * 22, 20 + r() * 26);
+      for (const dx of [0, -S, S]) for (const dy of [0, -S, S]) if (x + dx > -9 && x + dx < S + 9 && y + dy > -9 && y + dy < S + 9) g.beginPath(), g.ellipse(x + dx, y + dy, w, w * 0.5, r() * 6, 0, 7), g.fill();
+    }
+  }, 1, 1, 1, { roughness: 1 }), 'dark');
+  const r = rand(seed), geos = [];
+  // Round the hedge: up one side, over the top, down the other (metres across, metres up).
+  const ring = [[-0.5, 0], [-0.52, 0.45], [-0.47, 0.88], [-0.3, 1], [0.3, 1], [0.47, 0.88], [0.52, 0.45], [0.5, 0]];
+  for (const [x0, z0, x1, z1] of lines) {
+    const len = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.round(len / 0.45)), ux = (x1 - x0) / len, uz = (z1 - z0) / len, pos = [], uv = [], index = [];
+    for (let i = 0; i <= n; i++) for (const [k, [a, b]] of ring.entries()) {
+      const end = i === 0 || i === n ? 0.86 : 1, f = (i / n) * len + (i && i < n ? (r() - 0.5) * 0.16 : 0), side = a * wide * end + (r() - 0.5) * 0.07, up = b ? b * high * end + (r() - 0.5) * 0.08 : 0;
+      pos.push(x0 + ux * f - uz * side, up, z0 + uz * f + ux * side), uv.push(f * 1.1, k * 0.36);
+      if (i < n && k < ring.length - 1) { const v = i * ring.length + k, w = v + ring.length; index.push(v, v + 1, w, v + 1, w + 1, w); }
+    }
+    // The two ends, closed.
+    for (const e of [0, n]) for (let k = 1; k < ring.length - 1; k++) { const v = e * ring.length; index.push(...(e ? [v, v + k, v + k + 1] : [v, v + k + 1, v + k])); }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)), g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)), g.setIndex(index), g.computeVertexNormals();
+    geos.push(g);
+  }
+  const mesh = new THREE.Mesh(mergeGeometries(geos), hedgeMat);
+  mesh.castShadow = mesh.receiveShadow = true;
+  return mesh;
+}
 // A flat piece of ground (y a few mm up, so pieces lie on each other in order without fighting).
 export function ground(kind, w, d, x = 0, z = 0, y = 0, turn = 0) {
   const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), floor(kind, w, d));

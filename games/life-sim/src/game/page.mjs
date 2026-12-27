@@ -42,7 +42,8 @@ import { Props } from './props.mjs';
 import { people } from './looks.mjs';
 import { createSim, lookControls } from './create.mjs';
 import { readSave, writeSave, clearSave, lifeState, restoreLife } from './save.mjs';
-import { SHOP, SHOP_KINDS, shopItem, CAMP_BED, COT, PET_BED, sellPrice, LOVELY, LOOK_COST, kindOf, FLAT_FURNITURE, clearDoorway, CARS, CAR, carById } from './shop.mjs';
+import { ownedGarments, garmentsOf, closetOf, costOf } from './clothes.mjs';
+import { SHOP, SHOP_KINDS, shopItem, CAMP_BED, COT, PET_BED, sellPrice, LOVELY, kindOf, FLAT_FURNITURE, clearDoorway, CARS, CAR, carById } from './shop.mjs';
 import { SIZES, EXTENSION, HOUSES, houseById, FLAT_LOOK, COLLEAGUE_HOUSES, NEIGHBOURS, awake, PARTY, INVITED, partyHouse, partyNow, GUEST, HOME_PARTY, STREET_SIZE, streetLayout, TOWN, makeTown, rollTown, townDice } from './town.mjs';
 import { blankLook } from './looks.mjs';
 import { makeProp, wear } from './props.mjs';
@@ -62,6 +63,7 @@ import { TOWNLIFE, dayOfTown, startTown, priceFor, REACH, pickReach, sociable, D
 import { NOTE, NOTES, NOTE_KINDS, partyAt as notePartyAt, townNoteById, pickAnswer, pickTownNote } from './notes.mjs';
 import { makeMenus, makeFace, LOW } from './menus.mjs';
 import { makeOutside, LITTLE_OFFERS } from './outside.mjs';
+import { makeDriving, TOWN_OFFERS, GO_TOWN } from './driving.mjs';
 import { makeScenes, freshStreet } from './scenes.mjs';
 import { makeShopping, addOffers, SHOP_OFFERS, SEEDS } from './shopping.mjs';
 import { christmasOn, christmasYear, pastEve, PRESENTS, LOVED, presentById, PET_PRESENT, bonusFor, MORNING, GARDEN, woolFor } from './christmas.mjs';
@@ -141,7 +143,7 @@ const places = { home, office, park };
 // Round 16, phase 5.3: a career's own place (work.mjs `place`: the café), built the first time someone has that job
 // (taking it, a save with it, or the morning they go), as a town house is.
 // Round 21: shopping.mjs and what goes on outside, made once everything they use is (near the loop).
-let shopping = null, outside = null, scenes = null;
+let shopping = null, outside = null, scenes = null, driving = null;
 const CAREER_PLACES = { cafe: 'lifeCafe', vet: 'lifeVet', bakery: 'lifeBakery' };
 const careerLabels = (career) => Object.fromEntries(STATIONS.map((s) => [s.id, stationName(career, s.id)]));
 const workBuilding = new Map();
@@ -452,9 +454,9 @@ async function makeSim(who, at, i, { name = null, look = null, body = null, ...o
   life.offerOk = (offer) => inWeather(offer) && !offerWhy(life, offer) && (!offer.bread || household.bread > 0);
   // Round 16, phase 6: the season's and the weekend's leanings, and a weekend lie-in (calendar.mjs).
   if (calendarOn) (life.lean = (id, hour) => leanOf(life, id, hour)), (life.lieIn = () => lieInNow(life));
-  life.onDone = (l, o, item) => (shopping?.done(l, o, item), outside?.done(l, o, item));
+  life.onDone = (l, o, item) => (shopping?.done(l, o, item), outside?.done(l, o, item), driving?.done(l, o, item));
   life.needPlace = (id) => careerPlace(id);
-  life.raining = () => weatherNow() === 'rain' && (life.place === places.park || life.place === places.street || (!!places.shops && life.place === places.shops && !shopping?.shopOf(life))); // round 20: they run in the rain
+  life.raining = () => weatherNow() === 'rain' && (life.place === places.park || life.place === places.street || (!!places.town && life.place === places.town) || (!!places.shops && life.place === places.shops && !shopping?.shopOf(life))); // round 20: they run in the rain
   life.titleOf = (p) => titleOf(p);
   everyone.push(life);
   return life;
@@ -599,7 +601,7 @@ function dressUp(list, on, later = false) {
       continue;
     }
     const kind = isWoman(l) ? 'bride' : 'groom';
-    folk.redress(l.sim.body, { ...structuredClone(own), outfit: { from: own.outfit?.from ?? null, colours: kind === 'bride' ? BRIDE : GROOM } });
+    folk.redress(l.sim.body, { ...structuredClone(own), outfit: { ...own.outfit, pattern: null, colours: kind === 'bride' ? BRIDE : GROOM } });
     l.undress = wear(l.sim, kind);
   }
 }
@@ -1308,6 +1310,8 @@ const titleOf = (p) => (p === home ? t('place.home') : p.house ? houseTitle(p.ho
 // and what you can do: knock, go to the party (invited or not), look round, buy, go in.
 const frontDoor = (id) => street.items.find((i) => i.use?.front === id) ?? null;
 const busStop = street.items.find((i) => i.use?.offers === 'streetBus');
+// Round 23: the town is past the right-hand end of the street.
+const townSign = street.items.find((i) => i.use?.offers === 'toShops' && i.use.end > 0);
 const homeFront = () => homeState.id; // 'flat', or the id of the house they bought
 const inTown = (p) => !!p && (p === home || !!p.house);
 // ---- cars (round 18, task 06: cars.mjs, shop.mjs CARS, dressing.mjs streetTraffic) ----
@@ -1319,6 +1323,8 @@ street.group.add(traffic.group);
 // Where it is: at home, `away` (with whoever drove it), or `arriving`.
 const car = { where: household.car ? 'home' : null, with: null };
 const far = (p) => !!p && p !== street && p !== places.shops && p !== home && !p.house;
+// Round 23: out for a walk in the town, by choice, with the car left at home.
+const onFoot = (l) => !!(l.doing?.offer ?? l.trip)?.onFoot;
 // The pavement by the car, outside the household's front door (the car parks on the road beside it).
 function carSpot() {
   const door = frontDoor(homeFront());
@@ -1332,17 +1338,22 @@ function placeCar(state = car.where === 'home' ? 'parked' : 'away') {
 }
 placeCar();
 // Whether `l` takes the car there: one of the household, the car at home, driving switched on, and somewhere far.
-const drives = (to, l) => !!l && lives.includes(l) && !!household.car && household.car.drive !== false && car.where === 'home' && far(places[to]);
+const drives = (to, l) => !!l && lives.includes(l) && !!household.car && household.car.drive !== false && car.where === 'home' && far(places[to]) && !onFoot(l);
 // Coming back in it: whoever drove it, from somewhere far.
-const drivesHome = (from, l) => !!l && car.where === 'away' && car.with === l && far(from);
+// (Round 23: from the town only when they drove out of it; from the shops, when they left it there.)
+const drivesHome = (from, l) => !!l && car.where === 'away' && car.with === l && (from === places.town && from ? !!l.byCar : from === places.shops && from ? !!l.byCar || driving?.left() === 'shops' : far(from));
 street.doorTo = (to, l) => {
-  if (l) l.byCar = drives(to, l);
-  return l?.byCar ? carDoor : to === 'shops' ? shopping.street.to(l) : to === 'home' ? frontDoor(homeFront()) : houseById(to) ? frontDoor(to) : busStop;
+  // (On the way home in it already, from the town: `parking` sees to that, and this is the door they walk to after.)
+  const homeward = !!l?.byCar && car.where === 'away' && car.with === l;
+  if (l && !homeward) l.byCar = drives(to, l);
+  return l?.byCar && !homeward ? carDoor : to === 'town' ? townSign : to === 'shops' ? shopping.street.to(l) : to === 'home' ? frontDoor(homeFront()) : houseById(to) ? frontDoor(to) : busStop;
 };
-street.doorFor = (from, l) => (drivesHome(from, l) ? carDoor : from === places.shops && from ? shopping.street.from(l) : from === home ? frontDoor(homeFront()) : from?.house ? frontDoor(from.house) : busStop);
+street.doorFor = (from, l) => (drivesHome(from, l) ? carDoor : from === places.town && from ? townSign : from === places.shops && from ? shopping.street.from(l) : from === home ? frontDoor(homeFront()) : from?.house ? frontDoor(from.house) : busStop);
 // Home in the car: hidden in it (`inCar`) until it has parked, then out and on (Life's `go`).
 function parking(l, from, place, go) {
   if (place !== street || !drivesHome(from, l)) return false;
+  driving?.gone();
+  l.byCar = false;
   car.where = 'arriving';
   l.inCar = true;
   traffic.arrive(() => {
@@ -1354,10 +1365,13 @@ function parking(l, from, place, go) {
 }
 // Off in it: it pulls out and drives away once they have got in (they are there already: Life's arrival).
 function droveOff(l, p, from) {
+  // Round 23: off somewhere else from the shops, in the car they left there.
+  if (from === places.shops && from && far(p) && p !== places.town && car.with === l && driving?.left() === 'shops') driving.gone();
   if (from !== street || !l.byCar || !far(p)) return;
   l.byCar = false;
   Object.assign(car, { where: 'away', with: l });
   traffic.leave();
+  return p === places.town;
 }
 // Petrol once a week (Monday from 06:00), and the car kept outside whichever home they live in.
 function carTick() {
@@ -1388,6 +1402,7 @@ function openCars(l, pick = {}) {
       household.money += back;
       household.car = null;
       car.where = null;
+      driving?.gone();
       placeCar();
       toast(t('car.sold', { car: t(`car.${mine.kind}`).toLowerCase(), coins: back }));
       save();
@@ -1425,6 +1440,9 @@ function buyCar(l, id, colour) {
 function via(from, to, l = null) {
   const there = places[to];
   if (from === street || !there) return null;
+  // Round 23: the town and the shops are next to each other; from the town home is along the street.
+  const town = places.town;
+  if (town && ((from === town && inTown(there)) || (inTown(from) && there === town))) return 'street';
   if (inTown(from) && drives(to, l)) return 'street';
   if (inTown(there) && drivesHome(from, l)) return 'street';
   // Round 21: the shops are past the end of the street.
@@ -1543,9 +1561,14 @@ function sendHome(l, key) {
 // Arriving somewhere (Life `onArrive`): a welcome at a friend's, a party's welcome (or a gatecrasher's), a house to buy.
 function arrived(l, p, from = null) {
   // Round 18: off in the car.
-  if (lives.includes(l)) droveOff(l, p, from);
+  if (lives.includes(l)) {
+    const drove = droveOff(l, p, from);
+    // Round 23: into the town, at the wheel or on foot; and straight to the street in the car (nowhere further to go).
+    if (p === places.town && p) driving.came(l, from, drove);
+    else if (p === street && from && drivesHome(from, l)) parking(l, from, p, () => l.sim.finish());
+  }
   // Round 16: where they have been (wants, dreams).
-  if (lives.includes(l)) l.count(`go.${p === park ? 'park' : p === office ? 'office' : p === street ? 'street' : p === places.shops ? 'shops' : p === home ? 'home' : p.work ?? 'house'}`);
+  if (lives.includes(l)) l.count(`go.${p === park ? 'park' : p === office ? 'office' : p === street ? 'street' : p === places.shops ? 'shops' : p === places.town ? 'town' : p === home ? 'home' : p.work ?? 'house'}`);
   if (p === home && lives.includes(l)) broughtHome(l);
   if (!lives.includes(l) || !p.house || p === home) return;
   l.visitOver = false;
@@ -1944,6 +1967,7 @@ addEventListener('keydown', (e) => {
     return;
   }
   if (card) return; // a card is open: the game waits for it
+  if (driving.key(e, true)) return; // round 23: at the wheel
   if (e.key === 'Escape') return homeMode ? setHomeMode(null) : ($('menu').hidden = true), menus.close();
   if (e.key === ' ') setSpeed(speed ? 0 : 1);
   if (['1', '2', '3'].includes(e.key)) setSpeed(Number(e.key));
@@ -1993,6 +2017,21 @@ function shopsPlace() {
     return p;
   })());
 }
+// Round 23: the town's streets (streets.mjs), built the first time someone goes, too.
+let townMade = null;
+function townPlace() {
+  return (townMade ??= (async () => {
+    const p = await buildPlace('lifeTown');
+    shine(p);
+    scene.add(p.group);
+    p.group.visible = false;
+    places.town = p;
+    driving.ready(p);
+    if (wet != null) wetPuddles(p.items, wet);
+    return p;
+  })());
+}
+const placeReady = (id) => (id === 'shops' ? shopsPlace() : id === 'town' ? townPlace() : null);
 // Round 21: the "Go out" panel. Where the one you look after can go, and who of the household is there now.
 let placesShown = null;
 function renderPlaces() {
@@ -2003,6 +2042,9 @@ function renderPlaces() {
   const tile = (id, icon, title, note = '', on = true) => `<button data-go="${id}" ${on && !busy ? '' : 'disabled'}><span class="icon">${icon}</span><b>${title}</b><small>${note}</small></button>`;
   const html = [
     tile('shops', '🛍️', t('place.shops'), at(places.shops), here !== places.shops),
+    // Round 23: the town, on foot or (with a car outside) at the wheel.
+    tile('town', '🗺️', t(household.car && car.where === 'home' && inTown(here) ? 'ui.out.townWalk' : 'place.town'), at(places.town) || t('ui.out.town.does'), here !== places.town),
+    household.car && car.where === 'home' && (inTown(here) || here === street) ? tile('drive', '🚗', t('ui.out.townDrive'), t(`car.${household.car.kind}`)) : '',
     tile('park', '🌳', t('place.park'), at(park), here !== park),
     tile('street', '🏘️', t('ui.out.street'), at(street) || streetName(), here !== street),
     tile('friend', '🚪', t('ui.out.friend'), partyToday() && (minutes % 1440) < PARTY.to ? `🎉 ${t('town.partyTonight', { from: hhmm(PARTY.from) })}` : ''),
@@ -2016,7 +2058,11 @@ function renderPlaces() {
 async function goOut(id) {
   menus.close();
   if (id === 'friend' || id === 'sale') return openTown(id);
-  if (id === 'shops') await shopsPlace();
+  // Round 23: at the wheel already: drive there.
+  if (driving.at(sel)) return void (driving.driveTo({ street: 'home', home: 'home', shops: 'shops', park: 'park' }[id] ?? 'home') || toast(t('town.noWay')));
+  await placeReady(id === 'drive' ? 'town' : id);
+  if (id === 'drive' && household.car) household.car.drive = true;
+  if (id === 'town' || id === 'drive') return sel.command(id === 'town' ? { ...GO_TOWN, onFoot: true } : GO_TOWN);
   sel.command(id === 'home' ? GO_HOME : id === 'street' ? GO_STREET : id === 'park' ? offerById('Door_1', 'goPark') : GO_SHOPS);
 }
 // The "Home" panel: moving what is there, putting out what was bought, selling, a party, a bigger home.
@@ -2125,11 +2171,12 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   const away = sel.place !== view || !sel.present;
   if (away && view !== street) return;
   ray.setFromCamera(new THREE.Vector2((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1), camera);
+  if (driving.at(sel)) return void driving.click(ray);
   // Round 14: everything in the home can be clicked (to move, box or sell it), so something with nothing to do with it
   // (the TV, a plant) no longer stops a click on what stands behind it (a cot behind the TV: parked-lifesim-r14-tvcot).
   // It is the click's only if nothing usable is further along.
   let only = null;
-  const fronts = view.street?.hits ?? view.shops?.hits ?? [];
+  const fronts = view.street?.hits ?? view.shops?.hits ?? view.town?.hits ?? [];
   const targets = away ? [...view.clickable, ...fronts] : [...everyone.filter((l) => inView(l) && (!l.carer || l.keeper)).map((l) => l.proxy), ...pets.filter((p) => p.mesh?.visible).map((p) => p.proxy), ...outside.proxies(), view.floor, ...view.clickable, ...fronts, ...(view.yard ? view.walls.filter((w) => w.scale.y > 1) : [])];
   for (const h of ray.intersectObjects(targets, false)) {
     const who = h.object.userData.life;
@@ -2200,7 +2247,7 @@ function openMenu(item, x, y, point = null) {
   for (const b of $('menu').querySelectorAll('button[data-i]'))
     b.onclick = async () => {
       // Round 21: the shops are built the first time someone goes.
-      if (offers[b.dataset.i].travel === 'shops') await shopsPlace();
+      await placeReady(offers[b.dataset.i].travel);
       // Round 18: a puddle on the street while they are indoors: out of the door first.
       if (item?.use?.puddle && view === street && (sel.place !== street || !sel.present)) sel.command(GO_STREET);
       sel.command(offers[b.dataset.i], sideFor(sel, item), point);
@@ -2885,7 +2932,7 @@ function openDiary() {
 // Now and then a small event for the Sim you look after: a card with two or three choices, the dice, and what came of it
 // put into what the game already has (moodlets, needs, bonds, coins, happy points, the tally, the life story, a guest, a
 // party, a trip). Never while a card is open, at a work station, asleep, or on the way somewhere.
-const placeKey = (p) => (p === home ? 'home' : p === park ? 'park' : p === office ? 'office' : p === street ? 'street' : p && p === places.shops ? 'shops' : p?.house ? 'house' : p?.work ?? null);
+const placeKey = (p) => (p === home ? 'home' : p === park ? 'park' : p === office ? 'office' : p === street ? 'street' : p && p === places.shops ? 'shops' : p && p === places.town ? 'town' : p?.house ? 'house' : p?.work ?? null);
 function weatherNow() {
   if (weatherForced) return weatherForced;
   // Christmas mode: a white Christmas, every day.
@@ -2906,7 +2953,7 @@ function weatherTick() {
   const id = weatherNow();
   if (weatherOn && weather && !weather.told && (minutes % 1440) >= 6 * 60) (weather.told = true), toast(t('weather.today', { icon: WEATHER[id].icon, weather: t(`weather.${id}`) }));
   // Christmas mode: the snow in the home's garden too (none inside the walls: `hole`), and a little heavier.
-  const outdoors = view === park || (!!street && view === street) || (!!view.shops && view === places.shops);
+  const outdoors = view === park || (!!places.town && view === places.town) || (!!street && view === street) || (!!view.shops && view === places.shops);
   // Round 20: and in any home's garden, whatever the weather (the windows are clear glass now).
   weatherFx?.set(WEATHER[id].look, outdoors || !!view.yard, { hole: view.yard ? view.bounds : view.shops ? shopping.room : null, heavy: xmas });
   for (const m of ducks) m.visible = id !== 'rain';
@@ -2921,7 +2968,7 @@ function winterTick() {
   let made = false;
   for (const l of everyone) {
     if (!inView(l) || l.redressing) continue;
-    const out = l.place === park || (!!street && l.place === street) || (!!places.shops && l.place === places.shops && !shopping.shopOf(l)) || !l.place.grid.indoors(l.sim.position);
+    const out = l.place === park || (!!places.town && l.place === places.town) || (!!street && l.place === street) || (!!places.shops && l.place === places.shops && !shopping.shopOf(l)) || !l.place.grid.indoors(l.sim.position);
     const santa = !!homeParty && l.place === home;
     const kind = santa ? 'santa' : out ? 'out' : null;
     if (!l.winter) {
@@ -2942,7 +2989,7 @@ function puddlesTick(raining) {
   wetAt = minutes;
   if (was !== null && Math.abs(wet - was) < 0.002 && wet !== 0 && wet !== 1) return;
   if (was === wet) return;
-  for (const p of [park, street]) if (p) wetPuddles(p.items, wet);
+  for (const p of [park, street, places.town]) if (p) wetPuddles(p.items, wet);
 }
 // The water a jump in a puddle throws up (dressing.mjs `splashLook`), at each landing (sim.mjs `splashes`).
 const splashFx = splashLook();
@@ -4049,13 +4096,13 @@ function lovely() {
 }
 
 // ---- a new look (round 10): the chest of drawers' card ----
-// Clothes and hair (the body was chosen when the Sim was made), tried on live, kept for LOOK_COST, or put back. The card
+// Clothes and hair (the body was chosen when the Sim was made), tried on live, kept, or put back. The card
 // sits at the side and the camera comes close, so the Sim is seen while you choose.
 function openLook(l, shop = false) {
-  // Round 21: `shop`, the clothes shop's mirror: any outfit, for the price of one (it is theirs to keep). At home, the
-  // drawers: the outfits they own and their hair, free.
+  // Round 21: `shop`, the clothes shop's mirror. Round 23: any top, bottoms and shoes, each at its price (theirs to keep).
+  // At home, the drawers: the clothes they own, mixed as they like, and their hair, free.
   l.card = null;
-  const owns = ownedOutfits(l);
+  const own = folk.cast[l.who].name, owns = ownedGarments(l.closet, l.look?.outfit, own);
   const before = structuredClone(l.look ?? blankLook());
   const look = structuredClone(before);
   const keepCam = { target: controls.target.clone(), camera: camera.position.clone(), min: controls.minDistance };
@@ -4066,22 +4113,19 @@ function openLook(l, shop = false) {
   controls.target.set(p.x, 1.05, p.z);
   camera.position.set(p.x + away.x * 2.4 + 0.4, 1.7, p.z + away.z * 2.4);
   controls.update();
-  openCard(l, 'look', `<h2>👗 ${t(shop ? 'shops.tryOn' : 'ui.look.title', { name: l.name })}</h2>${shop ? '' : `<h3>${t('ui.look.closet')}</h3><div class="chips" id="closet"></div>`}<div id="look-rows" class="look"></div>
+  openCard(l, 'look', `<h2>👗 ${t(shop ? 'shops.tryOn' : 'ui.look.title', { name: l.name })}</h2><div id="look-rows" class="look"></div>
     <div class="actions"><button id="look-cancel">${t('ui.look.cancel')}</button><button class="go" id="look-keep"></button></div>`);
   $('card').classList.add('side');
   $('card-back').classList.add('clear');
   const changed = () => JSON.stringify(look) !== JSON.stringify(before);
-  const mine = () => owns.some((o) => sameOutfit(o, look.outfit));
+  const price = () => (shop ? costOf(look.outfit, own, owns) : 0);
   const updateKeep = () => {
-    const cost = shop && !mine() ? LOOK_COST : 0, short = household.money < cost;
+    const cost = price(), short = household.money < cost;
     $('look-keep').disabled = !changed() || short;
     $('look-keep').textContent = short ? t('ui.money.short', { name: l.name, cost }) : cost ? t('shops.buyClothes', { cost }) : t('ui.look.wear');
-    if (shop) return;
-    $('closet').innerHTML = owns.map((o, i) => `<button data-own="${i}" class="${sameOutfit(o, look.outfit) ? 'on' : ''}">${outfitWords(l, o, i)}</button>`).join('');
-    for (const b of $('closet').querySelectorAll('[data-own]')) b.onclick = async () => ((look.outfit = structuredClone(owns[b.dataset.own])), await folk.redress(l.sim.body, look), updateKeep());
   };
   const ctl = lookControls($('look-rows'), {
-    folk, t, who: l.who, look, names: NAMES, fav: COLOUR_HEX[l.likes?.colour] ?? null, parts: [shop ? 'outfit' : 'hair'], outfitName: (j) => t('shops.outfit', { n: j + 1 }),
+    folk, t, who: l.who, look, names: NAMES, fav: COLOUR_HEX[l.likes?.colour] ?? null, parts: shop ? ['outfit'] : ['outfit', 'hair'], owned: shop ? null : owns,
     onChange: async () => {
       ctl.fabrics((await folk.redress(l.sim.body, look)).fabrics);
       updateKeep();
@@ -4100,8 +4144,8 @@ function openLook(l, shop = false) {
     close();
   };
   $('look-keep').onclick = () => {
-    const bought = shop && !mine();
-    if (shop && !mine()) (household.money -= LOOK_COST), (l.closet = [...owns, structuredClone(look.outfit)]), l.count('buyClothes');
+    const bought = price();
+    if (bought) (household.money -= bought), (l.closet = ownedGarments([...closetOf(l.closet, own), ...garmentsOf(look.outfit, own)], look.outfit, own)), l.count('buyClothes');
     l.look = look;
     l.addMoodlet('newLook');
     close();
@@ -4113,14 +4157,6 @@ function openLook(l, shop = false) {
 
 // Over each head: a thought bubble, and hearts floating up after a hug or a flirt that went well. Over the head of the
 // one you look after, a green diamond (who your clicks are for).
-// Round 21: the outfits a Sim owns (`closet`): what they came in, what they wear, and what they bought.
-const sameOutfit = (a, b) => (a.from ?? null) === (b.from ?? null) && [0, 1, 2].every((k) => (a.colours?.[k] ?? null) === (b.colours?.[k] ?? null));
-function ownedOutfits(l) {
-  const out = [];
-  for (const o of [blankLook().outfit, ...(l.closet ?? []), (l.look ?? blankLook()).outfit]) if (!out.some((e) => sameOutfit(e, o))) out.push(structuredClone(o));
-  return out;
-}
-const outfitWords = (l, o, i) => `${o.colours.filter(Boolean).map((c) => `<i class="dot" style="background:${c}"></i>`).join('')}${i ? t('ui.look.owned', { n: i + 1 }) : t('ui.look.own')}`;
 const headPos = new THREE.Vector3();
 const screenOf = (l, up) => {
   l.sim.head.getWorldPosition(headPos);
@@ -4277,6 +4313,15 @@ outside = makeOutside({
   get view() { return view; }, get minutes() { return minutes; }, get menuItem() { return menuItem; }
 });
 addOffers(OFFERS, LITTLE_OFFERS);
+// Out in the town (round 23): the traffic, the car to drive, and who is out for a walk (driving.mjs).
+driving = makeDriving({
+  $, t, household, car, lives, everyone, npcs, toast, places, appear, vanish, workDayNow, nameOf, streetName, shopsPlace,
+  isGuest: (o) => guests.some((g) => g.life === o), busy: (o) => !!scenes?.busy(o) || !!outside.busyWith(o),
+  touch: () => matchMedia('(pointer: coarse)').matches, night: () => 1 - daylight((minutes % 1440) / 60),
+  get view() { return view; }, get sel() { return sel; }, get minutes() { return minutes; }
+});
+addOffers(OFFERS, TOWN_OFFERS);
+addEventListener('keyup', (e) => driving.key(e, false));
 // Someone in the street needs a hand (round 21: scenes.mjs, minigames.mjs, stage.mjs).
 scenes = makeScenes({
   $, t, scene, camera, controls, household, places, street, park, lives, everyone, npcs, shopping, shopsPlace, openCard, closeCard, toast, save, befriend, milestone, appear, vanish,
@@ -4329,6 +4374,7 @@ function frame(now) {
   // (at ⏭ a fridge visit is a quarter of a second of game time: the door would never get open).
   props.update(everyone, view, dt);
   drawBabies(dt);
+  driving.frame(gameDt);
   followSel();
   shopping.frame(dt);
   outside.frame(dt);
@@ -4359,6 +4405,7 @@ function frame(now) {
     makeRoom();
     shopping.tick();
     outside.tick();
+    driving.tick();
     scenes.tick();
     weatherTick();
     winterTick();
@@ -4408,6 +4455,7 @@ window.__offerOfSocial = interactionById;
 // The corner, the strip and the buttons appear with the game (life.css): not over the start screen, nor while it loads.
 document.body.classList.add('playing');
 window.__life = {
+  get driving() { return driving; }, townPlace, car,
   life, sim, lives, everyone, colleagues, place, places, camera, controls, renderer, t, bondOf, select, beds, household, ask, closeCard, openStation, setView, desks, props,
   get card() { return card; }, get year() { return year; }, get speed() { return speed; }, get view() { return nameOf(view); },
   get sel() { return sel; }, colleaguesLoaded, town: TOWN, HOUSES, streetName, story,

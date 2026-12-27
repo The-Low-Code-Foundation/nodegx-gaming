@@ -226,6 +226,7 @@ export class Life {
   travel(to) {
     const d = this.doing;
     this.doing = null;
+    this.trip = d?.offer ?? null; // round 23: what they set out for (the page: on foot, or by car)
     // Out of the door at home: not when it would leave a baby on their own (round 13; the page asks who looks after it).
     if (this.place === this.homePlace && to !== 'home' && this.mayLeave && !this.mayLeave(this, d)) return this.sim.finish();
     if (to === 'away') {

@@ -7,7 +7,7 @@
 //   SHOPPERS    how many of the town's people are at the shops while someone from the household is
 // The things in the Home Store and the plant shop are shop.mjs SHOP's; which stand where is shops.mjs.
 import * as THREE from 'three';
-import { SHOP, SHOP_KINDS, shopItem, LOOK_COST } from './shop.mjs';
+import { SHOP, SHOP_KINDS, shopItem } from './shop.mjs';
 import { PETS, ADOPT_FEE, MAX_PETS } from './pets.mjs';
 import { YEARS } from './school/school.mjs';
 import { makeKeepers, KEEPER_OFFERS } from './keepers.mjs';
@@ -109,7 +109,8 @@ export function makeShopping(g) {
   const street = { to: (l) => doorTo(signs, l), from: (l) => endOf(signs, -(l?.wayEnd ?? -1)) };
   function ready(p) {
     const posts = p.items.filter((i) => i.use?.offers === 'wayHome');
-    p.doorTo = (to, l) => doorTo(posts, l);
+    // Round 23: the town is along the road to the left.
+    p.doorTo = (to, l) => (to === 'town' ? endOf(posts, -1) : doorTo(posts, l));
     p.doorFor = (from, l) => endOf(posts, from === g.street ? -(l?.wayEnd ?? 1) : -1);
     for (const h of p.items) if (h.use?.sells) h.use.label = t(`shop.${h.use.sells}`);
     drawShelter(p);
@@ -394,4 +395,3 @@ export function makeShopping(g) {
     }
   };
 }
-export { LOOK_COST };

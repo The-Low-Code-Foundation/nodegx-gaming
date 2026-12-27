@@ -82,6 +82,30 @@ function pointsOf(mesh, frame, slots) {
   }
   return { bind, local, slot, n };
 }
+// Round 23: something borrowed (a top, jeans, hair: wardrobe.mjs `graft`) was made on its lender, whose standing pose and
+// list of bones are not this person's. For measuring it, and for growing a coat out of it, the same mesh as it stands on
+// `own` (one of this person's own meshes): every vertex moved there by the bones it hangs from.
+function onOwn(mesh, own) {
+  if (!mesh.userData.graft || mesh === own) return mesh;
+  const from = mesh.geometry, pos = from.attributes.position, si = from.attributes.skinIndex, sw = from.attributes.skinWeight;
+  const to = mesh.skeleton.bones.map((b) => own.skeleton.bones.indexOf(b)), back = own.bindMatrix.clone().invert();
+  const per = to.map((t, i) => (t < 0 ? new THREE.Matrix4() : back.clone().multiply(own.skeleton.boneInverses[t].clone().invert()).multiply(mesh.skeleton.boneInverses[i]).multiply(mesh.bindMatrix)));
+  const position = new Float32Array(pos.count * 3), skinIndex = new Uint16Array(pos.count * 4), v = V(), sum = V(), p = V();
+  for (let k = 0; k < pos.count; k++) {
+    v.fromBufferAttribute(pos, k), sum.set(0, 0, 0);
+    let all = 0;
+    for (let c = 0; c < 4; c++) {
+      const w = sw.getComponent(k, c), b = si.getComponent(k, c);
+      skinIndex[k * 4 + c] = Math.max(0, to[b] ?? 0);
+      if (w > 0) sum.addScaledVector(p.copy(v).applyMatrix4(per[b]), w), (all += w);
+    }
+    sum.divideScalar(all || 1).toArray(position, k * 3);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(position, 3)), g.setAttribute('skinIndex', new THREE.BufferAttribute(skinIndex, 4)), g.setAttribute('skinWeight', sw);
+  g.setIndex(from.index);
+  return { geometry: g, material: mesh.material, skeleton: own.skeleton, bindMatrix: own.bindMatrix, bindMode: own.bindMode, userData: {} };
+}
 // The vertices a mesh's own triangles use (the three meshes of a Rocketbox person share one vertex list).
 function usedBy(mesh) {
   const idx = mesh.geometry.index, used = new Set();
@@ -155,21 +179,26 @@ const SLOT_PART = {
   hips: 'torso', spine: 'torso', chest: 'torso', upperChest: 'torso', leftShoulder: 'torso', rightShoulder: 'torso',
   leftUpperLeg: 'torso', rightUpperLeg: 'torso', leftUpperArm: 'upper', rightUpperArm: 'upper', leftLowerArm: 'lower', rightLowerArm: 'lower'
 };
-// `armsOnly`: a head mesh, which on some people carries the bare arms' skin (the skin texture's), and may carry long
-// hair down the back: only its arms go into the coat.
-function makeCoat(mesh, frame, pts, colour, armsOnly = false) {
-  const { bind, local, slot, n } = pts;
-  const hem = frame.at('leftUpperLeg').y - 0.05;
-  // The cuffs: a little up the forearm from the wrist, whichever bone the skin there moves with (on some people the
-  // forearm's lower half follows the hand).
+const hemOf = (frame) => frame.at('leftUpperLeg').y - 0.05;
+// How far a point is past the wrist (metres; less than 0: up the forearm), for a slot of the left or the right arm.
+function wristsOf(frame) {
   const arms = ['left', 'right'].map((side) => {
     const hand = frame.at(`${side}Hand`), dir = hand.clone().sub(frame.at(`${side}LowerArm`)).normalize();
     return { side, hand, dir };
   });
-  const upWrist = (at, s) => {
+  return (at, s) => {
     const a = arms.find((x) => s.startsWith(x.side));
     return at.clone().sub(a.hand).dot(a.dir);
   };
+}
+// `armsOnly`: a head mesh, which on some people carries the bare arms' skin (the skin texture's), and may carry long
+// hair down the back: only its arms go into the coat.
+function makeCoat(mesh, frame, pts, colour, armsOnly = false, collar = 0.01) {
+  const { bind, local, slot, n } = pts;
+  const hem = hemOf(frame);
+  // The cuffs (`wristsOf`): a little up the forearm from the wrist, whichever bone the skin there moves with (on some people the
+  // forearm's lower half follows the hand).
+  const upWrist = wristsOf(frame);
   const neck = frame.at('neck').y;
   const P = (k) => V().set(bind[k * 3], bind[k * 3 + 1], bind[k * 3 + 2]);
   const part = new Array(n).fill(null);
@@ -184,7 +213,7 @@ function makeCoat(mesh, frame, pts, colour, armsOnly = false) {
     const at = P(k);
     if ((s === 'hips' || /UpperLeg/.test(s)) && at.y < hem) part[k] = null;
     if (/LowerArm/.test(s) && upWrist(at, s) > -0.012) part[k] = null;
-    if (p === 'torso' && at.y > neck + 0.01) part[k] = null;
+    if (p === 'torso' && at.y > neck + collar) part[k] = null;
   }
   // Smooth normals: each face's, area-weighted, summed at every vertex in the same place (the mesh is split at its seams).
   const idx = mesh.geometry.index, key = (k) => `${Math.round(bind[k * 3] * 2000)},${Math.round(bind[k * 3 + 1] * 2000)},${Math.round(bind[k * 3 + 2] * 2000)}`;
@@ -515,19 +544,29 @@ export function winterWear(body, colours) {
   const meshes = [];
   body.outer.traverse((o) => o.isSkinnedMesh && o.visible && !o.userData.winter && kindOf(o) && meshes.push(o));
   if (!meshes.length) return null;
-  const frame = frameOf(meshes[0], body.outer);
+  let own = null, ownBody = null;
+  body.outer.traverse((o) => {
+    if (!o.isSkinnedMesh || o.userData.graft || o.userData.winter) return;
+    if (kindOf(o)) own ??= o;
+    if (kindOf(o) === 'body') ownBody ??= o;
+  });
+  const frame = frameOf(own, body.outer), stood = new Map(meshes.map((m) => [m, onOwn(m, own)]));
   if (!['head', 'neck', 'leftFoot', 'rightFoot', 'leftUpperLeg', 'rightUpperLeg', 'leftHand', 'rightHand'].every(frame.has)) return null;
-  const slots = slotsOf(meshes[0].skeleton);
-  const P = new Map(meshes.map((m) => [m, pointsOf(m, frame, slots)]));
+  const slots = slotsOf(own.skeleton);
+  const P = new Map(meshes.map((m) => [m, pointsOf(stood.get(m), frame, slots)]));
   const pieces = { coat: [], hat: null, scarf: null, santa: null };
-  // The coat, from each body mesh.
-  for (const m of meshes) if (kindOf(m) === 'body' || kindOf(m) === 'head') {
-    const coat = makeCoat(m, frame, P.get(m), colours.coat, kindOf(m) === 'head');
+  // The coat, from their own body, whatever they have on (round 23: in someone else's clothes their own body is there,
+  // but hidden, and a coat is cut to fit the person, not a shirt's wide shoulders).
+  const borrowed = meshes.filter((m) => m.userData.graft && kindOf(m) === 'body'), shapes = [...meshes.filter((m) => !borrowed.includes(m)), ...(borrowed.length && ownBody ? [ownBody] : [])];
+  if (borrowed.length && ownBody) P.set(ownBody, pointsOf(ownBody, frame, slots)), stood.set(ownBody, ownBody);
+  for (const m of shapes) if (kindOf(m) === 'body' || kindOf(m) === 'head') {
+    const coat = makeCoat(stood.get(m), frame, P.get(m), colours.coat, kindOf(m) === 'head', borrowed.length ? 0.05 : 0.01);
     if (!coat.geometry.index.count) {
       coat.geometry.dispose();
       continue;
     }
     coat.visible = false;
+    coat.userData.of = m;
     m.parent.add(coat);
     pieces.coat.push(coat);
   }
@@ -563,6 +602,48 @@ export function winterWear(body, colours) {
   // while a hat is on, those triangles are left out of the hair and the head (each its own copy of the triangle list,
   // the vertices shared), and what hangs below the brim stays, as it would from under a real hat.
   const trims = [];
+  const trimmed = (m, keep, coat = false) => {
+    const g = new THREE.BufferGeometry();
+    for (const [name, a] of Object.entries(m.geometry.attributes)) g.setAttribute(name, a);
+    g.morphAttributes = m.geometry.morphAttributes;
+    g.morphTargetsRelative = m.geometry.morphTargetsRelative;
+    g.setIndex(keep);
+    g.boundingSphere = m.geometry.boundingSphere;
+    g.boundingBox = m.geometry.boundingBox;
+    trims.push({ mesh: m, full: m.geometry, trimmed: g, coat });
+  };
+  // Borrowed clothes under the coat: only what comes out of it is drawn (the hands and cuffs, the legs below the hem).
+  const past = wristsOf(frame), hem = hemOf(frame), collar = frame.at('neck');
+  // (Where the coat is open, over a low neck of their own, the shirt shows.)
+  const lining = [];
+  if (borrowed.length && ownBody) {
+    const pts = P.get(ownBody), coat = pieces.coat.find((c) => c.geometry.attributes.position.count === pts.n && c.userData.of === ownBody);
+    if (coat) for (const k of new Set(coat.geometry.index.array)) lining.push(V().fromArray(pts.bind, k * 3));
+  }
+  const cloth = (v) => v.y < collar.y - 0.2 || lining.some((c) => c.distanceToSquared(v) < 0.06 * 0.06);
+  for (const m of borrowed) {
+    const idx = m.geometry.index, pts = P.get(m), v = V(), keep = [];
+    const inside = (k) => {
+      const s = pts.slot[k] ?? '';
+      v.fromArray(pts.bind, k * 3);
+      if (/(LowerArm|Hand)$/.test(s)) return past(v, s) < -0.045;
+      if (!SLOT_PART[s]) return false;
+      // (A top longer than the coat is tucked up in it; a collar close round the neck stays, under the scarf.)
+      if (/hips|UpperLeg/.test(s)) return m.userData.piece === 0 || v.y > hem + 0.03;
+      return (v.y < collar.y - 0.01 || Math.hypot(v.x - collar.x, v.z - collar.z) > 0.1) && cloth(v);
+    };
+    for (let t = 0; t < idx.count; t += 3) {
+      const tri = [idx.getX(t), idx.getX(t + 1), idx.getX(t + 2)];
+      if (!tri.every(inside)) keep.push(...tri);
+    }
+    if (keep.length === idx.count) continue;
+    trimmed(m, keep, true);
+    // What is left of it round the chest is under the coat: drawn as if a little further off (the clothes shader's
+    // `wBack`), so that it shows in the opening and never over the coat's edge.
+    const was = m.geometry.attributes.wBack, back = new Float32Array(pts.n);
+    for (let k = 0; k < pts.n; k++) back[k] = Math.max(was ? was.getX(k) : 0, SLOT_PART[pts.slot[k]] === 'torso' && !/hips|UpperLeg/.test(pts.slot[k]) ? 0.12 : 0);
+    trims.at(-1).trimmed.setAttribute('wBack', new THREE.BufferAttribute(back, 1));
+  }
   if (shape)
     for (const m of meshes) {
       const idx = m.geometry.index;
@@ -576,18 +657,11 @@ export function winterWear(body, colours) {
         keep.push(...tri);
       }
       if (keep.length === idx.count) continue;
-      const g = new THREE.BufferGeometry();
-      for (const [name, a] of Object.entries(m.geometry.attributes)) g.setAttribute(name, a);
-      g.morphAttributes = m.geometry.morphAttributes;
-      g.morphTargetsRelative = m.geometry.morphTargetsRelative;
-      g.setIndex(keep);
-      g.boundingSphere = m.geometry.boundingSphere;
-      g.boundingBox = m.geometry.boundingBox;
-      trims.push({ mesh: m, full: m.geometry, trimmed: g });
+      trimmed(m, keep);
     }
   // The scarf, from everything that is not hair.
   const neckY = frame.at('neck').y;
-  const sShape = scarfShape([...P].filter(([m]) => kindOf(m) !== 'hair').map(([m, points]) => ({ points, used: usedBy(m), kind: kindOf(m) })), frame, neckY);
+  const sShape = scarfShape([...P].filter(([m]) => shapes.includes(m) && kindOf(m) !== 'hair').map(([m, points]) => ({ points, used: usedBy(m), kind: kindOf(m) })), frame, neckY);
   if (sShape) {
     const tex = stripes(new THREE.Color(colours.scarf).getStyle(), new THREE.Color(colours.scarf2 ?? 0xfbfbf6).getStyle());
     const scarfMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.95, side: THREE.DoubleSide });
@@ -607,7 +681,7 @@ export function winterWear(body, colours) {
       if (pieces.scarf) pieces.scarf.visible = out;
       if (pieces.hat) pieces.hat.visible = kind === 'out';
       if (pieces.santa) pieces.santa.visible = kind === 'santa' || kind === 'santaOut';
-      for (const t of trims) t.mesh.geometry = kind ? t.trimmed : t.full;
+      for (const t of trims) t.mesh.geometry = (t.coat ? out : kind) ? t.trimmed : t.full;
     },
     dispose() {
       for (const t of trims) (t.mesh.geometry = t.full), t.trimmed.dispose();

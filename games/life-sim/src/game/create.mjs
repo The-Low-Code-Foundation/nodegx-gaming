@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { Face } from '../face.mjs';
 import { HAIR_COLOURS, CLOTH_COLOURS, blankLook, randomLook } from './looks.mjs';
+import { KINDS, PATTERNS, garmentsOf, putOn, sameGarment } from './clothes.mjs';
 import { TRAITS, TRAIT_IDS, PER_SIM, rollTraits, fits } from './traits.mjs';
 import { SEASONS, CALENDAR, dateOf, yearDayOf, rollBirthday } from './calendar.mjs';
 
@@ -12,28 +13,43 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 
 // The hair and clothes rows (and with `body`, the two body sliders), drawn into `el`. `look` is changed in place;
 // `onChange()` is called after each change (the caller dresses the body and hands back its fabrics with `fabrics()`).
-// A borrowed hairstyle or outfit is only offered when it measured clean on this person (looks.mjs `safe`): the
-// lender is loaded the first time it is asked for.
-export function lookControls(el, { folk, t, who, look, names, onChange, body = false, fav = null, parts = ['hair', 'outfit'], outfitName = null }) {
+// A borrowed hairstyle or top is only offered when it measured clean on this person (looks.mjs `safe`): the lender is
+// loaded the first time it is asked for.
+// Round 23: clothes are a top, bottoms and shoes, picked one kind at a time from pictures (clothes.mjs). `owned`: in the
+// drawers, the garments they have, as they are; without it (the shop, a new Sim), everyone's, in any colour.
+export function lookControls(el, { folk, t, who, look, names, onChange, body = false, fav = null, parts = ['hair', 'outfit'], owned = null }) {
   let fabrics = [];
   let busy = false;
-  const others = [...folk.cast.keys()].filter((j) => j !== who);
-  const lender = (kind) => (kind === 'hair' ? look.hair.style : look.outfit.from);
-  const chip = (kind, j) => {
+  let kind = 'top';
+  const others = [...folk.cast.keys()].filter((j) => j !== who), own = folk.cast[who].name;
+  const placeOf = (name) => folk.cast.findIndex((c) => c.name === name);
+  const chip = (j) => {
     const name = j === who ? null : folk.cast[j].name;
-    const on = (lender(kind) ?? null) === name;
-    return `<button data-${kind}="${j}" class="${on ? 'on' : ''}">${j === who ? t('ui.look.own') : kind === 'outfit' && outfitName ? outfitName(others.indexOf(j)) : t('ui.look.whose', { name: names[j] })}</button>`;
+    return `<button data-hair="${j}" class="${(look.hair.style ?? null) === name ? 'on' : ''}">${j === who ? t('ui.look.own') : t('ui.look.whose', { name: names[j] })}</button>`;
   };
   const swatches = (attr, list, current, plain) =>
     `<div class="swatches"><button class="plain ${current ? '' : 'on'}" data-${attr}="">${plain}</button>${list.map((c) => `<button data-${attr}="${c}" style="background:${c}" class="${current === c ? 'on' : ''}${fav === c ? ' fav' : ''}" title="${fav === c ? t('ui.look.fav') : c}">${fav === c ? '♥' : ''}</button>`).join('')}</div>`;
+  const words = (g) => [t(`garment.${g.kind}.${placeOf(g.from)}`), g.pattern && t(`ui.look.pattern.${g.pattern}`)].filter(Boolean).join(', ');
+  function clothes() {
+    const worn = garmentsOf(look.outfit, own).find((g) => g.kind === kind), k = KINDS.indexOf(kind);
+    const list = owned ? owned.filter((g) => g.kind === kind) : [who, ...others].map((j) => ({ kind, from: folk.cast[j].name }));
+    const on = (g) => (owned ? sameGarment(g, worn) : g.from === worn.from);
+    const rows = `<div class="tabs">${KINDS.map((x) => `<button data-kind="${x}" class="${x === kind ? 'on' : ''}">${t(`ui.look.kind.${x}`)}</button>`).join('')}</div>
+      <div class="garments">${list.map((g, i) => `<button data-garment="${i}" class="${on(g) ? 'on' : ''}" title="${words(g)}"><i style="background-position:${(placeOf(g.from) / 11) * 100}% ${k * 50}%"></i>${g.colour ? `<b style="background:${g.colour}"></b>` : ''}<span>${words(g)}</span></button>`).join('')}</div>`;
+    if (owned) return { list, html: rows };
+    const pattern = kind === 'top' ? `<h3>${t('ui.look.pattern')}</h3><div class="chips">${[null, ...PATTERNS].map((p) => `<button data-pattern="${p ?? ''}" class="${(worn.pattern ?? null) === p ? 'on' : ''}">${t(`ui.look.pattern.${p ?? 'plain'}`)}</button>`).join('')}</div>` : '';
+    const colour = fabrics.some((f) => f.channel === k) ? `<h3>${t(`ui.look.fabric.${k}`)}</h3>${swatches('fabric', CLOTH_COLOURS, worn.colour, t('ui.look.asMade'))}` : '';
+    return { list, html: rows + pattern + colour };
+  }
   function render() {
+    const wear = parts.includes('outfit') ? clothes() : { html: '' };
+    // The clothes keep their place when a picture is clicked.
     el.innerHTML = `${body ? `<h3>${t('ui.look.body')}</h3>
         <div class="slider"><span>${t('ui.look.thinner')}</span><input type="range" id="look-weight" min="-80" max="80" value="${Math.round(look.weight * 100)}"><span>${t('ui.look.rounder')}</span></div>
         <div class="slider"><span>${t('ui.look.shorter')}</span><input type="range" id="look-height" min="94" max="106" value="${Math.round(look.height * 100)}"><span>${t('ui.look.taller')}</span></div>` : ''}
+      ${wear.html ? `<h3>${t('ui.look.outfit')}</h3>${wear.html}` : ''}
       ${!parts.includes('hair') ? '' : `<h3>${t('ui.look.hairColour')}</h3>${swatches('hc', HAIR_COLOURS, look.hair.colour, t('ui.look.asNow'))}
-      <h3>${t('ui.look.hairStyle')}</h3><div class="chips">${[who, ...others].map((j) => chip('hair', j)).join('')}</div>`}
-      ${!parts.includes('outfit') ? '' : `<h3>${t('ui.look.outfit')}</h3><div class="chips">${[who, ...others].map((j) => chip('outfit', j)).join('')}</div>`}
-      ${(parts.includes('outfit') ? fabrics : []).map((f) => `<h3>${t(`ui.look.fabric.${f.channel}`)}</h3>${swatches(`fc${f.channel}`, CLOTH_COLOURS, look.outfit.colours[f.channel], t('ui.look.asMade'))}`).join('')}
+      <h3>${t('ui.look.hairStyle')}</h3><div class="chips">${[who, ...others].map(chip).join('')}</div>`}
       <p class="note" id="look-note"></p>`;
     const note = (key) => (el.querySelector('#look-note').textContent = key ? t(key) : '');
     const change = async (fn) => {
@@ -49,27 +65,37 @@ export function lookControls(el, { folk, t, who, look, names, onChange, body = f
       el.querySelector('#look-weight').onchange = (e) => change(() => (look.weight = Number(e.target.value) / 100));
       el.querySelector('#look-height').onchange = (e) => change(() => (look.height = Number(e.target.value) / 100));
     }
-    for (const b of el.querySelectorAll('[data-hc]')) b.onclick = () => change(() => (look.hair.colour = b.dataset.hc || null));
-    for (const ch of [0, 1, 2]) for (const b of el.querySelectorAll(`[data-fc${ch}]`)) b.onclick = () => change(() => (look.outfit.colours[ch] = b.dataset[`fc${ch}`] || null));
-    for (const kind of ['hair', 'outfit'])
-      for (const b of el.querySelectorAll(`[data-${kind}]`))
-        b.onclick = () =>
-          change(async () => {
-            const j = Number(b.dataset[kind]);
-            note('ui.look.loading');
-            if (!(await folk.safe(kind, who, j))) return note('ui.look.unsafe'), false;
-            note(null);
-            const name = j === who ? null : folk.cast[j].name;
-            if (kind === 'hair') look.hair.style = name;
-            // A new outfit starts in its own colours (the old one's fabrics may not be this one's).
-            else look.outfit = { from: name, colours: [null, null, null] };
-          });
+    const each = (attr, fn) => { for (const b of el.querySelectorAll(`[data-${attr}]`)) b.onclick = () => fn(b.dataset[attr]); };
+    // Is it their size? (Only tops: a borrowed collar has to sit round their neck.)
+    const fetched = async (what, name) => {
+      note('ui.look.loading');
+      const ok = await folk.safe(what, who, placeOf(name));
+      note(ok ? null : 'ui.look.unsafe');
+      return ok;
+    };
+    const worn = () => garmentsOf(look.outfit, own).find((g) => g.kind === kind);
+    each('hc', (c) => change(() => (look.hair.colour = c || null)));
+    each('kind', (k) => ((kind = k), render()));
+    each('fabric', (c) => change(() => (look.outfit = putOn(look.outfit, own, { ...worn(), colour: c || null }))));
+    each('pattern', (p) => change(() => (look.outfit = putOn(look.outfit, own, { ...worn(), pattern: p || null }))));
+    each('garment', (i) =>
+      change(async () => {
+        const g = wear.list[i];
+        if (kind === 'top' && !(await fetched('outfit', g.from))) return false;
+        // Another garment comes in its own colour.
+        look.outfit = putOn(look.outfit, own, owned ? g : { ...g, colour: null, ...(kind === 'top' ? { pattern: null } : {}) });
+      }));
+    each('hair', (j) =>
+      change(async () => {
+        if (!(await fetched('hair', folk.cast[j].name))) return false;
+        look.hair.style = Number(j) === who ? null : folk.cast[j].name;
+      }));
   }
   render();
   return {
     // After dressing: the fabrics this outfit has, for its colour rows.
     fabrics(list) {
-      fabrics = (list ?? []).slice().sort((a, b) => a.channel - b.channel);
+      fabrics = list ?? [];
       render();
     },
     render

@@ -7,6 +7,7 @@
 // the head, one for hair. A borrowed outfit or hairstyle is the other person's mesh bound to this person's skeleton
 // by bone name, with the OTHER person's inverse bind matrices: each vertex keeps its place relative to its bones.
 import * as THREE from 'three';
+import { cutsOf, assemble, pieceMap } from './pieces.mjs';
 
 const PART = (name = '') => (/_opacity$/i.test(name) ? 'hair' : /_head$/i.test(name) ? 'head' : /_body$/i.test(name) ? 'body' : null);
 const bare = (rb) => rb.replace(/^Bip01[_ ]/, '');
@@ -24,10 +25,38 @@ export function uniformsOf(material) {
     UNIFORMS.set(material, (u = {
       wInset: { value: 0 }, wFillSkin: { value: new THREE.Color() }, wAxisAt: { value: new THREE.Vector3() }, wAxis: { value: new THREE.Vector3(0, 0, 1) }, wNeckK: { value: 1 },
       wMask: { value: BLANK }, wAll: { value: 0 }, wCut: { value: 0 }, wOn: { value: new THREE.Vector3() }, wLum: { value: new THREE.Vector3(1, 1, 1) },
-      wCol0: { value: new THREE.Color() }, wCol1: { value: new THREE.Color() }, wCol2: { value: new THREE.Color() }, wSkin: { value: new THREE.Color(1, 1, 1) }
+      wCol0: { value: new THREE.Color() }, wCol1: { value: new THREE.Color() }, wCol2: { value: new THREE.Color() }, wSkin: { value: new THREE.Color(1, 1, 1) },
+      // Round 23: one piece of an outfit (pieces.mjs): which (1 top, 2 bottoms, 3 shoes; 0 all of it), its lender's map of
+      // the pieces, and the colour it runs on in under the others.
+      wPart: { value: 0 }, wPieces: { value: BLANK }, wUnder: { value: new THREE.Color() }, wShoe: { value: new THREE.Color() }, wLong: { value: 0 },
+      // And a pattern on the top (1 stripes, 2 checks, 3 spots): its colour, and the body's frame it is laid out in.
+      wPattern: { value: 0 }, wPatCol: { value: new THREE.Color() }, wPatFrame: { value: new THREE.Matrix4() }, wArmAt: { value: new THREE.Vector3() }, wArmAxis: { value: new THREE.Vector3(0, -1, 0) }
     }));
   return u;
 }
+// Round 23: a pattern, laid out on the body as it stands in its bind pose: round the trunk by height and direction, down
+// each arm by distance from the shoulder. 1 where the pattern's colour goes. Edges a pixel soft at any distance.
+const PATTERNS = `
+float wBand( float x, float duty ) {
+  float w = max( fwidth( x ), 1e-4 ), d = abs( fract( x ) - 0.5 );
+  return mix( 1.0 - smoothstep( duty * 0.5 - w, duty * 0.5 + w, d ), duty, smoothstep( 0.35, 0.9, w ) );
+}
+float wPatternAt( vec3 p, float arm ) {
+  vec3 q = vec3( abs( p.x ), p.yz );
+  float along = p.y, round_ = atan( p.x, p.z ) / 6.2831853, n = 22.0;
+  if ( arm > 0.5 ) {
+    vec3 r = q - wArmAt;
+    along = - dot( r, wArmAxis );
+    r += wArmAxis * along;
+    round_ = atan( r.z, r.x ) / 6.2831853, n = 8.0;
+  }
+  if ( wPattern == 1 ) return wBand( along / 0.046, 0.42 );
+  if ( wPattern == 2 ) return 0.45 * ( wBand( along / 0.05, 0.5 ) + wBand( round_ * n, 0.5 ) );
+  float row = along / 0.045, r2 = floor( row );
+  vec2 cell = vec2( fract( round_ * n + 0.5 * mod( r2, 2.0 ) ) - 0.5, fract( row ) - 0.5 );
+  float d = length( cell ), w = max( fwidth( row ), 1e-4 );
+  return mix( 1.0 - smoothstep( 0.24 - w, 0.24 + w, d ), 0.18, smoothstep( 0.35, 0.9, w ) );
+}`;
 // Recolouring keeps the photo's light and shade: a texel becomes the new colour times how much brighter or darker it is
 // than its fabric's average (`wLum`), so folds, stitching and denim grain survive a new colour.
 // `wInset` pushes a surface in along its normals (before skinning), so a borrowed piece sits just under this person's own.
@@ -39,6 +68,10 @@ function dressShader(shader) {
   shader.vertexShader = shader.vertexShader
     .replace('#include <common>', `#include <common>
 uniform float wInset;
+uniform mat4 wPatFrame;
+attribute float wArm, wTrim, wBack, wRim;
+varying vec3 vPat;
+varying float vArm, vTrim, vRim;
 #ifdef W_FILL
 uniform vec3 wAxisAt, wAxis;
 uniform float wNeckK;
@@ -47,15 +80,36 @@ attribute vec2 wNeckW;
 varying vec4 vFill;
 #endif`)
     .replace('#include <begin_vertex>', `#include <begin_vertex>
+vPat = ( wPatFrame * vec4( position, 1.0 ) ).xyz;
+vArm = wArm;
+vTrim = wTrim;
+vRim = wRim;
 #ifdef W_FILL
 vFill = wFill;
 vec3 wRel = transformed - wAxisAt, wAlong = wAxis * dot( wRel, wAxis );
 transformed = wAxisAt + wAlong + ( wRel - wAlong ) * mix( 1.0, wNeckK, wNeckW.y ) - normal * wInset * wNeckW.x;
 #else
 transformed -= normal * wInset;
-#endif`);
+#endif`)
+    // An inner layer is drawn a little further off than it is, so the outer one covers it (pieces.mjs).
+    .replace('#include <project_vertex>', `#include <project_vertex>
+if ( wBack > 0.0 ) {
+  vec4 wFar = projectionMatrix * vec4( mvPosition.xy, mvPosition.z - wBack, 1.0 );
+  gl_Position.z = wFar.z / wFar.w * gl_Position.w;
+}`);
   shader.fragmentShader = shader.fragmentShader
-    .replace('#include <common>', '#include <common>\nuniform sampler2D wMask;\nuniform float wAll, wCut;\nuniform vec3 wOn, wLum, wCol0, wCol1, wCol2, wSkin, wFillSkin;\n#ifdef W_FILL\nvarying vec4 vFill;\n#endif')
+    .replace('#include <common>', `#include <common>
+uniform sampler2D wMask;
+uniform float wAll, wCut;
+uniform vec3 wOn, wLum, wCol0, wCol1, wCol2, wSkin, wFillSkin;
+uniform int wPart, wPattern;
+uniform sampler2D wPieces;
+uniform float wLong;
+uniform vec3 wShoe, wUnder, wPatCol, wArmAt, wArmAxis;
+varying vec3 vPat;
+varying float vArm, vTrim, vRim;
+${PATTERNS}
+#ifdef W_FILL\nvarying vec4 vFill;\n#endif`)
     .replace(
       '#include <map_fragment>',
       `#include <map_fragment>
@@ -75,6 +129,27 @@ transformed -= normal * wInset;
   c = mix( c, wCol0 * pow( clamp( l / wLum.x, 0.0, 3.0 ), 0.8 ), wm.r * wOn.x );
   c = mix( c, wCol1 * pow( clamp( l / wLum.y, 0.0, 3.0 ), 0.8 ), wm.g * wOn.y );
   c = mix( c, wCol2 * pow( clamp( l / wLum.z, 0.0, 3.0 ), 0.8 ), wm.b * wOn.z );
+  if ( wPattern > 0 ) c = mix( c, wPatCol * pow( clamp( l / wLum.x, 0.0, 3.0 ), 0.8 ), wm.r * wPatternAt( vPat, vArm ) );
+  if ( wPart > 0 ) {
+    vec4 pm = texture2D( wPieces, vMapUv );
+    if ( wPart == 1 && max( pm.g, pm.b ) > pm.r ) discard;
+    if ( wPart > 1 && vTrim > 0.0 ) discard;
+    if ( wPart == 2 ) {
+      if ( wLong < 0.5 && pm.b > max( pm.r, pm.g ) ) discard;
+      if ( max( pm.r, pm.b ) > pm.g ) c = wUnder;
+      // (A long top's skirt, modelled over the hips of its trousers: trousers here.)
+      else c = mix( c, wUnder, max( pm.a, wm.r > wm.g ? wm.r : 0.0 ) );
+      // Just over the cuff, whatever is not cloth (their own shoe, its shadow) is painted as cloth.
+      if ( wLong > 0.5 && vRim < 0.07 ) {
+        float hue = distance( c / ( dot( c, vec3( 0.3333 ) ) + 0.004 ), wUnder / ( dot( wUnder, vec3( 0.3333 ) ) + 0.004 ) );
+        c = mix( c, wUnder, ( 1.0 - smoothstep( 0.05, 0.07, vRim ) ) * max( 1.0 - wm.g, smoothstep( 0.25, 0.5, hue ) ) );
+      }
+    }
+    if ( wPart == 3 ) {
+      if ( pm.b > max( pm.r, pm.g ) ) { if ( vRim > 0.012 ) c = wUnder; }
+      else c = vRim > -0.006 ? wUnder : wShoe;
+    }
+  }
 #endif
   diffuseColor.rgb = c;
 }
@@ -416,6 +491,19 @@ function analyseBody(mesh) {
   };
   for (const i of byRegion.get(REGION.hips) ?? []) nearer(i, [0, 1]);
   for (const i of byRegion.get(REGION.feet) ?? []) nearer(i, [1, 2]);
+  // Round 23: which piece of clothing each texel is part of (pieces.mjs), and with it a truer reading of the feet: a shoe's
+  // colour is its toe's, not the trouser leg's hanging over it.
+  const cut = pieceMap(mesh, S, {
+    labels: label, centres, kmeans: (texels, K) => kmeans(lab, texels, K),
+    near: (i, list) => { const p = featOf(lab, i); return list.length ? Math.min(...list.map((c) => featDist(p, c))) : 99; }
+  });
+  const shoes = [];
+  for (let i = 0; i < n; i++) if (label[i] !== 255 && label[i] !== 0 && region[i] === REGION.feet) {
+    if (cut.piece[i] === 3) shoes.push(i), (label[i] = 4);
+    else label[i] = centres[1] && featDist(featOf(lab, i), centres[1]) < 24 ? 2 : 4;
+  }
+  const soles = kmeans(lab, shoes, 3);
+  for (const c of soles) if (featDist(c.centre, soles[0].centre) < 24) for (const i of c.texels) label[i] = 3;
   // A 5×5 majority vote, so a fabric is not speckled with stray texels of another.
   const voted = label.slice(), votes = new Uint16Array(5);
   for (let y = 0; y < S; y++)
@@ -447,7 +535,7 @@ function analyseBody(mesh) {
     const mean = meanLinear(px, members[ch]);
     return { channel: ch, name, mean, lum: lum(mean), share: members[ch].length / covered };
   }).filter((f) => f.share >= 0.015);
-  return { kind: 'body', mask: maskTexture(mask, S), labels: voted, size: S, fabrics, skin: meanLinear(px, hands), skinLab: skin, covered };
+  return { kind: 'body', mask: maskTexture(mask, S), labels: voted, cut, size: S, fabrics, skin: meanLinear(px, hands), skinLab: skin, covered };
 }
 
 // The head: hair is whatever looks more like the top of the skull than like the cheeks. Eyes, teeth, tongue and lips
@@ -763,6 +851,28 @@ function neckPiece(donor) {
   return g;
 }
 
+// The frame a pattern is laid out in (round 23): metres from the pelvis, x to the left, y up, z forward; and per vertex
+// whether it is an arm's.
+const FRAMES = new WeakMap();
+function patternFrame(mesh) {
+  const geo = OWN_GEOMETRY.get(mesh) ?? mesh.geometry;
+  if (FRAMES.has(geo)) return FRAMES.get(geo);
+  const at = bindFrame(mesh), pelvis = at.Bip01_Pelvis, up = at.Bip01_Head.clone().sub(pelvis), k = 0.66 / up.length();
+  up.normalize();
+  const x = at.Bip01_L_UpperArm.clone().sub(at.Bip01_R_UpperArm);
+  x.sub(up.clone().multiplyScalar(x.dot(up))).normalize();
+  const m = new THREE.Matrix4().makeBasis(x, up, new THREE.Vector3().crossVectors(x, up)).setPosition(pelvis).invert().premultiply(new THREE.Matrix4().makeScale(k, k, k));
+  const arm = at.Bip01_L_UpperArm.clone().applyMatrix4(m), hand = at.Bip01_L_Hand.clone().applyMatrix4(m);
+  const si = geo.attributes.skinIndex, sw = geo.attributes.skinWeight, is = mesh.skeleton.bones.map((b) => /^(UpperArm|Forearm|Hand|Finger|UpArm|ForeTwist)/i.test(side(b.userData.rb)));
+  const w = new Float32Array(si.count);
+  for (let v = 0; v < w.length; v++) for (let j = 0; j < 4; j++) if (is[si.getComponent(v, j)]) w[v] += sw.getComponent(v, j);
+  geo.setAttribute('wArm', new THREE.BufferAttribute(w, 1));
+  const f = { frame: m.multiply(mesh.bindMatrix), at: arm, axis: hand.sub(arm).normalize() };
+  FRAMES.set(geo, f);
+  return f;
+}
+export const PATTERN = { stripes: 1, checks: 2, spots: 3 };
+
 const STATE = new WeakMap();
 function stateOf(body) {
   let s = STATE.get(body);
@@ -780,6 +890,8 @@ function stateOf(body) {
   return s;
 }
 
+// This person's own body as a lender of its pieces: their mesh as it came, whatever is shown of it now.
+const ownBody = (mesh, geometry) => (mesh.geometry === geometry ? mesh : Object.assign(Object.create(mesh), { geometry }));
 const GRAFT_SOURCE = new WeakMap();
 // Another person's mesh on this person's skeleton: bones matched by name, the OTHER person's inverse bind matrices
 // kept, so each vertex sits where it sat relative to its bones. `fit` re-fits the head bone's (a borrowed hairstyle
@@ -888,7 +1000,9 @@ function headFit(mine, theirs) {
 
 // A look: { weight: -1 (slim) … 1 (heavy), height: 0.9 … 1.1,
 //           hair: { style: <person name> | null, colour: '#hex' | null },
-//           outfit: { from: <person name> | null, colours: ['#hex' | null, …] (one per fabric channel) } }
+//           outfit: { from: <person name> | null, colours: ['#hex' | null, …] (one per fabric channel: top, bottoms, shoes),
+//                     bottoms, shoes: <person name> (round 23; missing: the same person's as the top),
+//                     pattern: 'stripes' | 'checks' | 'spots' (on the top; missing: plain) } }
 // `donorOf(name)` resolves to { parts: { body, head, hair } } of a loaded, dressable person.
 export async function dress(body, look, donorOf) {
   const t0 = performance.now();
@@ -896,11 +1010,34 @@ export async function dress(body, look, donorOf) {
   const graftsBefore = performance.now();
 
   const head = parts.head && analyse(parts.head), cards = parts.hair && analyse(parts.hair);
-  const outfitFrom = look.outfit?.from ?? null;
-  if (s.applied.outfit !== outfitFrom) {
+  // Round 23: the top's lender is `from`; the bottoms and the shoes may be someone else's (pieces.mjs). `null`: their own.
+  const mine = OWN_GEOMETRY.get(parts.body) ?? parts.body.geometry;
+  const lender = async (name) => {
+    const d = name ? await donorOf(name) : null;
+    return !d || d.parts.body.geometry === mine ? null : { name, ...d };
+  };
+  const topBy = await lender(look.outfit?.from), bottomsBy = look.outfit?.bottoms ? await lender(look.outfit.bottoms) : topBy, shoesBy = look.outfit?.shoes ? await lender(look.outfit.shoes) : topBy;
+  const outfitFrom = topBy?.name ?? null, wearing = [topBy, bottomsBy, shoesBy].map((d) => d?.name ?? '').join('|');
+  if (s.applied.outfit !== wearing) {
     dropGrafts(s, 'outfit');
-    if (outfitFrom) {
-      const d = await donorOf(outfitFrom), list = [graft(s, parts.body, d.parts.body, d.parts.body.geometry)];
+    dropGrafts(s, 'neck');
+    const own = { parts: { body: ownBody(parts.body, mine) } };
+    if (topBy?.name !== bottomsBy?.name || topBy?.name !== shoesBy?.name) {
+      const by = { top: topBy ?? own, bottoms: bottomsBy ?? own, shoes: shoesBy ?? own }, list = {};
+      for (const [k, d] of Object.entries(by)) patternFrame(d.parts.body), (list[k] = { mesh: d.parts.body, cuts: cutsOf(d.parts.body, analyse(d.parts.body)) });
+      const made = assemble(own.parts.body, list);
+      s.grafts.outfit = ['top', 'bottoms', 'shoes'].map((k, i) => {
+        const m = graft(s, parts.body, by[k].parts.body, made[k]), u = uniformsOf(m.material);
+        (m.userData.piece = i), (m.userData.sock = made.sock), (u.wLong.value = made.long ? 1 : 0);
+        u.wPart.value = i + 1;
+        u.wPieces.value = list[k].cuts.map;
+        // Seen from below, a trouser leg shows its inside.
+        if (i === 1) m.material.side = THREE.DoubleSide;
+        return m;
+      });
+    } else if (topBy) patternFrame(topBy.parts.body), (s.grafts.outfit = [graft(s, parts.body, topBy.parts.body, topBy.parts.body.geometry)]);
+    if (topBy) {
+      const d = topBy;
       // The lender's neck and chest, made to meet this outfit, in this person's skin, just inside this person's neck.
       const dh = parts.head && d.parts.head && analyse(d.parts.head);
       if (dh?.neckTris.length) {
@@ -916,12 +1053,11 @@ export async function dress(body, look, donorOf) {
         u.wAxis.value.copy(dh.neck.axis).transformDirection(back);
         u.wNeckK.value = head.neck.radius / dh.neck.radius;
         u.wSkin.value.setRGB(...['r', 'g', 'b'].map((c) => Math.min(3, Math.max(0.3, head.neck.skin[c] / dh.neck.skin[c]))));
-        list.push(neck);
+        s.grafts.neck = [neck];
       }
-      s.grafts.outfit = list;
     }
-    parts.body.visible = !outfitFrom;
-    s.applied.outfit = outfitFrom;
+    parts.body.visible = !s.grafts.outfit;
+    s.applied.outfit = wearing;
   }
 
   const style = look.hair?.style ?? null;
@@ -957,29 +1093,42 @@ export async function dress(body, look, donorOf) {
   timings.graft += performance.now() - graftsBefore;
   if (style) donorHair = analyse((await donorOf(style)).parts.head);
 
-  // Clothes colours, and the skin of a borrowed outfit's arms and hands matched to this person's.
-  const clothes = s.grafts.outfit?.[0] ?? parts.body;
-  const info = analyse(GRAFT_SOURCE.get(clothes) ?? clothes);
-  const u = uniformsOf(clothes.material);
-  u.wMask.value = info.mask;
-  for (let ch = 0; ch < 3; ch++) {
-    const f = info.fabrics.find((x) => x.channel === ch), colour = look.outfit?.colours?.[ch];
-    u.wOn.value.setComponent(ch, f && colour ? 1 : 0);
-    u.wLum.value.setComponent(ch, f?.lum ?? 1);
-    if (colour) u[`wCol${ch}`].value.set(colour);
+  // Clothes colours, and the skin of a borrowed outfit's arms and hands (and bare legs) matched to this person's. Mixed
+  // clothes (round 23): each piece has one fabric that shows, its own.
+  const worn = s.grafts.outfit ?? [parts.body], fabrics = [], skinOf = analyse(parts.body).skin;
+  for (const clothes of worn) {
+    const source = GRAFT_SOURCE.get(clothes) ?? clothes, info = analyse(source), piece = clothes.userData.piece ?? null;
+    const u = uniformsOf(clothes.material);
+    u.wMask.value = info.mask;
+    for (let ch = 0; ch < 3; ch++) {
+      const f = info.fabrics.find((x) => x.channel === ch), colour = piece === null || piece === ch ? look.outfit?.colours?.[ch] : null;
+      u.wOn.value.setComponent(ch, f && colour ? 1 : 0);
+      u.wLum.value.setComponent(ch, f?.lum ?? 1);
+      if (colour) u[`wCol${ch}`].value.set(colour);
+      if (f && (piece === null || piece === ch)) fabrics.push(f);
+    }
+    if (clothes !== parts.body) u.wSkin.value.setRGB(...['r', 'g', 'b'].map((c) => Math.min(3, Math.max(0.3, skinOf[c] / info.skin[c]))));
+    // What runs on under the other pieces: trouser cloth, and in a shoe a sock or the bare foot.
+    const cloth = info.fabrics.find((x) => x.channel === piece), own = look.outfit?.colours?.[piece];
+    if (piece === 1) own ? u.wUnder.value.set(own) : u.wUnder.value.copy(cloth?.mean ?? skinOf);
+    if (piece === 2) clothes.userData.sock === 'skin' ? u.wUnder.value.copy(skinOf) : u.wUnder.value.set(clothes.userData.sock === 'white' ? 0xe9e6df : 0x26262a);
+    if (piece === 2) own ? u.wShoe.value.set(own) : u.wShoe.value.copy(cloth?.mean ?? skinOf);
+    // The pattern: light on a dark top, dark on a light one.
+    const pattern = piece === null || piece === 0 ? PATTERN[look.outfit?.pattern] ?? 0 : 0;
+    u.wPattern.value = pattern;
+    if (pattern) {
+      const f = patternFrame(source), top = look.outfit.colours?.[0], base = top ? new THREE.Color(top) : info.fabrics.find((x) => x.channel === 0)?.mean ?? skinOf;
+      u.wPatFrame.value.copy(f.frame), u.wArmAt.value.copy(f.at), u.wArmAxis.value.copy(f.axis);
+      u.wPatCol.value.set(lum(base) > 0.32 ? 0x24344f : 0xf4f1ea);
+    }
   }
   // A borrowed neck continues the top under the lender's hair, in the top's colours.
-  const neck = s.grafts.outfit?.[1];
+  const neck = s.grafts.neck?.[0], topInfo = analyse(GRAFT_SOURCE.get(worn[0]) ?? worn[0]);
   if (neck) for (let ch = 0; ch < 3; ch++) {
-    const colour = look.outfit?.colours?.[ch], f = info.fabrics.find((x) => x.channel === ch);
+    const colour = look.outfit?.colours?.[ch], f = topInfo.fabrics.find((x) => x.channel === ch);
     const v = uniformsOf(neck.material)[`wCol${ch}`].value;
     if (colour) v.set(colour);
     else v.copy(f?.mean ?? head.skin);
-  }
-  if (clothes !== parts.body) {
-    const mine = analyse(parts.body).skin, theirs = info.skin;
-    u.wSkin.value.setRGB(mine.r / theirs.r, mine.g / theirs.g, mine.b / theirs.b);
-    u.wSkin.value.r = Math.min(3, Math.max(0.3, u.wSkin.value.r)), (u.wSkin.value.g = Math.min(3, Math.max(0.3, u.wSkin.value.g))), (u.wSkin.value.b = Math.min(3, Math.max(0.3, u.wSkin.value.b)));
   }
 
   // Hair colour: the painted hair on the head, the cards, and any borrowed pieces.
@@ -1018,7 +1167,7 @@ export async function dress(body, look, donorOf) {
     o.morphTargetInfluences[d.slim] = Math.max(0, -w);
   });
   body.outer.scale.setScalar(look.height ?? 1);
-  return { ms: performance.now() - t0, fabrics: info.fabrics, bald: head?.bald ?? true };
+  return { ms: performance.now() - t0, fabrics, bald: head?.bald ?? true };
 }
 
 // What a person offers: their fabrics (for the colour pickers), whether they have hair to lend (`lendsHair`: not bald,

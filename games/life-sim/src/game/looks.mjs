@@ -6,6 +6,7 @@
 // untouched, never drawn: it is what lends its hairstyle and outfit to whoever borrows them (the wardrobe reads the
 // lender's own meshes, so a lender that had been dressed itself would lend the wrong pieces).
 import { dress, describe, partsOf } from '../wardrobe.mjs';
+import { PATTERNS } from './clothes.mjs';
 
 // The colours on offer (the wardrobe page's, round 4).
 export const HAIR_COLOURS = ['#17130f', '#3b2417', '#6b4428', '#8a3b1e', '#c2652a', '#d9b26a', '#efe3c8', '#9c9893', '#e87aa8', '#4f7fe0', '#8a58d0'];
@@ -74,11 +75,13 @@ export async function randomLook(folk, i, random = Math.random) {
     return ok;
   };
   const hairFrom = random() < 0.6 ? pick(await safeOnes('hair')) : null;
-  const outfitFrom = random() < 0.6 ? pick(await safeOnes('outfit')) : null;
+  // Round 23: a top, bottoms and shoes, each from anyone of the same sex (any top that is safe), now and then patterned.
+  const own = folk.cast[i].name, some = (list) => (random() < 0.7 && list.length ? folk.cast[pick(list)].name : own);
+  const top = some(await safeOnes('outfit')), bottoms = some(same), shoes = some(same);
   return {
     weight: Math.round((random() * 1.6 - 0.8) * 100) / 100,
     height: Math.round((0.95 + random() * 0.1) * 100) / 100,
     hair: { style: hairFrom == null ? null : folk.cast[hairFrom].name, colour: random() < 0.7 ? pick(HAIR_COLOURS.slice(0, 8)) : null },
-    outfit: { from: outfitFrom == null ? null : folk.cast[outfitFrom].name, colours: [0, 1, 2].map(() => (random() < 0.6 ? pick(CLOTH_COLOURS) : null)) }
+    outfit: { from: top, bottoms, shoes, colours: [0.5, 0.35, 0.35].map((p) => (random() < p ? pick(CLOTH_COLOURS) : null)), pattern: random() < 0.25 ? pick(PATTERNS) : null }
   };
 }

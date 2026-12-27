@@ -172,6 +172,8 @@ export class Sim {
     const wants = this.walkClip === 'mc_jog' && far < 3.5 ? 'Walk_Loop' : this.walkClip;
     const clip = this.body.clips[wants] ? wants : 'Walk_Loop';
     this.walkSpeed = this.body.clips[clip].userData.speed || 1.1;
+    this.stride = clip;
+    this.held = false;
     this.play(clip, { fade: 0.2 });
   }
 
@@ -575,7 +577,11 @@ export class Sim {
         this.afterWalk = null;
         if (then) then();
         else this.state = 'idle';
+      } else if (this.wait) {
+        // Round 23: a car going by (driving.mjs): they stand until it has.
+        if (!this.held) (this.held = true), this.play('Idle_Loop', { fade: 0.2 });
       } else {
+        if (this.held) (this.held = false), this.play(this.stride ?? 'Walk_Loop', { fade: 0.2 });
         const to = target.clone().sub(this.position).setY(0);
         const dist = to.length();
         const step = this.walkSpeed * dt;

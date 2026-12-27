@@ -8,6 +8,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { dressHome, dressHouse, dressOffice, dressCafe, dressVet, dressBakery, dressPark, dressStreet, pondLife, lampGlow, streetLabel, seasonalScenery } from './dressing.mjs';
 import { kindOf } from './game/shop.mjs';
 import { lifeShops as shopsPlace } from './shops.mjs';
+import { lifeTown as townPlace } from './streets.mjs';
 import { littleThings, fountainWater, SPOTS } from './little.mjs';
 
 const loader = new GLTFLoader();
@@ -1373,13 +1374,15 @@ export function houseFurniture(w, d, n = 1, seed = 1) {
 }
 
 // Round 21: the shopping street (shops.mjs) and the small things to do outside (little.mjs), given what they build with.
-export const KIT = { furnish, measure, madeModel, MADE, BENCH, S, F, little: (place, at) => littleThings(place, at, KIT) };
+export const KIT = { furnish, measure, madeModel, MADE, BENCH, S, F, little: (place, at) => littleThings(place, at, KIT), PUDDLE, PUDDLE_USE };
+// Round 23: the streets that join the places up (streets.mjs).
+const lifeTown = (group, options) => townPlace(group, options, KIT);
 const lifeShops = async (group, options) => {
   const p = await shopsPlace(group, options, KIT);
   if (typeof document !== 'undefined') group.add(fountainWater(...SPOTS.shops.fountain, WIND));
   return p;
 };
-export const PLACES = { home, park, office, lifeHome, lifeOffice, lifeCafe, lifeVet, lifeBakery, lifePark, lifeHouse, lifeStreet, lifeShops };
+export const PLACES = { home, park, office, lifeHome, lifeOffice, lifeCafe, lifeVet, lifeBakery, lifePark, lifeHouse, lifeStreet, lifeShops, lifeTown };
 
 // Builds a place into its own group (call once; switching places adds/removes the group).
 export async function buildPlace(name, options) {
@@ -1395,7 +1398,7 @@ export async function buildPlace(name, options) {
   floor.updateMatrix();
   floor.matrixAutoUpdate = false;
   group.add(floor);
-  const grid = makeGrid(p.items, p.w, p.d, p.cell, yard);
+  const grid = makeGrid(p.items, p.w, p.d, p.cell, yard, p.footing);
   // Trees that may stand between the camera and the Sims (round 11): the park's, and the garden's round the flat.
   const fade = [...(p.fade ?? []), ...p.items.filter((i) => /Tree|Willow|Pine/.test(i.name) && i.instances)];
   const look = new THREE.Vector3();
@@ -1421,6 +1424,8 @@ export async function buildPlace(name, options) {
     street: p.street ?? null,
     // Round 21: the shops' fronts, rooms and doors to click on (shops.mjs `inside`).
     shops: p.shops ?? null,
+    // Round 23: the town's ways in, their name boards to click on and its parked cars (streets.mjs).
+    town: p.town ?? null,
     shadow: p.shadow ?? 6,
     // The parts that move (round 10): { item, kind: 'fridge' | 'tv' | 'shower', update(dt, on) }. The page says when each
     // is on (the door open, the picture playing, the water running).
@@ -1510,6 +1515,21 @@ function hides(wall, eye, target, { w, d }) {
   const f = (at - eye[k]) / (target[k] - eye[k]);
   return eye.y + (target.y - eye.y) * f < wall.userData.full + 0.5 && Math.abs(eye[along] + (target[along] - eye[along]) * f) < (n.x ? d : w) / 2 + 0.8;
 }
+// Round 23: does a building stand between the camera and what it looks at (or a few steps to either side of it)? Whoever
+// is at its door is in front of it, not behind it. (A tree's rule, round its trunk, took the building away from them.)
+function blocks({ min, max }, eye, target, far) {
+  const ux = (target.z - eye.z) / (far || 1), uz = -(target.x - eye.x) / (far || 1);
+  return [0, -3, 3].some((side) => {
+    const x = target.x + ux * side - eye.x, z = target.z + uz * side - eye.z;
+    let near = 0, out = 1;
+    for (const [from, d, lo, hi] of [[eye.x, x, min.x, max.x], [eye.z, z, min.z, max.z]]) {
+      if (Math.abs(d) < 1e-6) { if (from < lo || from > hi) return false; continue; }
+      const a = (lo - from) / d, b = (hi - from) / d;
+      (near = Math.max(near, Math.min(a, b))), (out = Math.min(out, Math.max(a, b)));
+    }
+    return near < out && out < 0.98 && eye.y + (target.y - eye.y) * out < max.y + 0.3;
+  });
+}
 const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
 const seg = new THREE.Vector3(), rel = new THREE.Vector3(), ndc = new THREE.Vector3();
 function fadeTrees(trees, camera, target) {
@@ -1533,6 +1553,7 @@ function fadeTrees(trees, camera, target) {
       ndc.set(c.x, t.footprint.max.y * 0.6, c.z).project(camera);
       hide = Math.abs(ndc.x) < 0.6 && ndc.y < 0.6 && ndc.y > -1.3 && ndc.z < 1;
     }
+    if (t.block) hide = blocks(t.footprint, eye, target, Math.hypot(seg.x, seg.z));
     if (t.keep) hide = false; // round 21: a tree with a cat in it
     if (hide === !!t.faded) continue;
     t.faded = hide;
@@ -1632,7 +1653,8 @@ function movingPart(group, it) {
 // A walk grid over the floor: footprints (padded) are blocked, except things you walk on. A* with a binary heap.
 // Round 20: `yard` (a home's garden, dressing.mjs `gardenOf`): the same grid runs on outside the walls. The rooms keep the
 // cells they had; the walls are blocked, but for one row of cells through the middle of the front door.
-function makeGrid(items, W, D, CELL, yard = null) {
+// Round 23: `footing(x, z)`: what a step there costs (the town: the road costs more than the pavement, but for a crossing).
+function makeGrid(items, W, D, CELL, yard = null, footing = null) {
   const inCols = Math.round(W / CELL), inRows = Math.round(D / CELL);
   const left = yard ? Math.ceil((-W / 2 - yard.x0) / CELL) : 0, top = yard ? Math.ceil((-D / 2 - yard.z0) / CELL) : 0;
   const cols = inCols + left + (yard ? Math.ceil((yard.x1 - W / 2) / CELL) : 0), rows = inRows + top + (yard ? Math.ceil((yard.z1 - D / 2) / CELL) : 0);
@@ -1667,12 +1689,13 @@ function makeGrid(items, W, D, CELL, yard = null) {
   border(blocked);
   const cell = (p) => [Math.min(cols - 1, Math.max(0, Math.floor((p.x - X0) / CELL))), Math.min(rows - 1, Math.max(0, Math.floor((p.z - Z0) / CELL)))];
   const centre = (c, r) => new THREE.Vector3(X0 + (c + 0.5) * CELL, 0, Z0 + (r + 0.5) * CELL);
+  const foot = footing ? Float32Array.from({ length: cols * rows }, (_, i) => footing(X0 + ((i % cols) + 0.5) * CELL, Z0 + (Math.floor(i / cols) + 0.5) * CELL)) : null;
   const g = new Float32Array(cols * rows), came = new Int32Array(cols * rows), closed = new Uint8Array(cols * rows);
   function lineFree(a, b) {
     const n = Math.ceil(a.distanceTo(b) / (CELL / 2));
     for (let i = 1; i < n; i++) {
       const [c, r] = cell(a.clone().lerp(b, i / n));
-      if (blocked[r * cols + c]) return false;
+      if (blocked[r * cols + c] || (foot && foot[r * cols + c] > 1.5)) return false;
     }
     return true;
   }
@@ -1825,7 +1848,7 @@ function makeGrid(items, W, D, CELL, yard = null) {
             const n = nr * cols + nc;
             if ((blocked[n] && n !== goal) || closed[n]) continue;
             if (dr && dc && (blocked[cr * cols + nc] || blocked[nr * cols + cc]) && n !== goal) continue;
-            const cost = g[cur] + (dr && dc ? 1.414 : 1);
+            const cost = g[cur] + (dr && dc ? 1.414 : 1) * (foot ? foot[n] : 1);
             if (cost < g[n]) {
               g[n] = cost;
               came[n] = cur;

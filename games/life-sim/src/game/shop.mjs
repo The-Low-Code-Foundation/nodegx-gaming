@@ -102,8 +102,6 @@ export const PET_BED = { id: 'petBed', icon: '🧺', made: 'PET_BED', fit: 0.3, 
 export const kindOf = (id) => (id === 'campBed' ? CAMP_BED : id === 'cot' ? COT : id === 'petBed' ? PET_BED : shopItem(id));
 // Sold back for half.
 export const sellPrice = (s) => Math.floor(s.price / 2);
-// A new look at the chest of drawers (clothes and hair; the body is chosen once, when the Sim is made).
-export const LOOK_COST = 20;
 // How lovely the flat must be (the sum of what is bought) to cheer up whoever is at home.
 export const LOVELY = 3;
 
