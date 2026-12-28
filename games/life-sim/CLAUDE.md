@@ -8,7 +8,7 @@ Serve the folder (`npx serve .` or `python3 -m http.server`) and open it; `file:
 
 The rule the code keeps: **anything a player can buy, do, say or read is a data table; `life.mjs` runs it; the page
 draws it.** Strings live in `strings.mjs`; things that are only looked at (wallpaper, garden, sky, ducks) are made in
-`dressing.mjs` and never go on the walk grid.
+`dressing.mjs`. Anything solid must also be on the walk map (see Round 24 below).
 
 Time: one game minute a second at speed 1 (`SPEEDS` in `life.mjs`). Every need number is per game hour.
 
@@ -26,7 +26,9 @@ Time: one game minute a second at speed 1 (`SPEEDS` in `life.mjs`). Every need n
   outfit; reads `wardrobe/catalogue.json` (which outfits and hairstyles fit whom).
 - `pieces.mjs` (round 23): cuts each of the twelve people's clothes into a top, bottoms and shoes, and fits any of them on
   anyone (see Round 23 below).
-- `sim.mjs`: one Sim's body: animation mixer, walking an A* path, using a thing, the shadow blob.
+- `sim.mjs`: one Sim's body: animation mixer, walking a path, using a thing, drawing a chair out from a table, the shadow
+  blob.
+- `ground.mjs` (round 24): the walk map: where there is room to walk, and the way from one place to another.
 - `world.mjs`: the places (`PLACES`: `lifeHome`, `lifeOffice`, `lifePark`, `lifeHouse`, `lifeStreet` (Sunny Lane); `home`, `park`, `office` are the
   older test versions `lifeHome` and friends build on), the made-in-code models (`MADE`: fridge, TV, telescope, cot,
   camp bed), `furnish` (loads, fits and instances models), the walk grid (`makeGrid`), `houseFurniture` (a town
@@ -558,6 +560,26 @@ The town:
 3. A road: a number in `ROWS` or `COLS` (roads.mjs), and its name in `strings.mjs` (`town.row.N`, `town.col.N`).
 
 Checks: [tests/r23-clothes-and-town.md](tests/r23-clothes-and-town.md).
+
+## Round 24: solid things
+
+Sims used to walk through tables, cars and scenery. Now they go round.
+
+- `ground.mjs` `walkMap` reads the triangles of every item (from 5 cm to 1.65 m up) into a fine map of how far each point is
+  from something. A way costs more near things and far more through them, so there is always a way and going round always
+  wins. Walls cost most of all. `world.mjs` `makeGrid` still keeps its old coarse grid, only to say whether furniture fits.
+- `standFor(item)` is a place to stand when a thing's own spot is inside something. `seatOf(item)` is for a chair tucked in
+  under a table: where to take hold of its back, how far it comes out, where to stand and sit. `sim.mjs` `approach` does it,
+  and `tidy` slides the chair back in.
+- Parked cars are boxes with a name: `grid.stand(name, box)`, and `grid.stand(name, null)` when they go. The home street does
+  this in page.mjs `streetCars`.
+- Moving cars are not on the map. `driving.mjs` `mindCars` has people wait for one in their way, and finds them a new way
+  if it has stopped for good. The cars brake for people (`streetTraffic` in dressing.mjs, `shopsCars` in stage.mjs, `mind`
+  in driving.mjs). Someone who is waiting does not stop a car, or both would stand there.
+- Something new that is solid: push it as an item with a `footprint` (its triangles are read by themselves when it has
+  `instances`), or give the map a box with `grid.stand`. Something only drawn in `dressing.mjs` is walked through.
+
+Checks: [tests/r24-solid-things.md](tests/r24-solid-things.md).
 
 ## Christmas mode
 

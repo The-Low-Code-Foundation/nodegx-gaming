@@ -5,7 +5,7 @@
 //   nobody is ever hit: every car, yours too, brakes for anyone on the road and for the car in front; someone on foot
 //              waits for a car that is in their way. Kerbs, parked cars and buildings stop yours.
 import * as THREE from 'three';
-import { carFleet, CAR_KINDS, CAR_COLOURS } from '../cars.mjs';
+import { carFleet, CAR_KINDS, CAR_COLOURS, longOf } from '../cars.mjs';
 import { townKerb } from '../streets.mjs';
 import { NODES, ROAD, ROAD_RECTS, EDGE, along, piece, pointOn, route, legAt, kerbSpot, onRoad, onPavement } from './roads.mjs';
 
@@ -30,8 +30,58 @@ export const TOWN_ICONS = { home: '🏘️', shops: '🛍️', park: '🌳', off
 const DRIVING = { id: 'driving', act: 'drive', minutes: 60, gives: { fun: 20 }, icon: '🚗', free: false };
 const TRAFFIC = 6, WALKERS = 5;
 const KEYS = { ArrowUp: 'go', w: 'go', W: 'go', ArrowDown: 'back', s: 'back', S: 'back', ArrowLeft: 'left', a: 'left', A: 'left', ArrowRight: 'right', d: 'right', D: 'right' };
-const LONG = Object.fromEntries(CAR_KINDS.map((k) => [k, { hatch: 1.96, estate: 2.34, convertible: 2.16, camper: 2.76 }[k] ?? 2.3])); // half a car's length
+const LONG = Object.fromEntries(CAR_KINDS.map((k) => [k, longOf(k)])); // half a car's length
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+
+// Anyone about to step into a car waits for it to go by. `people`: those on foot in one street; `cars`: what moves there,
+// { x, z, turn, v, long }; `grid`: the street's, so that nobody goes round a car into a lamp. (Round 24: every street's: the town's, the home street's and the shops'.)
+const waited = new WeakMap(); // seconds they have stood there
+export function mindCars(dt, people, cars, grid) {
+  for (const l of people) {
+    const p = l.sim.position, next = l.sim.state === 'walk' ? l.sim.path[0] : null;
+    let wait = false, by = null;
+    if (next) {
+      // Where they will be `f` metres further on, round the bends of their way.
+      const further = (f) => {
+        let at = p;
+        for (const q of l.sim.path) {
+          const d = Math.hypot(q.x - at.x, q.z - at.z);
+          if (d >= f) return { x: at.x + ((q.x - at.x) * f) / d, z: at.z + ((q.z - at.z) * f) / d };
+          (f -= d), (at = q);
+        }
+        return at;
+      }, places = [p, further(0.5), further(1)];
+      for (const c of cars) {
+        // How far a point is from the car, or from where it is about to be (metres; below 0: in it).
+        const sin = Math.sin(c.turn), cos = Math.cos(c.turn), side = (q) => Math.abs((q.x - c.x) * cos - (q.z - c.z) * sin), fwd = (q) => (q.x - c.x) * sin + (q.z - c.z) * cos;
+        const gap = (q) => Math.max(side(q) - 0.95, fwd(q) > 0 ? fwd(q) - c.long - Math.abs(c.v) * 1.1 : -fwd(q) - c.long);
+        // (Someone in front of a car that is coming walks on: it is the car that stops.)
+        if (Math.abs(c.v) > 0.05 && side(p) < 1.35 && fwd(p) > c.long - 0.2) continue;
+        const near = Math.min(gap(places[1]), gap(places[2]));
+        if (near < 0.4 && near < gap(p) - 0.02) (wait = true), (by = c);
+      }
+    }
+    l.sim.wait = wait;
+    waited.set(l, wait ? (waited.get(l) ?? 0) + dt : 0);
+    // A car that has stopped for good in their way (it has them right in front of it): a new way, with it standing there,
+    // and any other that has stopped near by.
+    if (wait && waited.get(l) > 5 && Math.abs(by.v) < 0.05) {
+      const boxes = cars.filter((c) => c === by || (Math.abs(c.v) < 0.05 && Math.hypot(c.x - p.x, c.z - p.z) < 14)).map((c) => {
+        const sin = Math.abs(Math.sin(c.turn)), cos = Math.abs(Math.cos(c.turn)), hx = sin * (c.long + 0.3) + cos * 1.2, hz = cos * (c.long + 0.3) + sin * 1.2;
+        return new THREE.Box3(new THREE.Vector3(c.x - hx, -1, c.z - hz), new THREE.Vector3(c.x + hx, 1.5, c.z + hz));
+      });
+      // (Where they were going is under one: here will do.)
+      const goal = l.sim.path.at(-1);
+      if (boxes.some((b) => b.containsPoint(goal))) l.sim.path = [];
+      else {
+        boxes.forEach((b, k) => grid.stand(`stopped${k}`, b));
+        l.sim.path = grid.path(p, goal);
+        boxes.forEach((b, k) => grid.stand(`stopped${k}`, null));
+      }
+      waited.set(l, 0);
+    }
+  }
+}
 
 export function makeDriving(g) {
   const { $, t, household, car, lives, everyone, npcs, toast } = g;
@@ -437,35 +487,9 @@ export function makeDriving(g) {
     strollers = want;
   }
   // Anyone about to step into a car waits for it to go by.
-  const waited = new WeakMap(); // seconds they have stood there
   function mind(dt) {
-    const near = [...cars, ...(own.state === 'driving' ? [own] : [])];
-    for (const l of everyone) {
-      if (!l.present || l.place !== town || l.inCar) { if (l.sim.wait) l.sim.wait = false; continue; }
-      const p = l.sim.position, next = l.sim.state === 'walk' ? l.sim.path[0] : null;
-      let wait = false, by = null;
-      if (next) {
-        const dx = next.x - p.x, dz = next.z - p.z, d = Math.hypot(dx, dz) || 1;
-        for (const c of near) {
-          const inside = (f) => {
-            const ox = p.x + (dx / d) * f - c.x, oz = p.z + (dz / d) * f - c.z, fwd = ox * Math.sin(c.turn) + oz * Math.cos(c.turn), side = Math.abs(ox * Math.cos(c.turn) - oz * Math.sin(c.turn));
-            return side < 1.35 && fwd > -c.long - 0.4 && fwd < c.long + 0.4 + Math.abs(c.v) * 1.1;
-          };
-          // (Someone already in front of a car walks on: it is the car that stops.)
-          if ((inside(0.5) || inside(1.0)) && !inside(0)) (wait = true), (by = c);
-        }
-      }
-      l.sim.wait = wait;
-      waited.set(l, wait ? (waited.get(l) ?? 0) + dt : 0);
-      // A car that has stopped for good in their way (it has them right in front of it): they walk round its nose or its tail.
-      if (wait && waited.get(l) > 5 && Math.abs(by.v) < 0.05) {
-        const sin = Math.sin(by.turn), cos = Math.cos(by.turn), ox = p.x - by.x, oz = p.z - by.z, end = Math.sign(ox * sin + oz * cos) || 1, long = (by.long + 1.1) * end;
-        const from = Math.sign(ox * cos - oz * sin) || 1, to = Math.sign((next.x - by.x) * cos - (next.z - by.z) * sin) || -from;
-        const corner = (side) => new THREE.Vector3(by.x + sin * long + cos * side * 1.8, p.y, by.z + cos * long - sin * side * 1.8);
-        l.sim.path.unshift(...(from === to ? [corner(from)] : [corner(from), corner(to)]));
-        waited.set(l, 0);
-      }
-    }
+    mindCars(dt, everyone.filter((l) => l.present && l.place === town && !l.inCar), [...cars, ...(own.state === 'driving' ? [own] : [])], town.grid);
+    for (const l of everyone) if (l.inCar && l.sim.wait) l.sim.wait = false;
   }
 
   return {

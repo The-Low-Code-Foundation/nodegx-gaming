@@ -217,6 +217,9 @@ export async function lifeTown(group, options, kit) {
       p.box(1.78, 0.42, 0.04, 0, 0.95, -0.03, paint(0x22303a, 0.6)), p.box(0.07, 0.95, 0.07, -0.7, 0.47, -0.04, paint(0x22303a)), p.box(0.07, 0.95, 0.07, 0.7, 0.47, -0.04, paint(0x22303a));
       const g = new THREE.Group();
       s.position.y = 0.95, g.add(s), p.into(g), g.position.set(x, 0, z), (g.rotation.y = turn), group.add(g);
+      // (Round 24: walked round.)
+      const lx = Math.abs(Math.cos(turn)) > 0.5, hx = lx ? 0.9 : 0.06, hz = lx ? 0.06 : 0.9;
+      items.push({ name: 'solid', footprint: new THREE.Box3(new THREE.Vector3(x - hx, 0, z - hz), new THREE.Vector3(x + hx, 1.2, z + hz)) });
     };
     for (const [i, z] of ROWS.entries()) plate(townName('row', i), COLS[0] + FRONT + 3.3, z - H - PV + 0.15, 0), plate(townName('row', i), COLS[1] + FRONT + 1.2, z - H - PV + 0.15, 0);
     for (const [i, x] of COLS.entries()) plate(townName('col', i), x + (i === 2 ? -1 : 1) * (H + PV - 0.1), N + FRONT + 4, i === 2 ? -Q : Q), plate(townName('col', i), x + (i === 2 ? -1 : 1) * (H + PV - 0.1), M + FRONT + 4, i === 2 ? -Q : Q);

@@ -25,8 +25,8 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { makeSky, tick as tickDressing, daylight, partyDecor, weatherLook, greySky, snowman, seasonLook, eventDecor, splashLook, sownFlowers, boardNotes, streetTraffic, leafHeap } from '../dressing.mjs';
-import { CAR_COLOURS } from '../cars.mjs';
+import { makeSky, tick as tickDressing, daylight, partyDecor, weatherLook, greySky, snowman, seasonLook, eventDecor, splashLook, sownFlowers, boardNotes, streetTraffic, ROAD, leafHeap } from '../dressing.mjs';
+import { CAR_COLOURS, carBox, longOf } from '../cars.mjs';
 import { CANDIDATES, loadTemplate } from '../characters.mjs';
 import { buildPlace, STATIONS, MADE, measure, ghost, placementOf, houseFurniture, stallModel, wetPuddles, PUDDLE_TIME, TWINKLE, WIND } from '../world.mjs';
 import { winterWear } from './winter.mjs';
@@ -63,7 +63,7 @@ import { TOWNLIFE, dayOfTown, startTown, priceFor, REACH, pickReach, sociable, D
 import { NOTE, NOTES, NOTE_KINDS, partyAt as notePartyAt, townNoteById, pickAnswer, pickTownNote } from './notes.mjs';
 import { makeMenus, makeFace, LOW } from './menus.mjs';
 import { makeOutside, LITTLE_OFFERS } from './outside.mjs';
-import { makeDriving, TOWN_OFFERS, GO_TOWN } from './driving.mjs';
+import { makeDriving, mindCars, TOWN_OFFERS, GO_TOWN } from './driving.mjs';
 import { makeScenes, freshStreet } from './scenes.mjs';
 import { makeShopping, addOffers, SHOP_OFFERS, SEEDS } from './shopping.mjs';
 import { christmasOn, christmasYear, pastEve, PRESENTS, LOVED, presentById, PET_PRESENT, bonusFor, MORNING, GARDEN, woolFor } from './christmas.mjs';
@@ -1320,6 +1320,18 @@ const inTown = (p) => !!p && (p === home || !!p.house);
 // the door to it, and it drives off; coming back, it drives in and parks, and they get out. The car is saved (v10).
 const traffic = streetTraffic({ w: street.bounds.w, d: street.bounds.d, fronts: street.street.fronts, seed: 7 });
 street.group.add(traffic.group);
+// Round 24: what stands at the kerb is walked round: the parked cars, the household's while it is there, and a For sale
+// board. What drives along is waited for (`mindCars`).
+traffic.kerb.forEach((c, k) => street.grid.stand(`parked${k}`, carBox(c)));
+let ownStands = null;
+function streetCars(dt) {
+  const { own } = traffic, key = own.car && own.state === 'parked' ? `${own.car.kind} ${own.x.toFixed(2)}` : null;
+  if (key !== ownStands) (ownStands = key), street.grid.stand('own', key && carBox({ x: own.x, z: own.z, kind: own.car.kind }));
+  const z0 = -street.bounds.d / 2, moving = traffic.driving.map((c) => ({ x: c.x, z: z0 + ROAD.lanes[c.lane], turn: c.lane ? -Math.PI / 2 : Math.PI / 2, v: c.v, long: longOf(c.kind) }));
+  if (own.car && (own.state === 'leaving' || own.state === 'arriving')) moving.push({ x: own.x, z: own.z, turn: own.turn, v: own.v, long: longOf(own.car.kind) });
+  for (const l of everyone) if (l.sim.wait && (l.inCar || ![street, places.shops, places.town].includes(l.place))) l.sim.wait = false;
+  mindCars(dt, everyone.filter((l) => l.present && l.place === street && !l.inCar), moving, street.grid);
+}
 // Where it is: at home, `away` (with whoever drove it), or `arriving`.
 const car = { where: household.car ? 'home' : null, with: null };
 const far = (p) => !!p && p !== street && p !== places.shops && p !== home && !p.house;
@@ -1450,6 +1462,9 @@ function via(from, to, l = null) {
   if (shops && ((inTown(from) && there === shops) || (from === shops && inTown(there)))) return 'street';
   return (inTown(from) && (inTown(there) || there === park)) || (from === park && inTown(there)) ? 'street' : null;
 }
+// A For sale board is walked round while it is up.
+const signStands = (id, sign) => street.grid.stand(`sale${id}`, sign.visible ? new THREE.Box3().setFromObject(sign) : null);
+for (const [id, sign] of street.street.signs) signStands(id, sign);
 // The name boards over the houses (who lives there, a party, for sale, yours) and the balloons at a party's gate.
 function streetTick() {
   if (view !== street) return;
@@ -1458,7 +1473,7 @@ function streetTick() {
     const party = mine ? !!homeParty : !!h && partyAt(f.id);
     street.street.balloons.get(f.id).visible = party;
     const sign = street.street.signs.get(f.id);
-    if (sign) sign.visible = !mine && h?.kind === 'sale';
+    if (sign && sign.visible !== (!mine && h?.kind === 'sale')) sign.visible = !sign.visible, signStands(f.id, sign);
     if (mine) label.set(`${party ? '🎉' : '🏠'} ${f.no} · ${t('place.home')}`, '#2f6b4f');
     else if (!h) label.set(`🏢 ${f.no} · ${t('street.flats', { street: streetName() })}`, '#56636e');
     else if (h.kind === 'sale') label.set(`🪧 ${f.no} · ${houseName(h)} · ${t('ui.cost', { cost: h.price })}`, '#b5473c');
@@ -4366,7 +4381,8 @@ function frame(now) {
   petsTick(gameDt);
   drawPets(gameDt);
   // Round 18: the street's cars (always: the household's may be on its way somewhere).
-  traffic.tick(gameDt, everyone.filter((l) => l.present && l.place === street).map((l) => l.sim.position), 1 - daylight((minutes % 1440) / 60));
+  streetCars(gameDt);
+  traffic.tick(gameDt, everyone.filter((l) => l.present && l.place === street && !l.inCar).map((l) => ({ x: l.sim.position.x, z: l.sim.position.z, wait: l.sim.wait })), 1 - daylight((minutes % 1440) / 60));
   // Round 14: the blob shadow too (it was only hidden by a Sim's own update, which someone out of sight never gets: a
   // shadow lay in the middle of every floor).
   for (const l of everyone) if (!(l.sim.group.visible = inView(l)) && l.sim.blob) l.sim.blob.visible = false;

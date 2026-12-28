@@ -43,7 +43,7 @@ export function shopsCars() {
         }
         const dir = way(c), z = LANES[c.lane];
         let near = Infinity;
-        for (const p of people) if (Math.abs(p.z - z) < 1.9) {
+        for (const p of people) if (Math.abs(p.z - z) < (p.wait ? 1.25 : 1.9)) {
           const a = (p.x - c.x) * dir;
           if (a > 0) near = Math.min(near, a);
         }

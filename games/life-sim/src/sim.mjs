@@ -5,6 +5,8 @@ import { Face } from './face.mjs';
 
 const TURN_SPEED = 8;
 // Round 19: a clip that needs another played once before it loops (kneeling down first: characters.mjs).
+// Round 24: a chair that slides out from under its table, and how fast (metres a second).
+const CHAIR = /Chair|Stool/, SLIDE = 0.9;
 const LEAD_IN = { Kneel_Work: 'Kneel_Down' };
 
 // Round 18: a pose laid over the playing clip, joint by joint: [bone slot, axis, degrees]. The axis is in the Sim's
@@ -92,6 +94,30 @@ function blob() {
   return m;
 }
 
+// Round 24: a chair drawn `out` metres back from where it stands (0: under its table). Returns how far out it is.
+const _slid = new THREE.Matrix4();
+function pull(item, out) {
+  item.home ??= item.instances.map(([mesh, i]) => { const m = new THREE.Matrix4(); mesh.getMatrixAt(i, m); return m; });
+  const dx = -Math.sin(item.facing) * out, dz = -Math.cos(item.facing) * out;
+  item.instances.forEach(([mesh, i], k) => {
+    _slid.copy(item.home[k]);
+    (_slid.elements[12] += dx), (_slid.elements[14] += dz);
+    mesh.setMatrixAt(i, _slid), (mesh.instanceMatrix.needsUpdate = true);
+  });
+  item.held?.position.copy(item.obj.position).add(new THREE.Vector3(dx, 0, dz));
+  return (item.out = out);
+}
+// A hand on the top of its back, at the end nearer them (`s`: which side of it they stand).
+function holdBack(item, s) {
+  item.held ??= new THREE.Object3D();
+  item.held.rotation.y = item.obj.rotation.y;
+  pull(item, item.out ?? 0);
+  return {
+    object: item.held, states: ['acting'], fade: 0.3,
+    hands: [{ side: s > 0 ? 'right' : 'left', at: [s * (item.half.x + 0.02), item.half.y * 2 + 0.035, -item.half.z + 0.03], pole: [s > 0 ? -0.5 : 0.5, -1, -0.5], fingers: [-s, -0.35, 0], palm: [-s * 0.35, -1, 0], curl: 48, thumb: 30 }]
+  };
+}
+
 export class Sim {
   constructor(body, home, { shadowMap = false } = {}) {
     this.id = nextId++;
@@ -117,6 +143,8 @@ export class Sim {
     this.talkTimer = 0;
     this.state = 'idle';
     this.path = [];
+    this.chair = null; // the chair pulled out for them (approach), and those on their way back in
+    this.tidying = [];
     this.idleFor = 0;
     this.freeWill = false;
     this.current = null;
@@ -165,6 +193,12 @@ export class Sim {
 
   walk(point, then) {
     this.path = this.home.grid.path(this.position, point);
+    // Round 24: out from between a chair and its table by the side, not through either.
+    const c = this.chair;
+    if (c?.up && this.position.distanceTo(c.seat.stand) < 0.2 && point.distanceTo(c.seat.stand) > 0.2) {
+      c.want = c.seat.back;
+      this.path = [c.seat.side.clone(), ...this.home.grid.path(c.seat.side, point)];
+    }
     this.afterWalk = then;
     this.state = 'walk';
     // Round 20: nobody runs for a few steps.
@@ -189,9 +223,90 @@ export class Sim {
       this.using = item;
       item.user = this;
       this.label = item.use.label;
-      this.walk(item.spot, () => this.turnTo(item.facing, () => this.perform(item)));
+      this.approach(item);
     });
     return true;
+  }
+
+  // To where a thing is used from, facing it, and begin. Round 24: a chair tucked in under a table (ground.mjs `seatOf`)
+  // is pulled out from beside it, stepped in front of, and slid in again with them on it.
+  approach(item) {
+    const begin = () => this.perform(item), grid = this.home.grid;
+    const seat = CHAIR.test(item.name) && item.instances && (this.how?.act ?? item.use.act) === 'sit' ? this.chair?.item === item ? this.chair.seat : grid.seatOf(item) : null;
+    if (!seat) {
+      const at = grid.standFor?.(item) ?? item;
+      return this.walk(at.spot, () => this.turnTo(at.facing, begin));
+    }
+    const sitDown = () => this.turnTo(item.facing, () => ((this.state = 'acting'), this.slide(seat.d, false, begin)));
+    // Up from it a moment ago, and sitting down again.
+    if (this.chair?.item === item && this.position.distanceTo(seat.stand) < 0.2) return (this.chair.up = false), sitDown();
+    const from = seat.pull ?? seat.side;
+    this.walk(from, () => {
+      this.tidy();
+      item.mover = this;
+      const c = (this.chair = { item, seat, want: 0, carry: false, then: null, up: false });
+      this.turnTo(Math.atan2(seat.stand.x - seat.side.x, seat.stand.z - seat.side.z), () => {
+        this.state = 'acting';
+        if (seat.pull) this.grip(holdBack(item, seat.hand));
+        const out = () => {
+          this.ungrip();
+          (this.path = [...(seat.pull ? [seat.side.clone()] : []), seat.stand.clone()]), (this.afterWalk = sitDown), (this.state = 'walk');
+          this.play(this.stride ?? 'Walk_Loop', { fade: 0.15 });
+        };
+        // (A moment to take hold of it.)
+        if (seat.pull) (c.wait = 0.35), (c.go = () => this.slide(seat.back, false, out));
+        else this.slide(seat.back, false, out);
+      });
+    });
+  }
+
+  // The chair to `want` metres out from the table; `carry`: with them on it. `then` once it is there.
+  slide(want, carry, then = null) {
+    Object.assign(this.chair, { want, carry, then });
+  }
+
+  // Done with the chair: it goes back in under the table.
+  tidy() {
+    const item = this.chair?.item;
+    this.chair = null;
+    if (item && item.out && !this.tidying.includes(item)) this.tidying.push(item);
+  }
+
+  chairTick(dt) {
+    for (const item of [...this.tidying]) {
+      // (Someone else is pulling it out by now: it is theirs to move.)
+      if (item.gone || item.mover !== this || !pull(item, Math.max(0, item.out - SLIDE * dt))) this.tidying.splice(this.tidying.indexOf(item), 1);
+    }
+    const c = this.chair;
+    if (!c) return;
+    const { item, seat } = c, seated = ['sit', 'standing-up'].includes(this.state), away = Math.hypot(this.position.x - seat.stand.x, this.position.z - seat.stand.z);
+    if (item.gone || item.mover !== this) return void (this.chair = null);
+    // Up without getting up (sent off somewhere, or called away): the chair is let go of.
+    if (c.sat && !seated) {
+      if (away < 0.9) this.position.addScaledVector(seat.fwd, item.out - seat.d);
+      Object.assign(c, { sat: false, up: true, want: seat.d, carry: false, then: null });
+    }
+    // Sat down: in to the table with them on it.
+    if (this.state === 'sit' && !c.sat && (c.settle = (c.settle ?? 0) + dt) > (this.body.clips.Sitting_Enter?.duration ?? 1)) (c.sat = true), this.slide(0, true);
+    if (c.go && (c.wait -= dt) <= 0) {
+      const go = c.go;
+      c.go = null;
+      if (this.state === 'acting') go();
+    }
+    if (item.out !== c.want) {
+      const was = item.out ?? 0, now = was + THREE.MathUtils.clamp(c.want - was, -SLIDE * dt, SLIDE * dt);
+      pull(item, now);
+      if (c.carry) this.position.addScaledVector(seat.fwd, was - now);
+    }
+    if ((item.out ?? 0) === c.want && c.then) {
+      const then = c.then;
+      c.then = null;
+      then();
+    }
+    // Called off on the way to it, or walked away from it.
+    if (c.sat || seated || this.chair !== c) return;
+    if (c.up ? away > 0.45 : this.using !== item && away > 0.45) this.tidy();
+    else if (!c.up && this.using !== item) Object.assign(c, { up: true, want: Math.max(seat.d, item.out ?? 0), carry: false, then: null, settle: 0 });
   }
 
   // The face that goes with an activity: chores neutral, treats and dancing happy, a meeting means talking.
@@ -493,15 +608,26 @@ export class Sim {
     const was = this.state;
     if (was === 'sit') {
       this.state = 'standing-up';
-      if (this.seat) this.seat.dir = -1;
-      this.play('Sitting_Exit', { once: true, fade: 0.15, then: () => (this.release(), then()) });
+      const c = this.chair, rise = () => {
+        if (this.seat) this.seat.dir = -1;
+        this.play('Sitting_Exit', { once: true, fade: 0.15, then: () => {
+          if (c) Object.assign(c, { sat: false, up: true, settle: 0 });
+          this.release(), then();
+          for (const next of c?.after?.splice(0) ?? []) next();
+        } });
+      };
+      // Round 24: back from the table first, on the chair.
+      if (c && c.item === this.using && c.sat) this.slide(c.seat.d, true, rise);
+      else rise();
     } else if (was === 'sleep') {
       this.unpose();
       this.group.rotation.set(0, this.using.facing, 0);
-      this.group.position.copy(this.using.spot);
+      this.group.position.copy((this.home.grid.standFor?.(this.using) ?? this.using).spot);
       this.settleHair();
       this.release();
       then();
+    } else if (was === 'standing-up' && this.chair?.then) {
+      (this.chair.after ??= []).push(then);
     } else if (was === 'standing-up') {
       const prev = this.onDone;
       this.onDone = () => (prev?.(), then());
@@ -543,6 +669,7 @@ export class Sim {
     if (this.gripping && !this.gripping.states.includes(this.state)) this.gripping = null;
     if (this.pose && !this.pose.states.includes(this.state)) this.pose = null;
     this.mixer.update(dt);
+    if (this.chair || this.tidying.length) this.chairTick(dt);
     if (this.pose) this.applyPose();
     if (this.gripping) this.applyGrip(dt);
     if (this.seat) {

@@ -15,6 +15,8 @@ import { GAMES, CAT_HIGH } from './minigames.mjs';
 import { PETS } from './pets.mjs';
 import { levelOf } from './shopping.mjs';
 import { CROSSING, FRONT, ROAD_AT, SHOPS, insideOf } from '../shops.mjs';
+import { longOf } from '../cars.mjs';
+import { mindCars } from './driving.mjs';
 import { shopsCars, smoke, jet, wetPatch, fireEngine, flatCar, shopping, bird, ladder, perch, LANES, ENGINE, END } from '../stage.mjs';
 
 export const SCENES = [
@@ -288,10 +290,16 @@ export function makeScenes(g) {
     const p = g.places.shops;
     if (!p) return;
     if (!cars) (cars = shopsCars()), p.group.add(cars.group);
-    if (g.view !== p) return;
+    const people = g.everyone.filter((l) => l.present && l.place === p);
+    // (Seen from elsewhere the cars stand still, and nobody waits for them.)
+    if (g.view !== p) return void people.forEach((l) => (l.sim.wait = false));
     // They go on while the crossing's card (or the fire's) is open: that is the game.
     const live = g.card && now?.helper && ['cross', 'fire'].includes(now.def.id) ? dt : dt * g.speedOf();
-    cars.tick(live, everyoneAt(p).filter((v) => v.z > ROAD_AT - 0.3 && v.z < ROAD_AT + 6.3), 1 - g.daylight(hour()));
+    cars.tick(live, people.map((l) => ({ x: l.sim.position.x, z: l.sim.position.z, wait: l.sim.wait })).filter((v) => v.z > ROAD_AT - 0.3 && v.z < ROAD_AT + 6.3), 1 - g.daylight(hour()));
+    // Round 24: nobody steps into one that is passing, nor into the fire engine.
+    const moving = cars.cars.filter((c) => !c.away).map((c) => ({ x: c.x, z: LANES[c.lane], turn: c.lane ? -Math.PI / 2 : Math.PI / 2, v: c.v, long: longOf(c.kind) })), e = now?.engine;
+    if (e && !e.gone) moving.push({ x: e.x, z: LANES[0], turn: Math.PI / 2, v: e.out && !e.leaving ? 0 : 6, long: 4.1 });
+    mindCars(live, people, moving, p.grid);
   }
   // The camera at the kerb, beside them, turned along the road.
   function lookFrame(dt) {

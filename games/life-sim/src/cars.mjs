@@ -180,6 +180,14 @@ const big = {
 // Colours, by name: for the shop's choice and the town's cars.
 export const CAR_COLOURS = { red: 0xc8463c, blue: 0x3f78c8, mint: 0x8fd0b0, yellow: 0xe8c448, white: 0xeeeeea, black: 0x2c2d30, silver: 0xa8adb2, green: 0x4f8a5a };
 
+// Half a car's length, by kind, and the box one stands in (round 24: walked round).
+export const LONG = { hatch: 1.96, estate: 2.34, convertible: 2.16, camper: 2.76 };
+export const longOf = (kind) => LONG[kind] ?? 2.3;
+export function carBox({ x, z, turn = Math.PI / 2, kind }) {
+  const along = Math.abs(Math.sin(turn)) > 0.5, hx = along ? longOf(kind) : 0.95, hz = along ? 0.95 : longOf(kind);
+  return new THREE.Box3(new THREE.Vector3(x - hx, 0, z - hz), new THREE.Vector3(x + hx, 1.5, z + hz));
+}
+
 const geometries = new Map();
 export function carGeometry(kind) {
   if (!geometries.has(kind)) {

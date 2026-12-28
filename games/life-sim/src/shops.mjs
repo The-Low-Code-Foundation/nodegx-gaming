@@ -329,6 +329,8 @@ export async function lifeShops(group, options, kit) {
     wallAt(x0, b - 0.1, x1, b + 0.05), wallAt(x0 - 0.05, b, x0 + 0.12, FRONT), wallAt(x1 - 0.12, b, x1 + 0.05, FRONT);
     // The front, but for the door.
     wallAt(x0, FRONT - 0.08, s.x - DOOR / 2, FRONT + 0.08), wallAt(s.x + DOOR / 2, FRONT - 0.08, x1, FRONT + 0.08);
+    // The door, standing open (`shopFront`).
+    wallAt(s.x - DOOR / 2 - 0.05, FRONT - 1.35, s.x - DOOR / 2 + 0.07, FRONT);
     // Behind the counter is the keeper's: nobody else walks there.
     const c = COUNTER[s.id];
     if (c) wallAt(x1 - c[0], FRONT - c[1] - c[2] / 2, x1, FRONT - c[1] + c[2] / 2);

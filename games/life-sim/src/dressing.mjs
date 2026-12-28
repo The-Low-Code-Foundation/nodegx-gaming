@@ -2022,7 +2022,7 @@ export function boardNotes() {
   };
 }
 
-// Round 18 (task 06): cars on Sunny Lane, only looked at (never on the walk grid). Cars parked along the kerb on the
+// Round 18 (task 06): cars on Sunny Lane. (Round 24: the parked ones, `kerb`, are walked round: page.mjs `carsStand`.) Cars parked along the kerb on the
 // houses' side (not in front of a door, where the household's own car goes), and a few driving up and down: one lane
 // each way, turning round out of sight past the ends, slowing and stopping for anyone crossing in front of them, their
 // lights on at night. `own`: the household's car (cars.mjs kind and colour), parked at `spot`, and driving away or home.
@@ -2045,8 +2045,8 @@ export function streetTraffic({ w, d, fronts, seed = 7 }) {
   // Parked: along the near kerb. Between two front doors, a hatchback midway (the household's car stands by its own
   // door, and a camper there still fits); past the houses, any kind, every 6 to 9 m.
   const spots = fronts.map((f) => f.x - f.width / 2 + 2.1).sort((a, b) => a - b);
-  const parked = [];
-  const parkOne = (kind, x) => (parked.push(x), place(kind, fleet.add(kind), x, z0 + ROAD.park, Math.PI / 2 + (r() < 0.5 ? Math.PI : 0), colours[Math.floor(r() * colours.length)], 0));
+  const parked = [], kerb = [];
+  const parkOne = (kind, x) => (parked.push(x), kerb.push({ x, z: z0 + ROAD.park, kind }), place(kind, fleet.add(kind), x, z0 + ROAD.park, Math.PI / 2 + (r() < 0.5 ? Math.PI : 0), colours[Math.floor(r() * colours.length)], 0));
   for (let n = 1; n < spots.length; n++) if (spots[n] - spots[n - 1] >= 9 && r() < 0.75) parkOne('hatch', (spots[n] + spots[n - 1]) / 2);
   for (const dir of [-1, 1]) {
     for (let x = (dir < 0 ? spots[0] : spots.at(-1)) + dir * 7; Math.abs(x) < w / 2 + 30; x += dir * (6 + r() * 3)) if (r() < 0.7) parkOne(pick(kinds), x);
@@ -2073,7 +2073,8 @@ export function streetTraffic({ w, d, fronts, seed = 7 }) {
   // Ahead of a car going `dir` at x in lane z: the nearest person or car in its way (metres), or Infinity.
   const clearAhead = (x, z, dir, people, self) => {
     let near = Infinity;
-    for (const p of people) if (Math.abs(p.z - z) < 1.8) {
+    // (Round 24: someone waiting at its side for it to go by does not stop it, or both would stand there.)
+    for (const p of people) if (Math.abs(p.z - z) < (p.wait ? 1.25 : 1.8)) {
       const a = (p.x - x) * dir;
       if (a > 0) near = Math.min(near, a);
     }
@@ -2089,7 +2090,7 @@ export function streetTraffic({ w, d, fronts, seed = 7 }) {
     return near;
   };
   return {
-    group: fleet.group, fleet, own, driving, parked,
+    group: fleet.group, fleet, own, driving, parked, kerb,
     // The household's car: `car` ({ kind, colour } or null), parked at `spot` (a point on the pavement by the door), or away.
     setOwn(car, spot, state = 'parked') {
       own.car = car;
@@ -2110,7 +2111,7 @@ export function streetTraffic({ w, d, fronts, seed = 7 }) {
       Object.assign(own, { state: 'arriving', x: Math.min(own.spot.x - 34, -w / 2 - 15), z: z0 + ROAD.lanes[0], turn: Math.PI / 2, v: ROAD.cruise, done: then });
       showOwn();
     },
-    // `people`: [{ x, z }] of everyone on the street; `night` 0…1.
+    // `people`: [{ x, z, wait }] of everyone on the street; `night` 0…1.
     tick(dt, people, night) {
       fleet.material.userData.night.value = night;
       for (const c of driving) {

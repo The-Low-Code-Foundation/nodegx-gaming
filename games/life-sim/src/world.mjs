@@ -3,6 +3,7 @@
 // recompute their matrices. Each place gives the same handle: floor, walls (dropped when they stand between the camera
 // and the room, the Sims' "walls down"), the things a Sim can use and where it stands to use them, and a walk grid.
 import * as THREE from 'three';
+import { walkMap } from './ground.mjs';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { dressHome, dressHouse, dressOffice, dressCafe, dressVet, dressBakery, dressPark, dressStreet, pondLife, lampGlow, streetLabel, seasonalScenery } from './dressing.mjs';
@@ -1333,6 +1334,8 @@ async function lifeStreet(group, { w, d, fronts, name }) {
   P.push(...KIT.little('street', { mid, z0 }));
   for (const end of [-1, 1]) P.push([SHOPS_SIGN, end * (w / 2 - 1.6), z0 + 2.5, end > 0 ? 0 : Math.PI, 2.6, { act: 'door', label: 'To the shops', offers: 'toShops', end, gap: end > 0 ? 0.5 : -1.0 }]);
   const items = await furnish(group, P);
+  // Round 24: the flower beds under the windows are walked round (dressing.mjs `houseFront` draws them).
+  for (const f of fronts) items.push({ name: 'wall', footprint: new THREE.Box3(new THREE.Vector3(f.x - f.width / 2 + 2.25, 0, z0), new THREE.Vector3(f.x + f.width / 2 - 0.25, 0.5, z0 + 0.72)) });
   const dressed = await dressStreet(group, furnish, S, { w, d, fronts, name });
   const boardLabel = typeof document === 'undefined' ? null : streetLabel();
   if (boardLabel) {
@@ -1650,7 +1653,8 @@ function movingPart(group, it) {
   return made({ item: it, kind: it.use.moving, update() {} });
 }
 
-// A walk grid over the floor: footprints (padded) are blocked, except things you walk on. A* with a binary heap.
+// Where Sims walk. Round 24: the way itself is ground.mjs's (`walkMap`: the real shape of what stands there); the coarse
+// grid of padded boxes that was used before is kept for one thing, whether a piece of furniture would fit (`fits`).
 // Round 20: `yard` (a home's garden, dressing.mjs `gardenOf`): the same grid runs on outside the walls. The rooms keep the
 // cells they had; the walls are blocked, but for one row of cells through the middle of the front door.
 // Round 23: `footing(x, z)`: what a step there costs (the town: the road costs more than the pavement, but for a crossing).
@@ -1689,16 +1693,13 @@ function makeGrid(items, W, D, CELL, yard = null, footing = null) {
   border(blocked);
   const cell = (p) => [Math.min(cols - 1, Math.max(0, Math.floor((p.x - X0) / CELL))), Math.min(rows - 1, Math.max(0, Math.floor((p.z - Z0) / CELL)))];
   const centre = (c, r) => new THREE.Vector3(X0 + (c + 0.5) * CELL, 0, Z0 + (r + 0.5) * CELL);
-  const foot = footing ? Float32Array.from({ length: cols * rows }, (_, i) => footing(X0 + ((i % cols) + 0.5) * CELL, Z0 + (Math.floor(i / cols) + 0.5) * CELL)) : null;
-  const g = new Float32Array(cols * rows), came = new Int32Array(cols * rows), closed = new Uint8Array(cols * rows);
-  function lineFree(a, b) {
-    const n = Math.ceil(a.distanceTo(b) / (CELL / 2));
-    for (let i = 1; i < n; i++) {
-      const [c, r] = cell(a.clone().lerp(b, i / n));
-      if (blocked[r * cols + c] || (foot && foot[r * cols + c] > 1.5)) return false;
-    }
-    return true;
-  }
+  // The way (ground.mjs). Boxes that never go: the walls of a place with a garden round it (all but the front door), what
+  // stands in the garden, and what a place lists with no drawing of its own (a wall, a building's inside).
+  const box = (x0, z0, x1, z1) => ({ footprint: new THREE.Box3(new THREE.Vector3(x0, 0, z0), new THREE.Vector3(x1, 2, z1)) });
+  const fixed = items.filter((i) => i.footprint && !i.obj), hw = W / 2, hd = D / 2, T = 0.07, O = 0.16, gap = 0.45; // (O: the outside, with its sills)
+  if (yard) fixed.push(...yard.blocks.map((footprint) => ({ footprint })), box(-hw - O, -hd - O, hw + O, -hd + T), box(-hw - O, hd - T, hw + O, hd + O), box(hw - T, -hd, hw + O, hd), box(-hw - O, -hd, -hw + T, yard.doorZ - gap), box(-hw - O, yard.doorZ + gap, -hw + T, hd));
+  const standing = (list) => list.filter((i) => i.obj && !(yard && i.use?.act === 'door'));
+  const ways = walkMap({ x0: X0, z0: Z0, x1: X0 + cols * CELL, z1: Z0 + rows * CELL, cell: CELL / 2, fixed, footing }, standing(items));
   // The cells reachable from `from` on `grid` (a flood fill, eight ways like the paths).
   // From the free cell nearest `from`: the door's spot can sit in the padding round the bed beside it (the flat's
   // front door does), and a fill from a blocked cell reaches nothing.
@@ -1743,13 +1744,22 @@ function makeGrid(items, W, D, CELL, yard = null, footing = null) {
     return best ?? new Uint8Array(cols * rows);
   };
   return {
-    block,
+    block(it) {
+      block(it);
+      ways.block(it);
+    },
     // Everything blocked again from scratch (something taken away).
     rebuild(list) {
       blocked.fill(0);
-      for (const it of list) block(it);
+      for (const it of new Set([...list, ...fixed])) if (it.name || it.obj) block(it);
       border(blocked);
+      ways.rebuild([...standing(list), ...list.filter((i) => !i.obj && !fixed.includes(i))]);
     },
+    // A car at the kerb, by name; null when it has gone.
+    stand: ways.stand,
+    roomAt: ways.roomAt,
+    standFor: ways.standFor,
+    seatOf: ways.seatOf,
     // Would `item` fit (round 10's buy menu)? Its footprint inside the floor and on nothing else; then, with it there
     // (and `except` gone: what it replaces or where it is moved from), every spot in `spots` that can be reached today
     // still can be, and its own spot too. "Reached": in the biggest open area of the floor (`largest`).
@@ -1793,83 +1803,8 @@ function makeGrid(items, W, D, CELL, yard = null, footing = null) {
     },
     // Which side of the walls: true indoors (always, in a place with no garden).
     indoors: (p) => !yard || (Math.abs(p.x) < W / 2 && Math.abs(p.z) < D / 2),
-    free(p) {
-      const [c, r] = cell(p);
-      return !blocked[r * cols + c];
-    },
-    // The goal may be blocked (a chair's spot touches the chair): the path ends at the goal itself.
-    path(from, to) {
-      const [sc, sr] = cell(from), [gc, gr] = cell(to);
-      const start = sr * cols + sc, goal = gr * cols + gc;
-      // Nowhere (a thing with no size has no spot): stay put rather than look for ever.
-      if (!(start >= 0 && goal >= 0)) return [from.clone()];
-      g.fill(Infinity);
-      came.fill(-1);
-      closed.fill(0);
-      g[start] = 0;
-      const h = (i) => Math.hypot((i % cols) - gc, Math.floor(i / cols) - gr);
-      const heap = [[h(start), start]];
-      const push = (e) => {
-        heap.push(e);
-        for (let i = heap.length - 1; i > 0; ) {
-          const p = (i - 1) >> 1;
-          if (heap[p][0] <= heap[i][0]) break;
-          [heap[p], heap[i]] = [heap[i], heap[p]];
-          i = p;
-        }
-      };
-      const pop = () => {
-        const top = heap[0], last = heap.pop();
-        if (heap.length) {
-          heap[0] = last;
-          for (let i = 0; ; ) {
-            const l = 2 * i + 1, r = l + 1;
-            let m = i;
-            if (l < heap.length && heap[l][0] < heap[m][0]) m = l;
-            if (r < heap.length && heap[r][0] < heap[m][0]) m = r;
-            if (m === i) break;
-            [heap[m], heap[i]] = [heap[i], heap[m]];
-            i = m;
-          }
-        }
-        return top;
-      };
-      while (heap.length) {
-        const [, cur] = pop();
-        if (closed[cur]) continue;
-        closed[cur] = 1;
-        if (cur === goal) break;
-        const cc = cur % cols, cr = Math.floor(cur / cols);
-        for (let dr = -1; dr <= 1; dr++)
-          for (let dc = -1; dc <= 1; dc++) {
-            if (!dr && !dc) continue;
-            const nc = cc + dc, nr = cr + dr;
-            if (nc < 0 || nr < 0 || nc >= cols || nr >= rows) continue;
-            const n = nr * cols + nc;
-            if ((blocked[n] && n !== goal) || closed[n]) continue;
-            if (dr && dc && (blocked[cr * cols + nc] || blocked[nr * cols + cc]) && n !== goal) continue;
-            const cost = g[cur] + (dr && dc ? 1.414 : 1) * (foot ? foot[n] : 1);
-            if (cost < g[n]) {
-              g[n] = cost;
-              came[n] = cur;
-              push([cost + h(n), n]);
-            }
-          }
-      }
-      if (came[goal] === -1 && goal !== start) return [to.clone()];
-      const cells = [];
-      for (let i = goal; i !== -1 && i !== start; i = came[i]) cells.unshift(i);
-      const pts = cells.map((i) => centre(i % cols, Math.floor(i / cols)));
-      pts[pts.length - 1] = to.clone();
-      const out = [];
-      let anchor = from.clone();
-      for (let i = 0; i < pts.length; i++) {
-        const next = pts[i + 1];
-        if (next && lineFree(anchor, next)) continue;
-        out.push(pts[i]);
-        anchor = pts[i];
-      }
-      return out;
-    }
+    free: ways.free,
+    path: ways.path,
+    costAt: ways.costAt
   };
 }

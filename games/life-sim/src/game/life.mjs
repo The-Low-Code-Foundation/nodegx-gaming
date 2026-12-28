@@ -207,6 +207,8 @@ export class Life {
     this.place = place;
     this.sim.home = place;
     this.sim.path = [];
+    (this.sim.seat = null), (this.sim.wait = false);
+    this.sim.tidy();
     const door = (inside && place.frontDoor) || (from && place.doorFor?.(from, this)) || place.door;
     // Two coming in together (a date, the end of the day) stand side by side, not inside each other.
     const here = this.everyone.filter((o) => o !== this && o.present && o.place === place).map((o) => o.sim.position);
