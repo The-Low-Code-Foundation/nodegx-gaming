@@ -55,6 +55,7 @@ Time: one game minute a second at speed 1 (`SPEEDS` in `life.mjs`). Every need n
 - `outside.mjs` (round 21): the small things to do outside (`LITTLE_OFFERS`), the van, the neighbours' dogs.
 - `scenes.mjs` (round 21): someone in the street needs a hand (`SCENES`), and `minigames.mjs`: their little games (`GAMES`).
 - `clothes.mjs` (round 23): what a look is made of (three garments, each its own colour, the top a pattern) and what a Sim owns.
+- `crowd.mjs` (round 25): people walking round each other (see Round 25 below).
 - `roads.mjs` (round 23): the town's road map (`ROWS`, `COLS`), routes and parking, sums only; `driving.mjs`: the traffic, the
   household's car, the people walking about, and what the doors in town offer (`TOWN_OFFERS`).
 - `life.mjs`: `Life`, one Sim's mind: needs over time, moodlets, the to-do list, free will (scores every offer by
@@ -580,6 +581,19 @@ Sims used to walk through tables, cars and scenery. Now they go round.
   `instances`), or give the map a box with `grid.stand`. Something only drawn in `dressing.mjs` is walked through.
 
 Checks: [tests/r24-solid-things.md](tests/r24-solid-things.md).
+
+## Round 25: people walk round each other
+
+- `game/crowd.mjs` `mindPeople` runs once a frame, before the Sims' own `update`, and moves everyone who is walking. It looks
+  about two seconds ahead at where the others will be, and picks a heading and a pace that keep them apart. `sim.walkOn`
+  takes the step.
+- Two who meet where there is no room to pass: one goes to stand somewhere out of the other's way, waits, and goes on.
+- Someone idle who stands in the way, or where somebody is coming to use a thing, is asked to move over (`l.inWay`, then
+  page.mjs `makeRoom`). Someone busy there is waited for. Free will leaves out a thing whose place is taken (`life.taken`).
+- After a few seconds held up they squeeze past, so nobody stands there for good. Keep that: a Sim that never arrives is worse.
+- Two who are doing something together are left alone, because a hug has to be close. Pets are not looked at.
+
+Checks: [tests/r25-people-apart.md](tests/r25-people-apart.md).
 
 ## Christmas mode
 

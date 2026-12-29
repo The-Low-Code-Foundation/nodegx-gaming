@@ -64,6 +64,7 @@ import { NOTE, NOTES, NOTE_KINDS, partyAt as notePartyAt, townNoteById, pickAnsw
 import { makeMenus, makeFace, LOW } from './menus.mjs';
 import { makeOutside, LITTLE_OFFERS } from './outside.mjs';
 import { makeDriving, mindCars, TOWN_OFFERS, GO_TOWN } from './driving.mjs';
+import { mindPeople } from './crowd.mjs';
 import { makeScenes, freshStreet } from './scenes.mjs';
 import { makeShopping, addOffers, SHOP_OFFERS, SEEDS } from './shopping.mjs';
 import { christmasOn, christmasYear, pastEve, PRESENTS, LOVED, presentById, PET_PRESENT, bonusFor, MORNING, GARDEN, woolFor } from './christmas.mjs';
@@ -4279,17 +4280,20 @@ function renderToasts() {
     }
 }
 
-// Round 21: someone standing idle where another has just come to use a thing steps out of the way.
+// Round 21: someone standing idle where another has just come to use a thing steps out of the way. Round 25: or where
+// someone walking by cannot get past them (`inWay`, crowd.mjs).
 const STEP_ASIDE = { id: 'goInside', act: 'walk', minutes: 1, gives: {}, icon: '👣', free: false };
 function makeRoom() {
   const here = everyone.filter((l) => l.present && l.place === view && !l.inCar);
   for (const o of here) {
-    if (o === sel || o.keeper || o.doing || o.queue.length || !o.ready()) continue;
-    const p = o.sim.position, user = here.find((l) => l !== o && l.doing?.item && !l.doing.other && l.sim.position.distanceTo(p) < 0.55);
+    if (o.keeper || o.doing || o.queue.length || !o.ready()) continue;
+    const p = o.sim.position, user = here.find((l) => l.inWay === o) ?? (o !== sel && here.find((l) => l !== o && l.doing?.item && !l.doing.other && l.sim.position.distanceTo(p) < 0.55));
     if (!user) continue;
     const at = [...Array(12).keys()].map((k) => p.clone().add(new THREE.Vector3(Math.sin(k * 0.524), 0, Math.cos(k * 0.524)).multiplyScalar(1.1)))
       .filter((q) => o.place.grid.free(q) && here.every((l) => l === o || l.sim.position.distanceTo(q) > 0.7));
-    if (at.length) o.command(STEP_ASIDE, null, at[Math.floor(at.length / 2)]);
+    // (Not into the way they are coming by.)
+    const off = (q) => Math.min(...[user.sim.position, ...(user.sim.state === 'walk' ? user.sim.path : [])].map((c) => c.distanceTo(q)));
+    if (at.length) (user.inWay = null), o.command(STEP_ASIDE, null, at.sort((a, b) => off(b) - off(a))[0]);
   }
 }
 // Bodies from assets/extras/ (the shopkeepers, the fire fighters, the older neighbour), and someone made from one: hidden
@@ -4372,8 +4376,10 @@ function frame(now) {
   const dt = Math.min(timer.getDelta(), 0.1);
   const gameDt = dt * SPEEDS[speed]; // game minutes; also the Sim's animation seconds (1 game minute = 1 s at normal)
   minutes += gameDt;
+  mindPeople(gameDt, everyone.filter((l) => l.present && !l.inCar));
   for (const l of everyone) if (l.present) l.sim.update(gameDt, []);
   for (const l of everyone) if (l.present) lean(l, dt);
+  if (everyone.some((l) => l.inWay)) makeRoom();
   for (const l of everyone) l.tick(gameDt, dt);
   minding();
   townTick();

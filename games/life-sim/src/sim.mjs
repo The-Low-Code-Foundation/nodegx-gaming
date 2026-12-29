@@ -231,7 +231,8 @@ export class Sim {
   // To where a thing is used from, facing it, and begin. Round 24: a chair tucked in under a table (ground.mjs `seatOf`)
   // is pulled out from beside it, stepped in front of, and slid in again with them on it.
   approach(item) {
-    const begin = () => this.perform(item), grid = this.home.grid;
+    // (Called away while the chair slid: nobody sits down on it.)
+    const begin = () => this.using === item && this.perform(item), grid = this.home.grid;
     const seat = CHAIR.test(item.name) && item.instances && (this.how?.act ?? item.use.act) === 'sit' ? this.chair?.item === item ? this.chair.seat : grid.seatOf(item) : null;
     if (!seat) {
       const at = grid.standFor?.(item) ?? item;
@@ -695,29 +696,11 @@ export class Sim {
       this.standIn = null;
       then?.();
     }
+    // (Round 25: crowd.mjs has moved whoever walks among others.)
+    const stepped = this.stepped;
+    this.stepped = false;
     if (this.state === 'walk') {
-      const target = this.path[0];
-      if (!target) {
-        this.state = 'arrived';
-        this.play('Idle_Loop', { fade: 0.2 });
-        const then = this.afterWalk;
-        this.afterWalk = null;
-        if (then) then();
-        else this.state = 'idle';
-      } else if (this.wait) {
-        // Round 23: a car going by (driving.mjs): they stand until it has.
-        if (!this.held) (this.held = true), this.play('Idle_Loop', { fade: 0.2 });
-      } else {
-        if (this.held) (this.held = false), this.play(this.stride ?? 'Walk_Loop', { fade: 0.2 });
-        const to = target.clone().sub(this.position).setY(0);
-        const dist = to.length();
-        const step = this.walkSpeed * dt;
-        this.faceToward(Math.atan2(to.x, to.z), dt);
-        if (dist <= step) {
-          this.position.copy(target).setY(0);
-          this.path.shift();
-        } else this.position.addScaledVector(to.normalize(), step);
-      }
+      if (!stepped) this.walkOn(dt);
     } else if (this.state === 'turn') {
       if (this.faceToward(this.turnGoal, dt)) {
         this.state = 'acting';
@@ -746,6 +729,40 @@ export class Sim {
       this.blob.position.set(this.position.x, 0.012, this.position.z);
       this.blob.updateMatrix();
     }
+  }
+
+  // `dt` further along the way. Round 25: `heading`: that way instead of straight at its next turn, round somebody
+  // (crowd.mjs); `pace`: how much of their usual speed (0: they stand and wait).
+  walkOn(dt, heading = null, pace = 1) {
+    const target = this.path[0];
+    if (!target) {
+      this.state = 'arrived';
+      this.play('Idle_Loop', { fade: 0.2 });
+      const then = this.afterWalk;
+      this.afterWalk = null;
+      if (then) then();
+      else this.state = 'idle';
+      return;
+    }
+    // Round 23: a car going by (driving.mjs), or somebody in the way: they stand until it has.
+    if (this.wait || pace === 0) {
+      if (!this.held) (this.held = true), this.play('Idle_Loop', { fade: 0.2 });
+      return;
+    }
+    if (this.held) (this.held = false), this.play(this.stride ?? 'Walk_Loop', { fade: 0.2 });
+    if (this.current) this.current.timeScale = pace;
+    const to = target.clone().sub(this.position).setY(0), dist = to.length(), step = this.walkSpeed * pace * dt;
+    if (heading !== null) {
+      this.faceToward(heading, dt);
+      this.position.x += Math.sin(heading) * step;
+      this.position.z += Math.cos(heading) * step;
+      return;
+    }
+    this.faceToward(Math.atan2(to.x, to.z), dt);
+    if (dist <= step) {
+      this.position.copy(target).setY(0);
+      this.path.shift();
+    } else this.position.addScaledVector(to.normalize(), step);
   }
 
   // Free will, version zero: something nobody is using, or a free spot on the floor.

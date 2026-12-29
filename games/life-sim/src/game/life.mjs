@@ -93,6 +93,11 @@ export class Life {
     return this.everyone.filter((o) => o !== this && o.present && o.place === this.place);
   }
 
+  // Round 25: somebody busy with something else stands just where it is used from.
+  taken(item) {
+    return !!item.spot && this.others.some((o) => o.doing?.started && o.doing.item !== item && o.sim.state !== 'walk' && o.sim.position.distanceTo(item.spot) < 0.42);
+  }
+
   // ---- what the player does ----
   // `other`: the Life an interaction is with (social.mjs).
   command(offer, item = null, point = null, other = null) {
@@ -626,7 +631,8 @@ export class Life {
       const p = from.clone().addScaledVector(dir.clone().applyAxisAngle(UP, turn), dist);
       // Round 20: not through a wall (one of them indoors, the other out in the garden).
       const grid = this.place.grid;
-      if (grid.free(p) && grid.indoors(p) === grid.indoors(from)) return p;
+      // Round 25: nor where somebody else stands.
+      if (grid.free(p) && grid.indoors(p) === grid.indoors(from) && !this.others.some((o) => o !== other && o.sim.position.distanceTo(p) < 0.55)) return p;
     }
     return from.clone().addScaledVector(dir, dist);
   }
@@ -775,7 +781,7 @@ export class Life {
     const options = [];
     const hour = ((this.clock?.() ?? 0) % 1440) / 60;
     for (const item of [...this.place.items.filter((i) => i.spot && offersFor(i).length), null]) {
-      if (item?.user && item.user !== this.sim) continue;
+      if ((item?.user && item.user !== this.sim) || (item && !only && this.taken(item))) continue;
       if (item && item.owner && item.owner !== this) continue;
       // Round 15: the other side of someone's double bed is their partner's (`partnerOf`, the page's), not anyone's.
       const mate = item?.twin?.owner;

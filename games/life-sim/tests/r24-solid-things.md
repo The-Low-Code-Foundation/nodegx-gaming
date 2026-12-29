@@ -20,6 +20,6 @@ Known flaws, all small:
 
 - Sims can brush the end of a branch or a decoration in the park, and the edge of the sofa or the toilet as they reach it.
 - The chair slides back in by itself as they walk away; no hand pushes it.
-- People do not walk round each other: two who cross can still pass through one another, as before round 24.
+- People did not walk round each other yet: that is round 25.
 
 Not checked: a real phone or tablet, or a long game played by hand.
