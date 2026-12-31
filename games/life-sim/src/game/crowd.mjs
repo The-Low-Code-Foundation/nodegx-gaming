@@ -11,6 +11,7 @@ import * as THREE from 'three';
 const NEAR = 3; // how far off someone starts to matter (metres)
 const AHEAD = 2.2; // and how far ahead they look (seconds)
 const APART = 0.58, SEATED = 0.45; // the room kept between the middles of two bodies; from one who is sitting
+const PET = 0.42; // from a dog or a cat
 const STEP = 0.07; // the longest step of time worked out in one go
 const TURNS = [0, 0.25, -0.25, 0.5, -0.5, 0.8, -0.8, 1.15, -1.15, 1.6, -1.6];
 const PACES = [1, 0.55];
@@ -37,22 +38,23 @@ const idle = (l) => !l.doing && (l.sim.state === 'idle' || l.sim.state === 'fidg
 // Who stands (not sits) where the thing `s` is off to is used from.
 function standingAt(s, others) {
   const seat = s.chair?.item === s.using ? s.chair.seat : null, spots = [s.path.at(-1), s.using.spot, seat?.stand].filter(Boolean);
-  return others.find((e) => !e.walks && !['walk', 'sit', 'standing-up'].includes(e.o.sim.state) && spots.some((q) => flat(q, e.o.sim.position) < 0.42));
+  return others.find((e) => !e.walks && !e.pet && !['walk', 'sit', 'standing-up'].includes(e.o.sim.state) && spots.some((q) => flat(q, e.o.sim.position) < 0.42));
 }
 // Between a chair and its table there is one way only.
 const atChair = (s) => !!s.chair && Math.hypot(s.position.x - s.chair.seat.stand.x, s.position.z - s.chair.seat.stand.z) < 0.75;
 
-// `people`: everyone about, [life], each with its `place`; `dt` in seconds of the game.
-export function mindPeople(dt, people) {
+// `people`: everyone about, [life], each with its `place`; `dt` in seconds of the game. `paws` (round 26): the pets on
+// the floor, [{ at, place, owner, bed }]: gone round as someone standing is, but by who walks them or is seeing to them.
+export function mindPeople(dt, people, paws = []) {
   if (!(dt > 0)) return;
   const there = new Map();
   for (const l of people) (there.get(l.place) ?? there.set(l.place, []).get(l.place)).push(l);
   const n = Math.min(12, Math.ceil(dt / STEP)), h = dt / n;
-  for (const [place, all] of there) for (let k = 0; k < n; k++) for (const l of all) if (l.sim.state === 'walk') stepOf(l, all, place.grid, h);
+  for (const [place, all] of there) for (let k = 0; k < n; k++) for (const l of all) if (l.sim.state === 'walk') stepOf(l, all, place.grid, h, paws.filter((w) => w.place === place && w.owner !== l && (!l.doing?.item || l.doing.item !== w.bed)));
   for (const l of people) l.sim.stepped = true;
 }
 
-function stepOf(l, all, grid, h) {
+function stepOf(l, all, grid, h, paws) {
   const s = l.sim, m = mindOf(l), p = s.position, target = s.path[0], goal = s.path.at(-1);
   if (!target || s.wait || atChair(s)) {
     Object.assign(m, { vx: 0, vz: 0, side: 0, held: 0 });
@@ -65,6 +67,10 @@ function stepOf(l, all, grid, h) {
     if (o === l || o === with_ || partnerOf(o) === l || lying(o)) continue;
     const d = flat(o.sim.position, p);
     if (d < NEAR) others.push({ o, d, x: o.sim.position.x - p.x, z: o.sim.position.z - p.z, walks: o.sim.state === 'walk' && !o.sim.wait, m: minds.get(o), apart: o.sim.state === 'sit' ? SEATED : APART });
+  }
+  for (const w of paws) {
+    const d = flat(w.at, p);
+    if (d < NEAR) others.push({ o: { sim: { position: w.at, state: 'pet', path: [] } }, d, x: w.at.x - p.x, z: w.at.z - p.z, walks: false, m: null, apart: PET, pet: true });
   }
   m.squeeze = Math.max(0, m.squeeze - h);
   if (!others.length || m.squeeze > 0) {
@@ -86,7 +92,7 @@ function stepOf(l, all, grid, h) {
     else if (s.path.length === 1) return Object.assign(m, { vx: 0, vz: 0, side: 0, held: 0 }), s.walkOn(h, null, 0);
   }
   // Someone is standing just where they were going, with nothing there to use: near enough.
-  const last = flat(goal, p), taken = others.find((e) => !e.walks && flat(e.o.sim.position, goal) < e.apart - 0.05);
+  const last = flat(goal, p), taken = others.find((e) => !e.walks && !e.pet && flat(e.o.sim.position, goal) < e.apart - 0.05);
   if (taken && last < 0.75 && !s.using) {
     s.path = [];
     return s.walkOn(h);
@@ -123,7 +129,7 @@ function stepOf(l, all, grid, h) {
   if (rest < m.rest - 0.2) (m.rest = rest), (m.held = 0);
   else m.held += h;
   const inFront = others.filter((e) => e.d < 1.1 && Math.cos(Math.atan2(e.x, e.z) - dir) > 0.3).sort((a, b) => a.d - b.d)[0];
-  if (!on) l.inWay = m.held > PATIENCE && inFront && !inFront.walks ? inFront.o : null;
+  if (!on) l.inWay = m.held > PATIENCE && inFront && !inFront.walks && !inFront.pet ? inFront.o : null;
   if (m.held > PATIENCE * (1 + m.rounds) && m.rounds < 2 && !m.yields) {
     m.rounds++;
     // (They have come some way off theirs: from here, first.)

@@ -55,6 +55,7 @@ Time: one game minute a second at speed 1 (`SPEEDS` in `life.mjs`). Every need n
 - `outside.mjs` (round 21): the small things to do outside (`LITTLE_OFFERS`), the van, the neighbours' dogs.
 - `scenes.mjs` (round 21): someone in the street needs a hand (`SCENES`), and `minigames.mjs`: their little games (`GAMES`).
 - `clothes.mjs` (round 23): what a look is made of (three garments, each its own colour, the top a pattern) and what a Sim owns.
+- `paws.mjs` (round 26): how dogs and cats get round things and people (see Round 26 below).
 - `crowd.mjs` (round 25): people walking round each other (see Round 25 below).
 - `roads.mjs` (round 23): the town's road map (`ROWS`, `COLS`), routes and parking, sums only; `driving.mjs`: the traffic, the
   household's car, the people walking about, and what the doors in town offer (`TOWN_OFFERS`).
@@ -591,9 +592,25 @@ Checks: [tests/r24-solid-things.md](tests/r24-solid-things.md).
 - Someone idle who stands in the way, or where somebody is coming to use a thing, is asked to move over (`l.inWay`, then
   page.mjs `makeRoom`). Someone busy there is waited for. Free will leaves out a thing whose place is taken (`life.taken`).
 - After a few seconds held up they squeeze past, so nobody stands there for good. Keep that: a Sim that never arrives is worse.
-- Two who are doing something together are left alone, because a hug has to be close. Pets are not looked at.
+- Two who are doing something together are left alone, because a hug has to be close.
 
 Checks: [tests/r25-people-apart.md](tests/r25-people-apart.md).
+
+## Round 26: the others stay out of things too
+
+A player reported that everyone but their own Sim still went through things. The causes, and what holds now:
+
+- A seat's own `spot` is where the sitting clip starts, with the legs in the cushion. Nobody stands there. `ground.mjs`
+  `standFor` gives the first place before the seat with room, and `sim.mjs` `sitOn` slides them back onto it and out again.
+  Guests used to get up and stay there, on the phone or telling jokes, standing in the sofa.
+- Pets and a neighbour's dog moved in a straight line. They now go through `paws.mjs`: `trot` to get somewhere, `heelOf` for
+  where a dog walks beside someone, `makeWay` to step aside. Never move a pet's mesh by hand.
+- People walk round pets on the floor (`paws()` in page.mjs, handed to `mindPeople`).
+- Whatever is put up for a day (a fair's poles, the Christmas tree) goes on the walk map too: `place.grid.stand` or `block`.
+
+When you test this, watch the others as the game runs them, at parties, fairs and visits. Sending them about by hand hides it.
+
+Checks: [tests/r26-the-others.md](tests/r26-the-others.md).
 
 ## Christmas mode
 

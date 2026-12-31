@@ -17,6 +17,6 @@ within 32 cm. Two who are doing something together (a chat, a hug) are not count
 Known flaws, all small:
 
 - When several people block each other for more than about five seconds, two of them squeeze past, and can touch.
-- People do not walk round pets, nor pets round people.
+- People did not walk round pets yet, nor pets round people: that is round 26.
 
 Not checked: a real phone or tablet, or a long game played by hand.

@@ -412,6 +412,9 @@ export class Sim {
     const list = item.instances, meshes = list?.map(([m]) => m);
     if (!meshes?.length) return;
     const fwd = new THREE.Vector3(Math.sin(item.facing), 0, Math.cos(item.facing)), from = this.position.clone();
+    // Round 26: how far before the seat's own spot they stand (ground.mjs `standFor`): slid back over with the rest.
+    const lead = this.chair ? 0 : THREE.MathUtils.clamp(from.clone().sub(item.spot).dot(fwd), 0, 0.34);
+    from.addScaledVector(fwd, -lead);
     const across = new THREE.Vector3(fwd.z, 0, -fwd.x);
     // The highest of three rays across the seat: one down the middle can fall into the seam between two cushions.
     const top = (along) => {
@@ -439,7 +442,7 @@ export class Sim {
     const y = top(-SIT_HIPS + shift) ?? seatY;
     const dy = THREE.MathUtils.clamp(y + 0.008 - SIT_BOTTOM, -0.25, 0.25);
     const dur = this.body.clips.Sitting_Enter?.duration ?? 1;
-    this.seat = { offset: fwd.multiplyScalar(shift).setY(dy), k: 0, dir: 1, dur };
+    this.seat = { offset: fwd.multiplyScalar(shift - lead).setY(dy), k: 0, dir: 1, dur };
     // A seat higher than the clip's: the thighs slope down, the shins stay upright and the toes point, so the feet
     // still reach the floor. Faded in and out with the slide.
     if (dy > 0.02) {

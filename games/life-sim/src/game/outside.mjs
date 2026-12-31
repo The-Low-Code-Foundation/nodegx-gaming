@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { LITTER, BINS, SPOTS, KITS, litterModel, vanModel } from '../little.mjs';
 import { PETS } from './pets.mjs';
+import { trot, heelOf, makeWay } from './paws.mjs';
 
 export const LITTLE_OFFERS = {
   fountain: [
@@ -236,17 +237,16 @@ export function makeOutside(g) {
         break;
       }
     }
-    // Beside its walker and a little ahead (not in anyone's way), trotting to keep up.
-    const r = o.sim.group.rotation.y;
-    heel.set(Math.sin(r) * 0.35 + Math.cos(r) * 0.55, 0, Math.cos(r) * 0.35 - Math.sin(r) * 0.55).add(o.sim.position).setY(0);
-    dir.copy(heel).sub(m.position).setY(0);
-    const d = dir.length(), def = PETS.dog;
+    // Beside its walker and a little ahead (not in anyone's way), trotting to keep up; round things and people (paws.mjs).
+    const r = o.sim.group.rotation.y, people = g.everyone.filter((l) => l.present && l.place === place).map((l) => l.sim.position);
+    makeWay(m, place.grid, dt, people);
+    heel.copy(heelOf(m, o.sim, place.grid, people, 0.35));
+    const d = dir.copy(heel).sub(m.position).setY(0).length(), def = PETS.dog;
     if (d > 6) m.position.copy(heel);
     else if (d > 0.12) {
-      const v = Math.max(def.speed, d * 2.2);
-      m.position.addScaledVector(dir.divideScalar(d), Math.min(d, v * dt));
-      m.rotation.y = turnTo(m.rotation.y, Math.atan2(dir.x, dir.z), dt * 8);
-      g.petPlay(dog, 'Walk', Math.min(3, v / def.pace));
+      const v = Math.min(3.2, Math.max(def.speed, d * 2.2)), went = trot(m, heel, place.grid, dt, v, people);
+      if (went.moved > 0.001) m.rotation.y = turnTo(m.rotation.y, Math.atan2(went.x, went.z), dt * 8);
+      g.petPlay(dog, went.moved > 0.001 ? 'Walk' : 'Sit', went.moved > 0.001 ? Math.min(3, v / def.pace) : 1);
     } else (m.rotation.y = turnTo(m.rotation.y, r, dt * 4)), g.petPlay(dog, 'Sit');
     // Where someone kneels to stroke it: before its nose, turned to it.
     const a = m.rotation.y;

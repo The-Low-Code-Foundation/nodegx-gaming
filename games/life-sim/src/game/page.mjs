@@ -65,6 +65,7 @@ import { makeMenus, makeFace, LOW } from './menus.mjs';
 import { makeOutside, LITTLE_OFFERS } from './outside.mjs';
 import { makeDriving, mindCars, TOWN_OFFERS, GO_TOWN } from './driving.mjs';
 import { mindPeople } from './crowd.mjs';
+import { trot, heelOf, makeWay } from './paws.mjs';
 import { makeScenes, freshStreet } from './scenes.mjs';
 import { makeShopping, addOffers, SHOP_OFFERS, SEEDS } from './shopping.mjs';
 import { christmasOn, christmasYear, pastEve, PRESENTS, LOVED, presentById, PET_PRESENT, bonusFor, MORNING, GARDEN, woolFor } from './christmas.mjs';
@@ -793,7 +794,8 @@ function walkPet(pet, w, dt) {
   pet.mesh.visible = view === w.place;
   const r = w.sim.group.rotation.y;
   // Just behind, a little to one side.
-  heel.set(Math.sin(r) * -0.6 + Math.cos(r) * 0.35, 0, Math.cos(r) * -0.6 - Math.sin(r) * 0.35).add(w.sim.position).setY(0);
+  const about = peopleIn(w.place);
+  heel.copy(heelOf(pet.mesh, w.sim, w.place.grid, about, -0.25));
   petLook.copy(heel).sub(pet.mesh.position).setY(0);
   const d = petLook.length();
   if (pet.where !== w.place || d > 5) {
@@ -803,17 +805,26 @@ function walkPet(pet, w, dt) {
     petPlay(pet, 'Sit');
     return true;
   }
-  const def = PETS[pet.kind], v = Math.max(def.speed * 2, d * 2), step = Math.min(d, v * dt);
-  if (d > 0.08) {
-    pet.mesh.position.addScaledVector(petLook.divideScalar(d), step);
-    pet.mesh.rotation.y = Math.atan2(petLook.x, petLook.z);
+  makeWay(pet.mesh, w.place.grid, dt, about);
+  const def = PETS[pet.kind], v = Math.min(3.2, Math.max(def.speed * 2, d * 2)), went = d > 0.08 ? trot(pet.mesh, heel, w.place.grid, dt, v, about) : null;
+  if (went?.moved > 0.001) {
+    pet.mesh.rotation.y = turnPet(pet.mesh.rotation.y, Math.atan2(went.x, went.z), dt * 10);
     // Round 18: trotting to keep up, its legs at the speed it goes.
     petPlay(pet, 'Run', Math.min(3, v / (def.pace * 1.9)));
   } else {
-    pet.mesh.rotation.y = r;
+    pet.mesh.rotation.y = turnPet(pet.mesh.rotation.y, r, dt * 5);
     petPlay(pet, 'Sit');
   }
   return true;
+}
+// Round 26: who a pet goes round, and turning a little at a time.
+const peopleIn = (p, but = null) => everyone.filter((l) => l.present && l.place === p && l !== but).map((l) => l.sim.position);
+const turnPet = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * Math.min(1, k);
+// The pets people go round (crowd.mjs): on the floor, where they are, and whose they are.
+function paws() {
+  const out = pets.filter((p) => p.mesh?.visible && p.mesh.position.y < 0.2).map((p) => ({ at: p.mesh.position, place: p.walker ? p.where ?? home : home, owner: p.walker, bed: p.bed })), w = outside.walk;
+  if (w?.dog.mesh?.visible) out.push({ at: w.dog.mesh.position, place: w.place, owner: w.o, bed: w.dog.bed });
+  return out;
 }
 function drawPets(dt) {
   for (const pet of pets) {
@@ -837,6 +848,7 @@ function drawPets(dt) {
       const g = goal.clone().setY(0);
       if (flat.distanceTo(g) > 0.15 && (!pet.path.length || pet.path.at(-1).distanceTo(g) > 0.15)) pet.path = home.grid.path(flat, g).concat(g);
     }
+    if (!goal) makeWay(pet.mesh, home.grid, dt, peopleIn(home));
     if (!goal && !pet.path.length && (pet.wait -= dt) <= 0) {
       const there = new THREE.Vector3((Math.random() - 0.5) * (home.bounds.w - 1.5), 0, (Math.random() - 0.5) * (home.bounds.d - 1.5));
       if (home.grid.free(there) && there.distanceTo(flat) < 4) pet.path = home.grid.path(flat, there);
@@ -849,11 +861,19 @@ function drawPets(dt) {
     pet.mesh.position.y += Math.sign(y - pet.mesh.position.y) * Math.min(Math.abs(y - pet.mesh.position.y), dt * 0.8);
     if (next) {
       petPlay(pet, 'Walk', def.speed / def.pace);
-      petLook.copy(next).sub(flat);
-      const d = petLook.length(), step = def.speed * dt;
-      if (d <= step) pet.mesh.position.set(next.x, pet.mesh.position.y, next.z), pet.path.shift();
-      else pet.mesh.position.addScaledVector(petLook.divideScalar(d), step);
-      if (d > 0.01) pet.mesh.rotation.y = Math.atan2(petLook.x, petLook.z);
+      const basket = goal && pet.path.length === 1, went = basket ? null : trot(pet.mesh, next, home.grid, dt, def.speed, peopleIn(home, carer));
+      if (went) {
+        if (went.left < 0.04) pet.path.shift();
+        if (went.moved > 0.0005) pet.mesh.rotation.y = turnPet(pet.mesh.rotation.y, Math.atan2(went.x, went.z), dt * 10);
+        else petPlay(pet, 'Idle');
+      } else {
+        // (The last step, into its basket or up to its bowl.)
+        petLook.copy(next).sub(flat);
+        const d = petLook.length(), step = def.speed * dt;
+        if (d <= step) pet.mesh.position.set(next.x, pet.mesh.position.y, next.z), pet.path.shift();
+        else pet.mesh.position.addScaledVector(petLook.divideScalar(d), step);
+        if (d > 0.01) pet.mesh.rotation.y = Math.atan2(petLook.x, petLook.z);
+      }
     } else {
       // A cat rubs against the legs of whoever has just come to it (`Rub`); a dog looks up.
       const close = carer && carer.sim.position.distanceTo(pet.mesh.position) < 0.75;
@@ -3181,7 +3201,7 @@ function buyGardenTree() {
 // park's tree stands on the plaza's east side, clear of the dance floor in the middle, the benches on the diagonals
 // and the fair's stalls; it is one of the park's things (like its bushes: looked at, walked round), so the walk grid
 // keeps people out of it, also when the grid is made again.
-const XMAS_PARK_TREE = { x: 3.0, z: 0, height: 3.6, foot: 1.0 };
+const XMAS_PARK_TREE = { x: 3.0, z: 0, height: 3.6, foot: 1.2 }; // (foot: as far as its low branches reach)
 function christmasTown() {
   if (!xmas) return;
   const { x, z, height, foot } = XMAS_PARK_TREE;
@@ -3283,6 +3303,8 @@ async function setUpFair(e) {
   const items = await place.add(e.stalls.map((kind, k) => [stallModel(kind), spots[k][0], spots[k][1], spots[k][2], 2.33, { act: 'interact', label: t(`townEvent.stall.${kind}`), offers: `stall_${kind}`, stall: kind }]));
   const decor = eventDecor(e.decor, decorLine(e));
   place.group.add(decor);
+  // Round 26: its poles are walked round.
+  decorLine(e).forEach(([x, z], k) => place.grid.stand(`fairPole${k}`, new THREE.Box3(new THREE.Vector3(x - 0.06, 0, z - 0.06), new THREE.Vector3(x + 0.06, 2.7, z + 0.06))));
   fair = { e, place, items, decor, people: [] };
   fairBusy = false;
 }
@@ -3295,6 +3317,7 @@ function takeDownFair() {
   for (const o of fair.people) if (o.present && o.place === place && !lives.includes(o)) vanish(o);
   for (const it of items) place.remove(it);
   decor.removeFromParent();
+  decorLine(e).forEach((_, k) => place.grid.stand(`fairPole${k}`, null));
   if (lives.some((l) => l.present && l.place === place)) toast(t('townEvent.over', { icon: e.icon, event: evName(e) }));
   fair = null;
 }
@@ -4376,7 +4399,7 @@ function frame(now) {
   const dt = Math.min(timer.getDelta(), 0.1);
   const gameDt = dt * SPEEDS[speed]; // game minutes; also the Sim's animation seconds (1 game minute = 1 s at normal)
   minutes += gameDt;
-  mindPeople(gameDt, everyone.filter((l) => l.present && !l.inCar));
+  mindPeople(gameDt, everyone.filter((l) => l.present && !l.inCar), paws());
   for (const l of everyone) if (l.present) l.sim.update(gameDt, []);
   for (const l of everyone) if (l.present) lean(l, dt);
   if (everyone.some((l) => l.inWay)) makeRoom();

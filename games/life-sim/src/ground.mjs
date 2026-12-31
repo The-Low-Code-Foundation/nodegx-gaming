@@ -276,7 +276,15 @@ export function walkMap({ x0: X0, z0: Z0, x1, z1, cell: CELL, fixed = [], footin
   // and no wall between. { spot, facing }.
   function standFor(it) {
     const own = { spot: it.spot, facing: it.facing }, act = it.use?.act;
-    if (it.use?.inside || it.use?.walkable || !it.footprint || ['sit', 'hop', 'dance', 'splash', 'door'].includes(act) || clear[cellAt(it.spot.x, it.spot.z)] >= TIGHT + 0.02) return own;
+    // Round 26: a sofa, a bench, a loo: its spot is where the clip sits down from, the legs in the cushion. They stand a
+    // step before it, the first place with room, and slide back onto it as they sit down (sim.mjs `sitOn`).
+    if (act === 'sit') {
+      const at = (f) => new THREE.Vector3(it.spot.x + Math.sin(it.facing) * f, 0, it.spot.z + Math.cos(it.facing) * f);
+      let far = 0, most = roomAt(it.spot);
+      for (let f = 0.02; f <= 0.32 && most < 0.2; f += 0.02) { const room = roomAt(at(f)); if (room > most) (most = room), (far = f); }
+      return far ? { spot: at(far), facing: it.facing } : own;
+    }
+    if (it.use?.inside || (it.use?.walkable && act !== 'dance') || !it.footprint || ['hop', 'splash', 'door'].includes(act) || clear[cellAt(it.spot.x, it.spot.z)] >= TIGHT + 0.02) return own;
     const b = it.footprint;
     let best = null, least = 1.9;
     for (let z = it.spot.z - 1.8; z <= it.spot.z + 1.8; z += CELL) for (let x = it.spot.x - 1.8; x <= it.spot.x + 1.8; x += CELL) {
@@ -284,7 +292,7 @@ export function walkMap({ x0: X0, z0: Z0, x1, z1, cell: CELL, fixed = [], footin
       if (x < X0 || x > x1 || z < Z0 || z > z1 || clear[i] < FREE || off > 0.75) continue;
       const far = Math.hypot(x - it.spot.x, z - it.spot.z) + off * 0.5;
       if (far >= least || !sameSide(p, { x: nx, z: nz }, off)) continue;
-      (least = far), (best = { spot: new THREE.Vector3(x, 0, z), facing: Math.atan2(nx - x, nz - z) });
+      (least = far), (best = { spot: new THREE.Vector3(x, 0, z), facing: off ? Math.atan2(nx - x, nz - z) : it.facing });
     }
     return best ?? own;
   }
